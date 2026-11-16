@@ -549,7 +549,7 @@ class TestNewReportsSelfCheckOutcome(unittest.TestCase):
 
 
 class TestRecordCommand(unittest.TestCase):
-    """测试 papergate record 留档命令（manifest 写 recorded/frozen、指纹刷新、目标过滤）。"""
+    """测试 papergate record 留档命令（指纹对齐、不设永久豁免、多目标与目标过滤）。"""
 
     def test_record_analysis_entries(self):
         ws = _make_workspace()
@@ -597,20 +597,28 @@ class TestRecordCommand(unittest.TestCase):
                 sys.path = sys_path_save
 
             out = buf.getvalue()
-            self.assertIn("成功留档 1 项", out)
+            self.assertIn("已留档 1 项", out)
 
-            # 验证 manifest 已写入 recorded/frozen
+            # 留档只对齐指纹：不写 frozen/recorded（永久豁免已废止），记 confirmed_at
             updated = json.loads(manifest_path.read_text(encoding="utf-8"))
             entry = updated["entries"]["results/table1.csv"]
-            self.assertTrue(entry.get("recorded"))
-            self.assertTrue(entry.get("frozen"))
-            self.assertIn("recorded_at", entry)
-
-            # 验证 stale_deps_for 对已留档条目返回空列表（豁免）
+            self.assertNotIn("frozen", entry)
+            self.assertNotIn("recorded", entry)
+            self.assertIn("confirmed_at", entry)
+            # generated_at 校正为产物自身 mtime，而非本次确认时刻
+            self.assertNotEqual(entry["generated_at"], "2026-08-01T00:00:00Z")
+            self.assertEqual(
+                entry["deps"]["scripts/analyze.py"]["hash"],
+                pk.file_digest(sc),
+            )
+            # 指纹对齐后不再判过期
             self.assertEqual(lib_manifest.stale_deps_for(proj, entry), [])
 
-            # 第二次修改脚本并再次留档：验证多次留档完全顺畅且刷新时间戳与指纹
-            sc.write_text("print('analysis - updated comments')\n", encoding="utf-8")
+            # 关键回归：留档后脚本再改动，必须重新判过期（不得永久静音）
+            sc.write_text("print('analysis - real change')\n", encoding="utf-8")
+            self.assertNotEqual(lib_manifest.stale_deps_for(proj, entry), [])
+
+            # 再次留档即重新对齐（多次留档顺畅）
             buf2 = io.StringIO()
             os.chdir(proj)
             try:
@@ -619,16 +627,13 @@ class TestRecordCommand(unittest.TestCase):
             finally:
                 os.chdir(old_cwd)
 
-            self.assertIn("成功留档 1 项", buf2.getvalue())
-            refrozen = json.loads(manifest_path.read_text(encoding="utf-8"))
-            re_entry = refrozen["entries"]["results/table1.csv"]
-            self.assertTrue(re_entry.get("recorded"))
-            self.assertTrue(re_entry.get("frozen"))
-            # 脚本 hash 已更新为最新
+            self.assertIn("已留档 1 项", buf2.getvalue())
+            re_entry = json.loads(manifest_path.read_text(encoding="utf-8"))["entries"]["results/table1.csv"]
             self.assertEqual(
                 re_entry["deps"]["scripts/analyze.py"]["hash"],
                 pk.file_digest(sc),
             )
+            self.assertEqual(lib_manifest.stale_deps_for(proj, re_entry), [])
         finally:
             _rmtree_force(ws)
 
@@ -671,11 +676,11 @@ class TestRecordCommand(unittest.TestCase):
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
                     pk.record_cmd(["summary.csv"])
-                self.assertIn("成功留档 1 项", buf.getvalue())
+                self.assertIn("已留档 1 项", buf.getvalue())
 
                 data = json.loads(manifest_path.read_text(encoding="utf-8"))
-                self.assertTrue(data["entries"]["results/summary.csv"].get("recorded"))
-                self.assertFalse(data["entries"]["results/model_summary.csv"].get("recorded", False))
+                self.assertIn("confirmed_at", data["entries"]["results/summary.csv"])
+                self.assertNotIn("confirmed_at", data["entries"]["results/model_summary.csv"])
                 # 验证写入末尾有换行符（原子写入契约）
                 self.assertTrue(manifest_path.read_text(encoding="utf-8").endswith("\n"))
 
@@ -683,16 +688,25 @@ class TestRecordCommand(unittest.TestCase):
                 buf2 = io.StringIO()
                 with contextlib.redirect_stdout(buf2):
                     pk.record_cmd(["./results/model_summary.csv"])
-                self.assertIn("成功留档 1 项", buf2.getvalue())
+                self.assertIn("已留档 1 项", buf2.getvalue())
                 data2 = json.loads(manifest_path.read_text(encoding="utf-8"))
-                self.assertTrue(data2["entries"]["results/model_summary.csv"].get("recorded"))
+                self.assertIn("confirmed_at", data2["entries"]["results/model_summary.csv"])
                 self.assertIsInstance(data2["entries"]["results/model_summary.csv"]["deps"], dict)
 
-                # 3. 指定不存在的 target，给出未找到明确提示
+                # 3. 一次指定多个产物：两个都要登记（旧版只取 args[0]，第二个被静默丢弃）
+                buf_multi = io.StringIO()
+                with contextlib.redirect_stdout(buf_multi):
+                    pk.record_cmd(["summary.csv", "./results/model_summary.csv"])
+                self.assertIn("已留档 2 项", buf_multi.getvalue())
+
+                # 4. 指定不存在的 target：报错并以非零码退出，且不写 manifest
+                before = manifest_path.read_text(encoding="utf-8")
                 buf3 = io.StringIO()
                 with contextlib.redirect_stdout(buf3):
-                    pk.record_cmd(["non_existent.csv"])
+                    with self.assertRaises(SystemExit):
+                        pk.record_cmd(["non_existent.csv"])
                 self.assertIn("未找到匹配的产物条目", buf3.getvalue())
+                self.assertEqual(manifest_path.read_text(encoding="utf-8"), before)
             finally:
                 os.chdir(old_cwd)
                 sys.path = sys_path_save

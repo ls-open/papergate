@@ -90,10 +90,6 @@ def check_results_manifest(ctx, ) -> CheckResult:
             else:
                 cr.add(True, {"output": rel_out}, warning=msg, severity="major")
             continue
-        if entry.get("frozen") or entry.get("recorded"):
-            cr.add(True, {"recorded": rel_out, "generated_at": entry.get("generated_at") or "未知时间",
-                          "params": entry.get("params") or {}})
-            continue
         stale_deps = lib_manifest.stale_deps_for(ctx.root_dir, entry)
         if stale_deps:
             generated_at = entry.get("generated_at") or "未知时间"

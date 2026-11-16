@@ -1113,10 +1113,11 @@ def wordcount(project_root: Path, json_output: bool = False):
 
 
 def record_cmd(args: list[str]):
-    """将分析管线产出标记为已留档（把环境与产物定稿存照，豁免过期检测）。"""
+    """把产物与当前脚本指纹对齐（确认"未重跑也一致"），不设永久豁免。"""
     if "-h" in args or "--help" in args:
-        print("用法: papergate record [产物相对路径 | --all]")
-        print("将 results/manifest.json 中的分析产出留档，把环境事实保存备查。")
+        print("用法: papergate record [产物相对路径 ... | --all]")
+        print("把指定产出的依赖指纹对齐到当前脚本，供代码仅注释/格式变动时消除过期虚警；")
+        print("确认之后脚本若再改动，过期检测照常告警（留档不是静音开关）。")
         sys.exit(0)
 
     project_root = find_project_root(Path.cwd())
@@ -1140,47 +1141,63 @@ def record_cmd(args: list[str]):
         print("提示：manifest 中无任何登记条目。")
         return
 
-    target = args[0] if args else "--all"
-    norm_target = target
-    if target != "--all":
-        norm_target = Path(target).as_posix()
-        if norm_target.startswith("./"):
-            norm_target = norm_target[2:]
+    # 支持一次留档多个产物：早期版本只取 args[0]，多传的参数被静默丢弃，
+    # 曾导致"两件产物只登记了一件"且无人察觉（2026-11-14 实战事故）。
+    targets = [a for a in args if a != "--all"]
+    all_targets = (not targets) or ("--all" in args)
+    norm_targets = set()
+    for t in targets:
+        nt = Path(t).as_posix()
+        norm_targets.add(nt[2:] if nt.startswith("./") else nt)
 
     count = 0
+    matched = set()
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     for rel_out, entry in entries.items():
-        if target != "--all":
-            if norm_target != rel_out and norm_target != Path(rel_out).name:
+        if not all_targets:
+            base = Path(rel_out).name
+            if rel_out in norm_targets:
+                matched.add(rel_out)
+            elif base in norm_targets:
+                matched.add(base)
+            else:
                 continue
         if not isinstance(entry.get("deps"), dict):
             entry["deps"] = {}
-        # 更新最新脚本 hash 和 deps，并打上留档标记
+        # 对齐脚本指纹：留档的语义是"确认本产物与当前脚本一致"，不重跑
         script = entry.get("script")
         if script:
             sp = project_root / script
             if sp.exists():
-                deps = entry["deps"]
-                deps[script] = {
+                entry["deps"][script] = {
                     "mtime": sp.stat().st_mtime,
                     "size": sp.stat().st_size,
                     "hash": file_digest(sp),
                 }
-        entry["recorded"] = True
-        entry["recorded_at"] = now_iso
-        entry["frozen"] = True
-        entry["frozen_at"] = now_iso
+        # 生成时间只能由产出方决定：留档不重跑，故取产物自身 mtime 而非本次确认时刻
+        try:
+            out_mtime = (project_root / rel_out).stat().st_mtime
+            entry["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(out_mtime))
+        except OSError:
+            pass
+        entry["confirmed_at"] = now_iso
+        # 废止的旧标记：frozen/recorded 曾是"永久豁免"，一次确认即让该产物此后
+        # 脚本再改也不再告警；确认只应对齐指纹，不该静音后续变更。
+        for legacy in ("frozen", "frozen_at", "recorded", "recorded_at"):
+            entry.pop(legacy, None)
         count += 1
 
-    if target != "--all" and count == 0:
-        print(f"提示：未找到匹配的产物条目 '{target}'。")
-        return
+    missing = sorted(norm_targets - matched)
+    if missing:
+        print(f"错误：manifest 中未找到匹配的产物条目 {', '.join(missing)}（未写入任何改动；"
+              f"可用 --all 或产物相对路径/文件名指定）")
+        sys.exit(1)
 
     tmp_manifest = manifest_path.with_name(manifest_path.name + ".tmp")
     tmp_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp_manifest, manifest_path)
-    print(f"✓ 已成功留档 {count} 项分析产物（环境事实与产物状态已保存留档，后续豁免过期告警）。")
+    print(f"✓ 已留档 {count} 项分析产物（脚本指纹已对齐当前版本，脚本再改动仍会重新告警）。")
 
 
 def list_projects(json_output: bool = False):

@@ -83,7 +83,6 @@ def _sources_contain(sources: list[str] | None, base: str) -> bool:
 def stale_deps_for(project_root: Path, entry: dict) -> list:
     """判定单条 analysis 条目是否过期：任一 deps 在登记后变更 → 返回其相对路径列表。
 
-    已冻结条目（frozen=True）视为定稿事实，不做过期检测（直接返回 []）。
     与 check_results_manifest 判定逐行同构：
       - dep 缺失 → f"{rel}（已删除）"；stat 失败 → f"{rel}（无法读取）"
       - size+mtime 均相符（容差 1e-6）→ 未变（不读内容，大文件零成本）
@@ -91,8 +90,6 @@ def stale_deps_for(project_root: Path, entry: dict) -> list:
         仅 git checkout/换分支触碰 mtime）；旧格式无 hash → 维持 mtime+size 语义判过期
     调用侧负责只对 kind=analysis 条目调用（快照豁免），返回值保持脚本原语义。
     """
-    if entry.get("frozen") or entry.get("recorded"):
-        return []
     stale = []
     for rel_dep, sig_raw in (entry.get("deps") or {}).items():
         sig = sig_raw if isinstance(sig_raw, dict) else {}
