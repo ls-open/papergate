@@ -555,7 +555,7 @@ def check_figure_references(ctx, ) -> CheckResult:
     # 导出侧图题注就在 alt 里，不算定义会让正文每次提到图都误报"未找到题注"。
     # 中文论文（primary_language=zh）同时认 "图" 与 "Figure"（双语混用常见）；英文论文只认 "Figure"。
     zh = paper_lang(ctx) == "zh"
-    fig_word = r"(?:图|Figure)" if zh else r"Figure"
+    fig_word = r"(?:图|Figure|Fig\.)" if zh else r"(?:Figure|Fig\.)"
     fig_label = "图" if zh else "Figure"
 
     # 题注写法一致性（内部混用：加粗编号 vs 独立题注行 vs alt 粗斜体/平铺）
