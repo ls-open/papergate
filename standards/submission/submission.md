@@ -23,22 +23,18 @@
 
 ## 一、多期刊版本管理（标签策略）
 
-`main` 分支上的 `paper.md` 始终保持**期刊无关的规范版本**。每个期刊的适配版作为投稿包留在 `main` 上，用标签标记投稿动作：
+**单源**：`write/paper.md` 是唯一内容源，直接导出成投稿包里的 `.docx`，不再另存一份 `submission_manuscript.md`（2026-11-22 起）。源稿里可以写 `%%` 样式行（标题/摘要/关键词/题注/参考文献标题）与 `<!-- -->` 注释——前者是导出必需的排版指令，后者导出时整块剔除。
 
 ```
-main                                      ← 唯一分支：期刊无关的规范版 + 各期刊投稿包并存
-  └── write/paper.md                      ← 源稿（唯一内容源）
-  └── write/export/<目标>/                ← 该目标的投稿包（submission_manuscript.md + figures/ + docx）
+main                                      ← 唯一分支：单一源稿 + 各期刊投稿包并存
+  └── write/paper.md                      ← 源稿（唯一内容源，含 %% 样式行与注释）
+  └── write/export/<目标>/                ← 该目标的投稿包（docx/pdf + 题页 + 格式要求 + 留痕）
   └── tag: <项目名>-v<主版本>.<次版本>-<目标>-<动作> ← 投稿动作标记
 ```
 
-**版本架构**：
-- `paper.md`：主版本（唯一内容源）。投稿适配从它复制。
-- `submission_manuscript.md`：投稿包的格式版（从 `paper.md` 复制 + 期刊格式适配），与源稿同仓并存。
-
 **两条常驻规则**：
 
-1. **`write/export/` 下任何时候只保留当前目标一个目录**：各目标目录没有编号，多份并存时投稿期检查分不清哪一份是「当前投稿包」（检查按 `**/submission_manuscript.md` 全树取件），故设计上只留一份。被拒改投时：**先打旧目标的 `-submitted` 标签、再删目录**——内容在 git 里不会丢，但删完就没有指向它的名字了，回溯只能靠标签。**`git rm -r` 只移除被跟踪的文件**——目录里若有未跟踪的 `.DS_Store` 之类，空目录会残留，需再 `rm -r` 一次确认删净。
+1. **`write/export/` 下可以并存多个目标包**，由 `.papergate_config` 的 `[submission] active` 指定当前包；未配置且只有一个包时自动取它。多包并存而未指定 → 投稿期检查报 error 并给出配置写法。换刊只需改这一行并把源稿的 `csl:` 换成目标样式，不必删目录。
 2. **状态由 `detect_status` 判定，不手工推断**：已打 tag 且包无改动 → "已投稿至该期刊，审稿中（Under Review）"；包有更新或出现新目标目录 → "待打新 tag 后提交"。
 
 ---
@@ -66,7 +62,7 @@ main                                      ← 唯一分支：期刊无关的规�
 
 | 产出物 | 源文件 → 导出件 | 作用与处理要求 |
 |:-------|:----------------|:---------------|
-| **盲审正文（Blind Manuscript）** | `submission_manuscript.md` → `[目标]_submission.docx` | 仅保留正文、参考文献与图表（或占位符）。**严禁出现作者姓名、单位、致谢、资助项目编号**；正文自引须用中性第三人称 |
+| **盲审正文（Blind Manuscript）** | `write/paper.md` → `[目标]_submission.docx` | 仅保留正文、参考文献与图表（或占位符）。**严禁出现作者姓名、单位、致谢、资助项目编号**；正文自引须用中性第三人称 |
 | **独立标题页（Title Page）** | `title_page.md` → `Title_Page.docx`（可选） | 论文标题、全部作者信息、通讯作者、机构、ORCID、致谢、**声明项**（Funding／Competing interests／Ethics／Consent／Data／Code／Authors' contribution）。**声明项按目标方要求决定放这里还是并入正文**——Springer 等要求集中于独立题页，Elsevier 等可置于正文后置小节；放题页时主稿内不得留声明节 |
 | **独立表格文件（Tables）** | `tables.md` → `Tables.docx`（可选） | 强制表格分立上传的期刊（如 Emerald APJML）：正文表格抽至 `tables.md`，正文保留 `[Insert Table N about here]` |
 | **独立图片包** | `figures/`（可选） | 期刊要求图与正文分开上传时使用 |
@@ -153,7 +149,7 @@ git commit -m "[<应用标识>] 写作/修正：第R<轮次>轮审稿意见修�
 
 ### 4. 重新导出投稿包
 
-**这一轮是重跑 §五**：覆盖投稿稿（`cp write/paper.md write/export/<目标>/submission_manuscript.md`）后，按 §五 执行要点 1–4 走一遍（模板/CSL/图表处理沿用该目标已有的配置，无需重选），并重写 `generation_log.md` 的适配项与抽查结论两节。
+**这一轮是重跑 §五**：直接重导 `write/paper.md`（单源，无副本可覆盖），按 §五 执行要点 1–4 走一遍（模板/CSL/图表处理沿用该目标已有的配置，无需重选），并重写 `generation_log.md` 的适配项与抽查结论两节。
 
 ```bash
 git add write/export/<目标>/
@@ -215,8 +211,8 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
 **执行要点**：
 
 1. 先检查 `write/export/<目标>/submission_requirements.md` 是否存在。若存在则以该文件为期刊要求主要来源；若不存在则联网查阅目标期刊投稿指南，整理后写入该文件。格式标准以 `check --stage submission` 实际执行的规则为准；导出技术流程按 md-to-word-academic 技能 §一 完整执行（本文不重复）
-2. 复制 `paper.md` → `submission_manuscript.md`，逐项适配：
-   - YAML：`csl:` 改为目标期刊 CSL 路径，`bibliography:` 路径调整为相对投稿包的路径
+2. 在 `write/paper.md` 上逐项适配（单源：没有副本）：
+   - YAML：`csl:` 改为目标期刊 CSL（单源后它只能挂在源稿上），`bibliography:` 保持相对 `write/` 的路径
    - 盲审脱敏：若为双盲评审，移除 YAML 及正文中的作者名、单位、致谢、资助信息；将这些信息统一归入独立 `title_page.md`
    - 图表拆分（如期刊要求）：见 §二 文件组织表「独立表格文件」「独立图片包」两行
    - 图片：以该期刊投稿指南为准，多数接受 docx 内嵌图片无需替换，少数传统排版流程要求 `![](../results/figures/<描述名>.png)` → `[Insert Figure X about here]`（图文件名用纯描述名，禁 `fig<N>_` 前缀，命名规则由写作期检查执行）
@@ -224,7 +220,7 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
    - Abstract 结构：按期刊要求调整子标题
    - 声明项：按目标方要求补齐，并决定归属（独立题页 / 正文后置小节）——见 §二 文件组织表「独立标题页」行
 3. 按技能 §一 导出 docx：
-   - 导出主正文：`python3 ../papergate/papergate.py export write/export/<目标>/submission_manuscript.md -o 输出.docx`
+   - 导出主正文：`python3 ../papergate/papergate.py export write/paper.md -f write/export/<目标>/<目标>_requirements.txt -o write/export/<目标>/输出.docx --pdf`
    - 若有独立表格：`python3 ../papergate/papergate.py export write/export/<目标>/tables.md -o write/export/<目标>/Tables.docx`
    - 模板不必预先准备也不入库：导出时按同目录唯一的 `<目标>_requirements.txt` 实时生成、用完即删
 4. 输出 `generation_log.md`，按上文四节写全

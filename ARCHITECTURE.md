@@ -168,17 +168,17 @@ action_items: [{error, severity, priority, instruction, action:{type, target}}]
 `action.type` 两态：`auto`（check 可直接修）、`confirm`（需用户确认）。
 「只提示、不动手」由不带 action 的 error/warning 或 `severity=info` 表达，不另设状态。
 
-### 3.4 投稿分文件架构
+### 3.4 单源稿架构
 
 ```
-写作期:  write/paper.md（L1 干净语法）
-投稿期:  write/export/<目标>/submission_manuscript.md（L1 + L2 导出语法，与源稿同仓并存）
+唯一源稿:  write/paper.md（正文 + `%%` 样式行 + `<!-- -->` 注释）
+投稿包:    write/export/<目标>/（docx/pdf + 题页 + 格式要求 + 留痕；可多目标并存）
 ```
 
 - 单仓库形态：无 submit/ 分支，投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签
-- 源稿 `paper.md` 始终跟踪（唯一内容源）；L2 语法（`%% 样式行`、csl:）只加在投稿副本
-- 查 L2 语法（`%% 样式行` / 旧 `:::`）的 `paper_forbidden_syntax` 只在 writing 阶段注册 → 投稿期不运行，不碰投稿副本
-- 投稿检查（`check_header_wrap`/`check_submission_manuscript`）专门查投稿副本
+- 2026-11-22 起没有「投稿副本」：`%%` 样式行与 `csl:` 直接写在源稿，导出即交付
+- `paper_forbidden_syntax` 只拦旧 `:::` 与 wikilink，`%%` 已是正式写法
+- 当前投稿包由 `[submission] active` 解析（`check_shared.active_package`），投稿期检查一律走它
 
 ### 3.5 框架自检模式（--framework）
 

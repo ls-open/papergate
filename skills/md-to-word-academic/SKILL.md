@@ -28,16 +28,15 @@ md-to-word --guide                                               # 引擎的技�
 
 ## 一、论文侧才有的约定（引擎不知道的部分）
 
-### 1.1 源稿与投稿副本分离
+### 1.1 单一源稿
 
 | 文件 | 角色 |
 |:--|:--|
-| `write/paper.md` | 源稿。纯净 Markdown，YAML 只留 `title`/`abstract`/`keywords`/`bibliography`，**不挂 `csl:`** |
-| `write/export/<目标>/submission_manuscript.md` | 投稿副本。挂 `csl:`、改图片路径、补样式标记 |
+| `write/paper.md` | **唯一内容源，也是交付稿**：正文 + `%%` 样式行（标题/摘要/关键词/题注/参考文献标题）+ `<!-- -->` 注释 + YAML（`bibliography` / `csl`） |
 
-改内容只改源稿，再同步到副本。
-
-**投稿副本的正文内容与源稿必须一致**，这是 `check --stage submission` 的检查项之一。
+2026-11-22 起取消「源稿 + 投稿副本」两份 md：改动只写这一份，直接导出成投稿包里的 docx。
+`%%` 样式行是导出必需的排版指令（引擎不认普通加粗行作题注）；注释在导出时整块剔除，
+用来写口径说明与待办。
 
 ### 1.2 格式要求文件怎么命名
 
@@ -56,7 +55,7 @@ md-to-word --guide                                               # 引擎的技�
 
 ```bash
 cd <项目> && python3 ../papergate/papergate.py export \
-  write/export/thesis/submission_manuscript.md \
+  write/paper.md \
   --base-template write/export/thesis/学校模板.docx \
   --keep-until 版权使用授权书 \
   -o 正文.docx
@@ -119,7 +118,7 @@ md-to-word-template 参考.docx -o 草稿.txt      # 末尾会列「需人工确
 **第 4 步 导出**：
 
 ```bash
-cd <项目> && python3 ../papergate/papergate.py export write/export/<目标>/submission_manuscript.md -o 正文.docx
+cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f write/export/<目标>/<目标>_requirements.txt -o write/export/<目标>/正文.docx --pdf
 ```
 
 学位论文带底模导出见 §1.3。目标方**没有**给格式要求、只是要一份可读副本时，才用引擎内置预设
