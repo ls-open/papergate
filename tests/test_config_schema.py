@@ -19,7 +19,7 @@ import pytest
 import check_basic
 import check_citation
 from _support import ctx_for
-from lib_config import CONFIG_SCHEMA
+from lib_config import CONFIG_SCHEMA, load_config
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 
@@ -63,6 +63,36 @@ def test_known_config_has_no_unknown_warnings():
         + "has_data = true\nprimary_language = en\n\n[citation]\noveruse_max = 3\n"
     )
     assert not any("未知" in m for m in msgs), msgs
+
+
+def test_submission_section_is_known_and_loaded():
+    """[submission] active/targets 是合法配置，且 load_config 真的读出它们。"""
+    root = Path(tempfile.mkdtemp(prefix="pk_subcfg_"))
+    try:
+        (root / ".papergate_config").write_text(
+            _CONFIG_HEAD.format(name=root.name)
+            + "\n[submission]\nactive = sage-open\n"
+              "targets = sage-open, apjml\n",
+            encoding="utf-8")
+        cfg = load_config(root)
+        assert cfg["submission_active"] == "sage-open"
+        assert cfg["submission_targets"] == ["sage-open", "apjml"]
+        msgs = _warnings_of((root / ".papergate_config").read_text(encoding="utf-8"))
+        assert not any("未知" in m for m in msgs), msgs
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_submission_config_defaults_empty():
+    root = Path(tempfile.mkdtemp(prefix="pk_subcfg_"))
+    try:
+        (root / ".papergate_config").write_text(
+            _CONFIG_HEAD.format(name=root.name), encoding="utf-8")
+        cfg = load_config(root)
+        assert cfg["submission_active"] == ""
+        assert cfg["submission_targets"] == []
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def test_overuse_max_actually_takes_effect():

@@ -643,6 +643,9 @@ CONFIG_SCHEMA = {
     "word_count": {"body_min", "body_max", "abstract_max"},
     "citation": {"unused_warn_ratio", "unused_error_ratio", "total_max", "overuse_max"},
     "note_coverage": {"warn_ratio", "error_ratio"},
+    # 投稿包选择：write/export/ 下可有多个目标目录，`active` 指定当前投稿包，
+    # `targets` 列出本项目用过的目标（逗号/空白分隔）。单包时可不配。
+    "submission": {"active", "targets"},
 }
 
 
@@ -699,4 +702,13 @@ def load_config(project_root: Path) -> dict:
         # 笔记覆盖率范围（用户要求：固定 50% 改为可配置范围）
         "note_coverage_warn_ratio": config.getfloat("note_coverage", "warn_ratio", fallback=0.50),
         "note_coverage_error_ratio": config.getfloat("note_coverage", "error_ratio", fallback=0.30),
+        # 当前投稿包目标名（write/export/ 下的子目录名）。空串 = 未指定，
+        # 单包时由 check_shared.active_package 自动取唯一子目录。
+        "submission_active": config.get("submission", "active", fallback="").strip(),
+        # 本项目使用过的投稿目标名列表（逗号/空白分隔），供状态与报告展示。
+        "submission_targets": [
+            t.strip() for t in
+            re.split(r"[,\s]+", config.get("submission", "targets", fallback=""))
+            if t.strip()
+        ],
     }

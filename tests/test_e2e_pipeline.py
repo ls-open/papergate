@@ -218,15 +218,13 @@ class TestSubmissionDetection(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_absolute_csl_path_flagged(self):
+        """单源：csl 只看 write/paper.md；不存在的绝对路径必须被 csl_path 抓到。"""
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_sb_"))
         try:
             _setup(tmp)
-            man = (tmp / "write" / "export" / "sage-open" /
-                   "submission_manuscript.md")
-            txt = man.read_text(encoding="utf-8")
-            _set(tmp, "write/export/sage-open/submission_manuscript.md",
-                 txt.replace("csl: style.csl",
-                             "csl: /abs/sage-open/style.csl"))
+            src = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
+            _set(tmp, "write/paper.md",
+                 src.replace("---\n", "---\ncsl: /abs/sage-open/style.csl\n", 1))
             _, data = _run(tmp, ["submission"])
             assert _errs(data, "csl_path"), \
                 "绝对 csl 路径必须被 csl_path 抓到"

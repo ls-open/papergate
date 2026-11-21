@@ -358,7 +358,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         return cr
 
     content = read_file(ctx.paper_md)
-    content = mask_style_lines(mask_comments(content))  # 注释与 `%%` 行都不是标题
+    content = mask_comments(content)  # 注释不是标题；`%%` 行在下面的循环里单独跳过
     lines = content.splitlines()
 
     # 定位 YAML frontmatter 结束位置
@@ -383,7 +383,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         # 非空、非 # 开头、非表格/列表/引用 → 可能是裸文本标题
         # 容忍：表格行 |...|、列表 - / * / 编号 1. 、引用 >、注释 <!--、图片 ![、
         # 围栏 ```、YAML 残留 ---（架构图/摘要要点等合法前置内容）
-        if (stripped.startswith(("|", "-", "*", ">", "<!--", "![", "```", "~~~"))
+        if (stripped.startswith(("|", "-", "*", ">", "<!--", "![", "```", "~~~", "%%"))
                 or stripped == "---"
                 or re.match(r"^\d+[.)]\s", stripped)):
             continue
@@ -393,7 +393,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         # YAML 后、第一个 # 前有裸文本 → 可能是论文标题误写为裸文本
         sample = bare_text_lines[0]
         cr.add(False, {"bare_text_count": len(bare_text_lines), "first": sample},
-               error=f"paper.md YAML frontmatter 后有裸文本（L{sample[0]}: \"{sample[1]}\"），疑似论文标题误写。论文大标题必须用 YAML `title:` 字段，不能写裸文本",
+               error=f"paper.md YAML frontmatter 后有裸文本（L{sample[0]}: \"{sample[1]}\"），疑似论文标题误写。论文大标题应写 YAML `title:` 或 `%% 论文标题 <标题>`，不能写裸文本",
                severity="major",
                action={"type": "confirm", "target": f"paper.md:L{sample[0]}",
                        "instruction": "将裸文本移到 YAML frontmatter 的 `title:` 字段，删除正文中的裸文本行"})

@@ -121,7 +121,8 @@ class TestCslPath(unittest.TestCase):
             self.assertTrue(cr.errors, "Windows 风格绝对路径 csl 文件不存在应报错")
             self.assertIn("不存在", cr.errors[0])
 
-    def test_submission_manuscript_csl_missing_errors(self):
+    def test_submission_copy_csl_is_ignored(self):
+        """单源：只判 write/paper.md；旧副本里的 csl 不再单独判（内容会迁移到源稿）。"""
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             ctx = _ctx(root)
@@ -129,8 +130,8 @@ class TestCslPath(unittest.TestCase):
             (ctx.export_dir / "submission_manuscript.md").write_text(
                 "---\ncsl: ~/csl/ieee.csl\n---\n\n# M\n", encoding="utf-8")
             cr = check_submission.check_csl_path(ctx)
-            self.assertTrue(cr.errors, "submission_manuscript csl 文件不存在应报错")
-            self.assertIn("不存在", cr.errors[0])
+            self.assertEqual(cr.errors, [],
+                             "旧副本 csl 不应再被检查（源稿无 csl 即跳过）")
 
     def test_submission_requirements_missing_warns(self):
         """submission_manuscript.md 存在但无 submission_requirements.md → minor warning（提醒补）"""
@@ -210,41 +211,41 @@ class TestCslPath(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
-class TestCslOnSubmissionCopy(unittest.TestCase):
-    """投稿副本任何时候都该挂 csl——判定按**稿件类型**，不按阶段。
-
-    回归：修订期若按阶段判（无论它当时被映射成 writing 还是现在的 revision），
-    检查会对着 submission_manuscript.md 喊「建议移除该行」。AI 照做即毁掉导出。
-    """
+class TestCslSingleSource(unittest.TestCase):
+    """单源：csl 只看 write/paper.md，旧投稿副本完全忽略。"""
 
     def _ctx_with(self, root: Path, stage: str) -> ProjectContext:
         ctx = _ctx(root)
         ctx.stage = stage
         return ctx
 
-    def _write_submission_copy(self, ctx: ProjectContext, csl_line: str):
-        d = ctx.export_dir / "apjml"
-        d.mkdir(parents=True, exist_ok=True)
-        (d / "style.csl").write_text("CSL", encoding="utf-8")
-        (d / "submission_manuscript.md").write_text(
-            f"---\n{csl_line}\n---\n\n# Paper\n", encoding="utf-8")
-
-    def test_revision_stage_does_not_tell_submission_copy_to_drop_csl(self):
+    def test_submission_copy_csl_not_checked_in_revision(self):
         with tempfile.TemporaryDirectory() as d:
-            ctx = self._ctx_with(Path(d), "revision")  # 修订期是独立阶段键
-            self._write_submission_copy(ctx, "csl: style.csl")
+            ctx = self._ctx_with(Path(d), "revision")
+            pkg = ctx.export_dir / "apjml"
+            pkg.mkdir(parents=True, exist_ok=True)
+            (pkg / "submission_manuscript.md").write_text(
+                "---\ncsl: missing.csl\n---\n\n# Paper\n", encoding="utf-8")
             cr = check_submission.check_csl_path(ctx)
-            self.assertFalse(
-                [w for w in cr.warnings if "建议移除" in w],
-                "投稿副本不该被劝移除 csl——照做会毁掉导出")
+            self.assertEqual(cr.errors + cr.warnings, [],
+                             "源稿无 csl 时旧副本 csl 不应被检查")
 
-    def test_paper_md_still_warned_in_writing_stage(self):
-        """paper.md（源稿）在写作期挂了 csl 仍要提醒——这条语义保留。"""
+    def test_paper_md_warned_in_writing_stage(self):
+        """paper.md（源稿）在写作期挂了 csl 仍要提醒到投稿期再处理——语义保留。"""
         with tempfile.TemporaryDirectory() as d:
             ctx = self._ctx_with(Path(d), "writing")
             (ctx.write_dir).mkdir(parents=True, exist_ok=True)
             (ctx.write_dir / "style.csl").write_text("CSL", encoding="utf-8")
             ctx.paper_md.write_text("---\ncsl: style.csl\n---\n\n# P\n", encoding="utf-8")
             cr = check_submission.check_csl_path(ctx)
-            self.assertTrue([w for w in cr.warnings if "建议移除" in w],
-                            "源稿在写作期挂 csl 应提醒")
+            self.assertTrue([w for w in cr.warnings if "到投稿期再挂" in w],
+                            "源稿在写作期挂 csl 应提醒到投稿期再处理")
+
+    def test_paper_md_missing_csl_file_warns_in_writing(self):
+        """写作期 csl 文件缺失只是提示（投稿期才要求存在）。"""
+        with tempfile.TemporaryDirectory() as d:
+            ctx = self._ctx_with(Path(d), "writing")
+            ctx.paper_md.write_text("---\ncsl: missing.csl\n---\n\n# P\n", encoding="utf-8")
+            cr = check_submission.check_csl_path(ctx)
+            self.assertEqual(cr.errors, [], "写作期不要求 CSL 文件存在")
+            self.assertTrue(cr.warnings, "写作期缺文件应提示到投稿期补齐")

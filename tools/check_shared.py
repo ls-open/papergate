@@ -175,6 +175,44 @@ def run_git(ctx, args: list):
     return _run_git(ctx.root_dir, args)
 
 
+def export_package_dirs(ctx) -> list:
+    """write/export/ 下的投稿包目录（非隐藏子目录，按名称排序）。"""
+    export_dir = getattr(ctx, "export_dir", None)
+    if export_dir is None or not export_dir.exists():
+        return []
+    return sorted(p for p in export_dir.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
+def active_package(ctx) -> Path | None:
+    """当前投稿包目录（`write/export/<目标>/`），判不出时返回 None。
+
+    单源改造后 `write/export/` 下可以并存多个目标包，投稿期检查必须对着
+    **同一个**当前包判，不能各自 `glob("**/submission_manuscript.md")`——否则
+    多包时既分不清该审哪一份，也容易让已退役目标的旧件顶替当前包。
+
+    选取规则（唯一入口，投稿期检查一律走这里）：
+    - 配置 `[submission] active = <目标>` 命中同名子目录 → 返回该目录；
+    - 未配置 active 且恰好一个子目录 → 返回它（单包项目的零配置路径）；
+    - 未配置 active 且有多个子目录 → 返回 None，由调用方报「需指定 active」。
+
+    返回 None 的三种情况（无 export/、无子目录、多包未指定）对调用方的含义不同，
+    调用方按需结合 `export_package_dirs(ctx)` 与配置自行区分并给出提示。
+    """
+    dirs = export_package_dirs(ctx)
+    if not dirs:
+        return None
+    config = getattr(ctx, "project_config", None) or {}
+    configured = (config.get("submission_active") or "").strip()
+    if configured:
+        for d in dirs:
+            if d.name == configured:
+                return d
+        return None
+    if len(dirs) == 1:
+        return dirs[0]
+    return None
+
+
 def _infer_priority(severity: str) -> str:
     """从 severity 推断行动优先级（severity → priority 映射）。
 

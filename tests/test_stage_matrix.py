@@ -89,19 +89,29 @@ class TestTableRefsStageFlip(unittest.TestCase):
             _shutil.rmtree(tmp, ignore_errors=True)
 
 class TestCslPathStageRouting(unittest.TestCase):
-    def test_csl_missing_errors_both_writing_and_submission(self):
-        """投稿副本 csl 指向不存在文件：写作期与投稿期都 error（csl_path 注册于 writing+submission）。"""
+    def test_csl_missing_errors_only_at_submission(self):
+        """单源只查 write/paper.md：投稿期缺文件 error，写作期仅提示（到投稿期再补）。
+
+        csl_path 仍注册于 writing+submission：写作期提前挂载要能被提醒。
+        """
         tmp = _copy_fixture()
         try:
-            ms = _ms(tmp)
-            ms.parent.mkdir(parents=True, exist_ok=True)
-            ms.write_text("---\ncsl: /abs/csl/ieee.csl\n---\n# Title\nBody.\n", encoding="utf-8")
-            for stage in ("writing", "submission"):
-                ctx = _ctx_for(tmp)
-                ctx.stage = stage
-                cr = check_submission.check_csl_path(ctx)
-                self.assertTrue(any("不存在" in m for m in _err_msgs(cr)),
-                                 f"csl 文件不存在在 {stage} 期必须 error")
+            paper = tmp / "write" / "paper.md"
+            paper.write_text("---\ncsl: /abs/csl/ieee.csl\n---\n# Title\nBody.\n",
+                             encoding="utf-8")
+
+            ctx_s = _ctx_for(tmp)
+            ctx_s.stage = "submission"
+            cr_s = check_submission.check_csl_path(ctx_s)
+            self.assertTrue(any("不存在" in m for m in _err_msgs(cr_s)),
+                            "投稿期 csl 文件不存在必须 error")
+
+            ctx_w = _ctx_for(tmp)
+            ctx_w.stage = "writing"
+            cr_w = check_submission.check_csl_path(ctx_w)
+            self.assertEqual(cr_w.error_items, [], "写作期不要求 CSL 文件存在")
+            self.assertTrue(cr_w.warning_items, "写作期应提示到投稿期再补齐")
+
             # 路由不变量：csl_path 注册于 writing + submission（非 review）
             stages = check.CHECK_REGISTRY["csl_path"][1]
             self.assertIn("writing", stages)

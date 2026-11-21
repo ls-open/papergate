@@ -66,8 +66,8 @@ class TestSubmissionTag(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_multiple_targets_warns(self):
-        """多个投稿包目录并存是设计外状态（检查按全树取件会分不清该审哪份）→ 告警。"""
+    def test_multiple_targets_without_active_checks_each_target(self):
+        """多包并存本身合法：未指定 active 时逐个核对目标标签，不再要求「只留一份」。"""
         tmp = _copy_fixture()
         try:
             _git_init(tmp)
@@ -80,8 +80,34 @@ class TestSubmissionTag(unittest.TestCase):
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_submission_tag(ctx)
-            self.assertTrue(any("old-journal" in w["message"] for w in cr.warning_items),
-                            f"多目标并存应告警并点名: {cr.warning_items}")
+            self.assertTrue(any("old-journal" in e["message"] for e in cr.error_items),
+                            f"未打标签的目标应报 error 并点名: {cr.error_items}")
+            self.assertFalse(any("只应保留" in w["message"] for w in cr.warning_items),
+                             f"多包并存不应再按旧单包假设告警: {cr.warning_items}")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_multiple_targets_with_active_only_checks_active(self):
+        """配置 active 后只核对当前目标，已退役目标未打标签也不点名。"""
+        tmp = _copy_fixture()
+        try:
+            _git_init(tmp)
+            self._commit_all(tmp)
+            other = tmp / "write" / "export" / "old-journal"
+            other.mkdir(parents=True, exist_ok=True)
+            (other / "submission_manuscript.md").write_text("# 旧目标稿件\n", encoding="utf-8")
+            cfg = tmp / ".papergate_config"
+            cfg.write_text(cfg.read_text(encoding="utf-8")
+                           + "\n[submission]\nactive = sage-open\n"
+                             "targets = sage-open, old-journal\n",
+                           encoding="utf-8")
+            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
+                           cwd=str(tmp), check=True, capture_output=True)
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_tag(ctx)
+            self.assertEqual(cr.error_items, [],
+                             f"active 目标已打标签，不应再检查其他包: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -241,19 +267,22 @@ class TestSubmissionManuscript(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_manuscript_with_declarations_confirmed_in_config_passes_without_warning(self):
-        """配置中指定 declarations_confirmed=true 时直接绿灯通过，无声明件警告。"""
+    def test_declarations_confirmed_switch_is_not_a_schema_key_and_is_ignored(self):
+        """`declarations_confirmed` 从未进入 CONFIG_SCHEMA（死开关），不得再影响判定。"""
+        from lib_config import CONFIG_SCHEMA
+        self.assertNotIn("declarations_confirmed", CONFIG_SCHEMA.get("submission", set()))
         tmp = _copy_fixture()
         try:
             ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
-            ms.write_text("csl: sage-open\n# Title\nBody.\n", encoding="utf-8")
+            ms.write_text("# Title\nBody.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             ctx.project_config["declarations_confirmed"] = True
             cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [])
-            self.assertEqual(cr.warning_items, [], "配置声明已确认时不应抛出声明件警告")
+            self.assertTrue(any("声明件" in w["message"] for w in cr.warning_items),
+                            "死开关不应再抑制声明件提醒")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -284,16 +313,65 @@ class TestSubmissionManuscript(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_bad_manuscript_missing_fails(self):
+    def test_bad_no_package_fails(self):
         tmp = _copy_fixture()
         try:
-            # 投稿期（显式阶段）缺 manuscript 必须报错（真正投稿期缺件）
+            # 投稿期（显式阶段）没有任何投稿包目录必须报错
             _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_submission_manuscript(ctx)
-            self.assertTrue(cr.error_items, "投稿期缺 submission_manuscript.md 必须报错")
-            self.assertTrue(any("submission_manuscript" in e["message"] for e in cr.error_items))
+            self.assertTrue(cr.error_items, "投稿期无投稿包必须报错")
+            self.assertTrue(any("投稿包" in e["message"] for e in cr.error_items))
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_multiple_packages_without_active_errors_with_config_hint(self):
+        """多包并存但未指定 active → error，并给出可照抄的配置写法。"""
+        tmp = _copy_fixture()
+        try:
+            other = tmp / "write" / "export" / "old-journal"
+            other.mkdir(parents=True, exist_ok=True)
+            (other / "submission_manuscript.md").write_text("# 旧目标\n", encoding="utf-8")
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_manuscript(ctx)
+            self.assertTrue(cr.error_items, "多包未指定 active 必须报错")
+            msg = " ".join(e["message"] for e in cr.error_items)
+            self.assertIn("[submission]", msg)
+            self.assertIn("active =", msg)
+            self.assertIn("targets =", msg)
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_multiple_packages_with_active_checks_only_active(self):
+        """配置 active 后只检查当前包：另一个包缺件不牵连。"""
+        tmp = _copy_fixture()
+        try:
+            other = tmp / "write" / "export" / "old-journal"
+            other.mkdir(parents=True, exist_ok=True)
+            cfg = tmp / ".papergate_config"
+            cfg.write_text(cfg.read_text(encoding="utf-8")
+                           + "\n[submission]\nactive = sage-open\n"
+                             "targets = sage-open, old-journal\n",
+                           encoding="utf-8")
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_manuscript(ctx)
+            self.assertEqual(cr.error_items, [], f"active 包就绪不应报错: {cr.error_items}")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_single_source_package_without_copy_passes(self):
+        """单源：包内无 submission_manuscript.md，只要包目录 + paper.md 在就通过。"""
+        tmp = _copy_fixture()
+        try:
+            for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+                stale.unlink()
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_manuscript(ctx)
+            self.assertEqual(cr.error_items, [], f"单源就绪不应报错: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -332,224 +410,199 @@ class TestSubmissionManuscript(unittest.TestCase):
             _shutil.rmtree(tmp, ignore_errors=True)
 
 class TestExportFreshness(unittest.TestCase):
-    """投稿包新鲜度：git 提交历史确定性比较（mtime 已弃用），warning-only。"""
+    """投稿包新鲜度：包内每个 .docx 必须晚于 write/paper.md 与唯一格式要求 .txt。
 
-    def _make_submission_project(self):
-        """复制 fixture 并构造 write/export/<目标>/submission_manuscript.md。"""
-        tmp = _copy_fixture()
-        ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
-        ms.parent.mkdir(parents=True, exist_ok=True)
-        ms.write_text("csl: sage-open\n# Title\nBody.\n", encoding="utf-8")
-        _git_init(tmp)
-        return tmp, ms
-
-    def _commit_all(self, tmp, message):
-        subprocess.run(["git", "add", "-A"], cwd=str(tmp), check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-q", "-m", message],
-                       cwd=str(tmp), check=True, capture_output=True)
-
-    def test_fresh_manuscript_committed_after_paper_ok(self):
-        tmp, ms = self._make_submission_project()
-        try:
-            # 基线提交后，投稿稿单独提交（晚于源稿）→ 新鲜，不告警
-            self._commit_all(tmp, "base")
-            ms.write_text("csl: sage-open\n# Title\nUpdated body.\n", encoding="utf-8")
-            self._commit_all(tmp, "export")
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_export_freshness(ctx)
-            self.assertEqual(cr.warning_items, [], f"投稿稿提交晚于源稿不应告警: {cr.warning_items}")
-            self.assertEqual(cr.error_items, [], f"新鲜不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_stale_paper_committed_after_manuscript_errors(self):
-        tmp, ms = self._make_submission_project()
-        try:
-            self._commit_all(tmp, "base")
-            paper = tmp / "write" / "paper.md"
-            paper.write_text(paper.read_text(encoding="utf-8") + "\nNew content.\n",
-                             encoding="utf-8")
-            self._commit_all(tmp, "paper update")
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_export_freshness(ctx)
-            self.assertTrue(cr.error_items, "源稿最近提交晚于投稿稿＝投稿稿是旧版，必须 error")
-            self.assertTrue(any("晚于投稿稿" in e["message"] for e in cr.error_items))
-            self.assertEqual(cr.warning_items, [], "确认不同步不该只降级为 warning")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_uncommitted_paper_changes_errors(self):
-        tmp, ms = self._make_submission_project()
-        try:
-            self._commit_all(tmp, "base")
-            paper = tmp / "write" / "paper.md"
-            paper.write_text(paper.read_text(encoding="utf-8") + "\nUncommitted edit.\n",
-                             encoding="utf-8")
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_export_freshness(ctx)
-            self.assertTrue(cr.error_items, "源稿有未提交改动＝导出后可能改过源稿，必须 error")
-            self.assertTrue(any("未提交" in e["message"] for e in cr.error_items))
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_git_unavailable_warns(self):
-        tmp, ms = self._make_submission_project()
-        try:
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            with mock.patch("check_submission.run_git", return_value=None):
-                cr = check_submission.check_export_freshness(ctx)
-            self.assertTrue(cr.warning_items, "无法用 git 判定时必须提示 AI 现场核对")
-            self.assertTrue(any("git 跟踪" in w["message"] for w in cr.warning_items))
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_non_submission_stage_skips(self):
-        tmp, ms = self._make_submission_project()
-        try:
-            import os
-            os.utime(tmp / "write" / "paper.md", (300, 300))
-            os.utime(ms, (200, 200))
-            ctx = _ctx_for(tmp)
-            ctx.stage = "writing"  # 非投稿期 → 静默跳过
-            cr = check_submission.check_export_freshness(ctx)
-            self.assertEqual(cr.warning_items, [], f"非投稿期不应检查新鲜度: {cr.warning_items}")
-            self.assertEqual(cr.error_items, [], f"非投稿期不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_skip_when_no_export_or_paper(self):
-        tmp, ms = self._make_submission_project()
-        try:
-            import os
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
-            os.utime(tmp / "write" / "paper.md", (300, 300))
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_export_freshness(ctx)
-            self.assertEqual(cr.warning_items, [], f"缺 export/ 应跳过而非告警: {cr.warning_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-class TestExportArtifactFreshness(unittest.TestCase):
-    """生成依赖边（mtime）：格式要求 → 模板 → 产物。只报 warning，且判不出就跳过。"""
-
-    def _project(self):
-        """构造 write/export/<venue>/ 下的一套导出文件（内容无关，只看时间戳）。"""
-        tmp = _copy_fixture()
-        venue = tmp / "write" / "export" / "sage-open"
-        venue.mkdir(parents=True, exist_ok=True)
-        return tmp, venue
+    单源后没有「源稿 → 投稿副本」这条边，产物由 write/paper.md + 格式要求直接生成。
+    """
 
     @staticmethod
     def _stamp(path: Path, ts: int) -> None:
         path.write_bytes(b"x")
         os.utime(path, (ts, ts))
 
+    def _project(self):
+        """复制 fixture，并清掉旧式投稿副本（单源项目的真实形态）。"""
+        tmp = _copy_fixture()
+        for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+            stale.unlink()
+        venue = tmp / "write" / "export" / "sage-open"
+        venue.mkdir(parents=True, exist_ok=True)
+        return tmp, venue
+
     def _check(self, tmp, stage="submission"):
         ctx = _ctx_for(tmp)
         ctx.stage = stage
         return check_submission.check_export_freshness(ctx)
 
-    def _messages(self, cr):
-        return [w["message"] for w in cr.warning_items]
-
-    def test_requirements_newer_than_template_warns(self):
-        """要求文件改了但模板没重生成——本次要抓的就是这个（实际发生过）。"""
+    def test_docx_newer_than_paper_passes(self):
+        """无副本（单源）：docx 晚于 paper.md 与格式要求 → 通过。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_requirements.txt", 100)
-            self._stamp(venue / "sage-open_template.docx", 50)
-            cr = self._check(tmp)
-            self.assertTrue(any("模板没重新生成" in m for m in self._messages(cr)),
-                            f"要求比模板新必须告警: {self._messages(cr)}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_product_older_than_template_warns(self):
-        tmp, venue = self._project()
-        try:
-            self._stamp(venue / "sage-open_requirements.txt", 10)
-            self._stamp(venue / "sage-open_template.docx", 50)
-            self._stamp(venue / "正文.docx", 30)
-            cr = self._check(tmp)
-            msgs = self._messages(cr)
-            self.assertTrue(any("产物没重新导出" in m and "正文.docx" in m for m in msgs),
-                            f"产物比模板旧必须告警: {msgs}")
-            self.assertFalse(any("模板没重新生成" in m for m in msgs),
-                             f"模板比要求新，不该报模板过期: {msgs}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_fresh_chain_no_warning(self):
-        tmp, venue = self._project()
-        try:
-            self._stamp(venue / "sage-open_requirements.txt", 10)
-            self._stamp(venue / "sage-open_template.docx", 20)
-            self._stamp(venue / "submission_manuscript.md", 30)
+            self._stamp(tmp / "write" / "paper.md", 10)
+            self._stamp(venue / "sage-open_requirements.txt", 20)
             self._stamp(venue / "正文.docx", 40)
-            self.assertNotIn("比上游", " ".join(self._messages(self._check(tmp))))
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items, [], f"新鲜产物不应报错: {cr.error_items}")
+            self.assertEqual(cr.warning_items, [], f"投稿期不应有警告: {cr.warning_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_no_requirements_file_skips(self):
-        """找不到要求文件 → 判不出，跳过（不报"没问题"，但也不凭空告警）。"""
+    def test_paper_newer_than_docx_errors(self):
+        """改了源稿没重新导出 → 投稿期硬门禁 error。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_template.docx", 50)
-            self._stamp(venue / "正文.docx", 30)
-            self.assertFalse(any("模板没重新生成" in m for m in self._messages(self._check(tmp))))
+            self._stamp(venue / "sage-open_requirements.txt", 20)
+            self._stamp(venue / "正文.docx", 40)
+            self._stamp(tmp / "write" / "paper.md", 60)
+            cr = self._check(tmp)
+            self.assertTrue(cr.error_items, "paper.md 比 docx 新必须报错")
+            self.assertTrue(any("paper.md" in e["message"] and "旧" in e["message"]
+                                for e in cr.error_items), cr.error_items)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_md_source_paired_by_stem(self):
-        """同名 .md 认自己的产物；无关 .md 更新不该牵连。"""
+    def test_requirements_newer_than_docx_errors(self):
+        """格式要求改了没重新导出 → 同样 error。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "tables.md", 30)
-            self._stamp(venue / "Tables.docx", 40)
-            self._stamp(venue / "generation_log.md", 90)   # 无关文档，晚于产物
-            self._stamp(venue / "submission_manuscript.md", 10)
-            msgs = self._messages(self._check(tmp))
-            self.assertFalse(any("Tables.docx" in m for m in msgs),
-                             f"同名源稿比产物旧，不该告警: {msgs}")
+            self._stamp(tmp / "write" / "paper.md", 10)
+            self._stamp(venue / "正文.docx", 40)
+            self._stamp(venue / "sage-open_requirements.txt", 60)
+            cr = self._check(tmp)
+            self.assertTrue(cr.error_items, "格式要求比 docx 新必须报错")
+            self.assertTrue(any("requirements.txt" in e["message"] for e in cr.error_items),
+                            cr.error_items)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_stale_source_newer_than_product_warns(self):
+    def test_product_with_own_source_pairs_to_that_source(self):
+        """题页有自己的源稿：拿 paper.md 去卡它只会造出假告警。
+
+        Title_Page.docx ↔ title_page.md 同 stem，上游是 title_page.md 而非内容源。
+        """
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_template.docx", 10)
-            self._stamp(venue / "submission_manuscript.md", 60)
-            self._stamp(venue / "APJML_submission.docx", 40)
-            msgs = self._messages(self._check(tmp))
-            self.assertTrue(any("submission_manuscript.md" in m for m in msgs),
-                            f"稿件比产物新必须告警: {msgs}")
+            self._stamp(tmp / "write" / "paper.md", 60)
+            self._stamp(venue / "sage-open_requirements.txt", 10)
+            self._stamp(venue / "title_page.md", 10)
+            self._stamp(venue / "Title_Page.docx", 40)
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items, [], f"题页不依赖 paper.md: {cr.error_items}")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_product_stale_against_own_source_errors(self):
+        """题页比自己的源稿旧 → 仍然要报（换成自己的上游，不是不查）。"""
+        tmp, venue = self._project()
+        try:
+            self._stamp(tmp / "write" / "paper.md", 5)
+            self._stamp(venue / "sage-open_requirements.txt", 10)
+            self._stamp(venue / "Title_Page.docx", 40)
+            self._stamp(venue / "title_page.md", 60)
+            cr = self._check(tmp)
+            self.assertTrue(cr.error_items, cr.error_items)
+            self.assertTrue(any("title_page.md" in e["message"] for e in cr.error_items),
+                            cr.error_items)
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_writing_stage_is_warning_only(self):
+        """写作期同一问题只提示（不打断准备过程）。"""
+        tmp, venue = self._project()
+        try:
+            self._stamp(venue / "sage-open_requirements.txt", 20)
+            self._stamp(venue / "正文.docx", 40)
+            self._stamp(tmp / "write" / "paper.md", 60)
+            cr = self._check(tmp, stage="writing")
+            self.assertEqual(cr.error_items, [], "写作期不应阻塞")
+            self.assertTrue(cr.warning_items, "写作期应提示产物过期")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_multiple_packages_without_active_skips(self):
+        """多包未指定 active → 判不出当前包，跳过（由就绪检查点名报错）。"""
+        tmp, venue = self._project()
+        try:
+            other = tmp / "write" / "export" / "old-journal"
+            other.mkdir(parents=True, exist_ok=True)
+            self._stamp(venue / "正文.docx", 10)
+            self._stamp(other / "旧稿.docx", 10)
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items + cr.warning_items, [],
+                             "无当前包时不应猜测该查哪一份")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_multiple_packages_with_active_checks_only_active(self):
+        """配置 active → 只对当前包判；旧包过期不牵连。"""
+        tmp, venue = self._project()
+        try:
+            other = tmp / "write" / "export" / "old-journal"
+            other.mkdir(parents=True, exist_ok=True)
+            self._stamp(venue / "sage-open_requirements.txt", 10)
+            self._stamp(venue / "正文.docx", 50)
+            self._stamp(other / "旧稿.docx", 5)
+            self._stamp(tmp / "write" / "paper.md", 20)
+            cfg = tmp / ".papergate_config"
+            cfg.write_text(cfg.read_text(encoding="utf-8")
+                           + "\n[submission]\nactive = sage-open\n"
+                             "targets = sage-open, old-journal\n",
+                           encoding="utf-8")
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items, [],
+                             f"旧包过期不应牵连当前包: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
     def test_lock_file_not_treated_as_product(self):
-        """Word 的 ~$ 锁文件不是产物（它的时间戳永远是"刚刚"）。"""
+        """Word 的 ~$ 锁文件不是产物（时间戳永远是"刚刚"）。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_template.docx", 50)
-            self._stamp(venue / "~$正文.docx", 90)
-            self.assertFalse(any("~$" in m for m in self._messages(self._check(tmp))))
+            self._stamp(tmp / "write" / "paper.md", 10)
+            self._stamp(venue / "正文.docx", 40)
+            self._stamp(venue / "~$正文.docx", 999)
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items + cr.warning_items, [],
+                             f"~$ 锁文件不应参与新鲜度判定: {cr.error_items + cr.warning_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_checked_outside_submission_period(self):
-        """生成依赖边不受投稿期约束：写出投稿包之前一样要能发现模板过期。"""
+    def test_no_unique_requirements_compares_paper_only(self):
+        """格式要求 .txt 不唯一 → 不猜哪份是要求，只对照 paper.md。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_requirements.txt", 100)
-            self._stamp(venue / "sage-open_template.docx", 50)
-            cr = self._check(tmp, stage="writing")
-            self.assertTrue(any("模板没重新生成" in m for m in self._messages(cr)))
-            self.assertEqual(cr.error_items, [])
+            self._stamp(tmp / "write" / "paper.md", 10)
+            self._stamp(venue / "正文.docx", 40)
+            self._stamp(venue / "a.txt", 60)
+            self._stamp(venue / "b.txt", 60)
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items, [], "格式要求不唯一时应跳过这条边而不是误报")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_legacy_copy_present_downgrades_to_warning(self):
+        """兼容期（包内仍有 submission_manuscript.md）：只在旧工作流上提示，不判红。"""
+        tmp, venue = self._project()
+        try:
+            self._stamp(venue / "submission_manuscript.md", 60)
+            self._stamp(venue / "正文.docx", 40)
+            self._stamp(tmp / "write" / "paper.md", 100)
+            cr = self._check(tmp)
+            self.assertEqual(cr.error_items, [],
+                             "旧副本存在时不应按单源硬门禁判红")
+            self.assertTrue(cr.warning_items, "旧副本过期仍应提示重导出")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_skip_when_no_export_or_paper(self):
+        tmp, venue = self._project()
+        try:
+            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_export_freshness(ctx)
+            self.assertEqual(cr.warning_items, [], "缺 export/ 应跳过而非告警")
+            self.assertEqual(cr.error_items, [], "缺 export/ 不应报错")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -808,168 +861,15 @@ title: "Mixed"
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-class TestCrossCopyConsistency(unittest.TestCase):
-    """投稿副本与源稿 5 类不同步检查（CRITICAL-2 治本，5B 100% 漏报 CS-1）。
+class TestCrossCopyRemoved(unittest.TestCase):
+    """单源后源稿与交付稿恒等，交叉一致性检查已从注册表移除。"""
 
-    5 类：citekey 缺 / citekey 残 / abstract 改写 / 章节压缩 / 数字差异
-    """
+    def test_cross_copy_consistency_not_registered(self):
+        import check
+        self.assertNotIn("cross_copy_consistency", check.CHECK_REGISTRY)
 
-    GOOD_PAPER = """---
-title: "Test"
-abstract: |
-  This is a paper about review latency and parallel editing differential effects on collaboration efficiency.
-keywords: "test"
----
-
-# 1. Introduction
-
-Review latency lowers throughput [@smith_2020; @jones_2021], while parallel editing enhances it.
-
-# 2. Methods
-
-We collected 27,686 edit records.
-
-# 3. Results
-
-The review latency had 5,000 edits with long delays.
-
-# 4. Discussion
-
-The findings support a latency-aware strategy for platform operators.
-"""
-
-    # BAD: 5 类不同步
-    # 1. citekey 缺：subm 有 @lee_trust 但 paper.md 无
-    # 2. citekey 残：paper.md 有 @jones_2021 但 subm 无
-    # 3. abstract 改写：完全不同的措辞
-    # 4. 章节压缩：subm 缺 # 3 和 # 4
-    # 5. 数字差异：subm 写 28,000 vs paper.md 写 27,686
-    BAD_PAPER = """---
-title: "Test"
-abstract: |
-  Vehicles have smart features that improve user experience significantly across all dimensions.
-keywords: "test"
----
-
-# 1. Introduction
-
-Review latency lowers throughput [@smith_2020; @jones_2021], while parallel editing enhances it.
-
-# 2. Methods
-
-We collected 27,686 edit records [@hollis_trust_2021].
-
-# 3. Results
-
-The review latency had 5,000 edits with long delays.
-
-# 4. Discussion
-
-The findings support a latency-aware strategy for platform operators.
-"""
-
-    GOOD_SUBMISSION = """---
-title: "Test Subm"
-csl: /path/to/emerald-harvard.csl
-abstract: |
-  This is a paper about review latency and parallel editing differential effects on collaboration efficiency.
-keywords: "test"
----
-
-# 1. Introduction
-
-Review latency lowers throughput [@smith_2020; @jones_2021], while parallel editing enhances it.
-
-# 2. Methods
-
-We collected 27,686 edit records.
-
-# 3. Results
-
-The review latency had 5,000 edits with long delays.
-
-# 4. Discussion
-
-The findings support a latency-aware strategy for platform operators.
-"""
-
-    BAD_SUBMISSION = """---
-title: "Test Subm"
-csl: /path/to/emerald-harvard.csl
-abstract: |
-  Completely different abstract content with no overlap with the original paper abstract.
-keywords: "test"
----
-
-# 1. Introduction
-
-Review latency lowers throughput [@smith_2020; @hollis_trust_2021], while parallel editing enhances it.
-
-# 2. Methods
-
-We collected 28,000 edit records.
-"""
-
-    def _setup(self, paper_content: str, sub_content: str, stage: str = "submission") -> tuple:
-        """复制 fixture，写入 paper.md + submission_manuscript.md，返回 (tmp, ctx)。"""
-        tmp = _copy_fixture()
-        paper_md = tmp / "write" / "paper.md"
-        paper_md.write_text(paper_content, encoding="utf-8")
-        ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
-        ms.parent.mkdir(parents=True, exist_ok=True)
-        ms.write_text(sub_content, encoding="utf-8")
-        ctx = _ctx_for(tmp)
-        ctx.stage = stage
-        return tmp, ctx
-
-    def test_good_consistency_passes(self):
-        """GOOD：源稿与 subm 完全一致 → 通过。"""
-        tmp, ctx = self._setup(self.GOOD_PAPER, self.GOOD_SUBMISSION)
-        try:
-            cr = check_submission.check_cross_copy_consistency(ctx)
-            self.assertEqual(cr.error_items, [],
-                             f"源稿与 subm 一致不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_consistency_fails(self):
-        """BAD：citekey 不同步 → 报 warning（minor）。"""
-        tmp, ctx = self._setup(self.BAD_PAPER, self.BAD_SUBMISSION)
-        try:
-            cr = check_submission.check_cross_copy_consistency(ctx)
-            self.assertEqual(cr.error_items, [], "citekey 差异不应阻断报 error，仅作为 warning")
-            self.assertTrue(cr.warning_items, f"citekey 不同步应报 warning: {cr.warning_items}")
-            msg = " ".join(w["message"] for w in cr.warning_items)
-            self.assertTrue("引文" in msg or "引用" in msg or "@" in msg, f"应提示引文差异: {msg}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_non_submission_stage_skips(self):
-        """非投稿期：跳过（不报 error/warning）。"""
-        tmp, ctx = self._setup(self.BAD_PAPER, self.BAD_SUBMISSION, stage="writing")
-        try:
-            cr = check_submission.check_cross_copy_consistency(ctx)
-            self.assertEqual(cr.error_items, [],
-                             f"非投稿期应跳过: {cr.error_items}")
-            self.assertEqual(cr.warning_items, [],
-                             f"非投稿期应跳过（无 warning）: {cr.warning_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_skip_when_no_manuscript(self):
-        """无 submission_manuscript.md → 静默跳过（由 submission_manuscript 检查负责）。"""
-        tmp = _copy_fixture()
-        try:
-            paper_md = tmp / "write" / "paper.md"
-            paper_md.write_text(self.GOOD_PAPER, encoding="utf-8")
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_cross_copy_consistency(ctx)
-            self.assertEqual(cr.error_items, [],
-                             f"无 subm 应跳过: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
+    def test_check_submission_has_no_cross_copy_function(self):
+        self.assertFalse(hasattr(check_submission, "check_cross_copy_consistency"))
 
 
 if __name__ == "__main__":

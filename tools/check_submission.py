@@ -1,13 +1,18 @@
 # PaperGate — submission 阶段检查
 import re
 import shutil
+from pathlib import Path
 
-from check_shared import CheckResult, is_submission_period, run_git
+from check_shared import (
+    CheckResult,
+    active_package,
+    export_package_dirs,
+    is_submission_period,
+    run_git,
+)
 from lib_common import (
     block_marker_issues,
-    find_citekey_line_numbers,
     load_frontmatter,
-    parse_paper_citations,
     project_root_relative_hint,
     read_file,
     resolve_manuscript_path,
@@ -57,20 +62,32 @@ def check_submission_tag(ctx, ) -> CheckResult:
     B 刊后，A 的标签仍然在，只按"有无标签"判会让 B 的包静默漏标（实测踩过：改投轮
     的投稿包始终无标签，check 全程不吭声）。版本号按目标各自起算，故新目标首投均为
     `v1.0`。
-    投稿包未就绪（无 submission_manuscript.md）时由 submission_manuscript 检查负责。
+
+    当前目标由 `check_shared.active_package` 解析：配置了 `[submission] active` 就只核对
+    它；未配置且只有一个包时核对那一个；未配置但有多个包时逐个核对（多包并存是合法
+    状态，不再要求"只留一份"）。投稿包未就绪时由 submission_manuscript 检查负责报错。
     """
     cr = CheckResult("投稿标签状态（当前投稿包就绪需打对应目标标签）")
     if not is_submission_period(ctx):
         cr.add(True, detail={"note": "非投稿期，跳过投稿标签检查"})
         return cr
 
-    manuscripts = (sorted(ctx.export_dir.glob("**/submission_manuscript.md"))
-                   if ctx.export_dir.exists() else [])
-    if not manuscripts:
-        cr.add(True, detail={"note": "投稿包未就绪，投稿标签检查由投稿稿件检查负责"})
+    packages = export_package_dirs(ctx)
+    if not packages:
+        cr.add(True, detail={"note": "投稿包未就绪，投稿标签检查由投稿包就绪检查负责"})
         return cr
 
-    targets = sorted({m.relative_to(ctx.export_dir).parts[0] for m in manuscripts})
+    pkg = active_package(ctx)
+    if pkg is not None:
+        targets = [pkg.name]
+    elif (ctx.project_config or {}).get("submission_active"):
+        # active 指向的目录不存在：由投稿包就绪检查点名报错，这里不重复。
+        cr.add(True, detail={"note": "配置的当前投稿包不存在，跳过标签核对"})
+        return cr
+    else:
+        # 多包未指定 active：多包并存本身合法，逐个核对各自目标的标签。
+        targets = [p.name for p in packages]
+
     tags = project_tags(ctx.root_dir)
     tagged = _tagged_targets(tags, ctx.root_dir.name)
     untagged = [t for t in targets if t not in tagged]
@@ -86,15 +103,6 @@ def check_submission_tag(ctx, ) -> CheckResult:
                                        f"git tag {ctx.root_dir.name}-v1.0-{target}-submitted")})
     if not untagged:
         cr.add(True, {"targets": targets, "tagged_targets": sorted(tagged)})
-
-    # 设计上 write/export/ 只保留当前目标一份（各目标目录无编号，多份并存时其余投稿期
-    # 检查按 `**/submission_manuscript.md` 全树取件，分不清该审哪一份）
-    if len(targets) > 1:
-        cr.add(True, {"targets": targets},
-               warning=f"write/export/ 下有 {len(targets)} 个投稿包目录（{'、'.join(targets)}）——"
-                       "设计上只应保留当前目标一份。已退役目标的包应删除，删除前先打该轮"
-                       "标签作为检索锚点",
-               severity="minor")
     return cr
 
 def check_export_structure(ctx, ) -> CheckResult:
@@ -124,16 +132,6 @@ def check_export_structure(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "无 stray 文件"})
     return cr
 
-# 生成依赖边：判定"上游改过但下游没重跑"。模板/产物的名字约定与导出适配层一致，
-# 不另立一套（要求文件 = 模板同目录唯一的 .txt；源稿 = 同名 .md 或 submission_manuscript.md）
-_EXPORT_TEMPLATE_MARKERS = ("模板", "template")
-
-
-def _is_template_docx(path) -> bool:
-    name = path.name.lower()
-    return any(m in name for m in _EXPORT_TEMPLATE_MARKERS)
-
-
 def _is_newer(src, dst) -> bool:
     """src 是否比 dst 新。留 1 秒余量——同一秒内写出的两个文件不该被判成"改了没重跑"。"""
     try:
@@ -142,145 +140,91 @@ def _is_newer(src, dst) -> bool:
         return False
 
 
-def _check_generated_artifacts(ctx, cr) -> None:
-    """生成依赖边：格式要求.txt → 模板.docx → 产物.docx（mtime，warning-only）。
-
-    这三步是谁由谁生成的纯生成关系，同一工作副本里 mtime 顺序即真相，故此处用 mtime。
-    边界：git 检出/复制会重置时间戳，检出后可能**漏报**——所以只报 warning 不做门禁，
-    且配不出对的文件一律跳过，不冒充"没问题"。
-    """
-    for sub in sorted(p for p in ctx.export_dir.iterdir() if p.is_dir()):
-        # Word 的 ~$ 锁文件不是产物
-        docxs = [p for p in sorted(sub.glob("*.docx")) if not p.name.startswith("~$")]
-        if not docxs:
-            continue
-        templates = [p for p in docxs if _is_template_docx(p)]
-        products = [p for p in docxs if not _is_template_docx(p)]
-        txts = [p for p in sorted(sub.glob("*.txt")) if p.is_file()]
-        req = txts[0] if len(txts) == 1 else None
-        mds = [p for p in sorted(sub.glob("*.md")) if p.is_file()]
-
-        for tpl in templates:
-            if req is None or not _is_newer(req, tpl):
-                continue
-            rel_tpl = tpl.relative_to(ctx.root_dir)
-            rel_req = req.relative_to(ctx.root_dir)
-            cr.add(True, {"file": str(rel_tpl), "stale": ["requirements"]},
-                   warning=f"{rel_tpl} 比 {req.name} 旧：格式要求改过但模板没重新生成",
-                   severity="minor",
-                   action={"type": "confirm", "target": str(rel_tpl),
-                           "instruction": f"重新生成模板：python3 -m md_to_word.template.generator "
-                                          f"{rel_req} -o {rel_tpl}（或删掉这份模板，改为导出现场生成）"})
-
-        for prod in products:
-            # 源稿配对：先看同名 .md，没有才退到技能的标准名 submission_manuscript.md
-            sources = [p for p in mds if p.stem.lower() == prod.stem.lower()]
-            if not sources:
-                sources = [p for p in mds if p.name == "submission_manuscript.md"]
-            upstreams = list(sources) + list(templates)
-            if req is not None and not templates:
-                upstreams.append(req)
-            stale = [p.name for p in upstreams if _is_newer(p, prod)]
-            if not stale:
-                continue
-            rel = prod.relative_to(ctx.root_dir)
-            cr.add(True, {"file": str(rel), "stale": stale},
-                   warning=f"{rel} 比上游（{'、'.join(stale)}）旧：上游改过但产物没重新导出",
-                   severity="minor",
-                   action={"type": "confirm", "target": str(rel),
-                           "instruction": "重新导出（见 standards/submission/submission.md）："
-                                          "papergate.py export <稿件.md> -o " + prod.name})
+def _unique_requirements_txt(pkg_dir: Path):
+    """当前包内唯一的格式要求 `.txt`；没有或不止一个 → None（判不了就不冒充判过）。"""
+    txts = [p for p in sorted(pkg_dir.glob("*.txt")) if p.is_file()]
+    return txts[0] if len(txts) == 1 else None
 
 
 def check_export_freshness(ctx, ) -> CheckResult:
-    """导出链新鲜度检查（两道机制，严重度按能否判定分档）
+    """当前投稿包产物新鲜度：包内每个 `.docx` 必须晚于内容源与格式要求。
 
-    机制一 · 生成依赖边（mtime）：格式要求 → 模板 → 产物。这三步是"上游生成下游"，
-    mtime 顺序即真相，细节与边界见 _check_generated_artifacts。始终 warning：
-    mtime 新不等于内容该变（重跑一次同一模板也会刷新），只提示不阻塞。
+    单源改造后没有「源稿 → 投稿副本」这条边：`write/paper.md` 就是唯一内容源，
+    直接导出成包内 `.docx`。因此判据收敛为一条确定性的生成关系——
 
-    机制二 · 内容同步边（git 提交历史）：源稿 write/paper.md → 投稿稿。这条边两侧
-    内容本就不同（投稿稿有期刊格式适配），mtime 与机械比对内容都不可靠，改比
-    「源稿最近提交是否已被投稿稿提交历史包含」：
-      - 源稿最近提交不是投稿稿最近提交的祖先 → **确认不同步 → error**
-        （本段只在投稿期运行，见下方 is_submission_period 门控；投稿稿落后于源稿
-         意味着投出去的版本不是定稿版本——此类落后不报错，只会静默投出去）
-      - 无法用 git 判定（非 git 仓库/文件无提交）→ 单条 warning，不阻塞：
-        「判定不了」不等于「有问题」（README §三「判定不了 ≠ 没问题」），交 AI 现场对照源稿核对
+        `write/paper.md`（内容源） + 包内唯一 `.txt`（格式要求） → 包内每个 `.docx`
 
-    **边界：本检查把投稿稿当黑盒，只判「谁后提交」。** 若投稿稿是被**手工改动**而非
-    导出生成，它就会因派生件提交变新而放行——「内容是否真跟上源稿」无从判定，因为仓里
-    没有记「导出那一刻源稿是哪一版」。故投稿前的兜底永远是**重新导一次**；绿灯只保证
-    「没查出落后」，不保证「一定同步」。补此缺口的解法是导出时记源稿内容哈希（未做）。
+    上游（`write/paper.md` 或格式要求 `.txt`）比某个 `.docx` 新，说明改了之后没重新
+    导出，产物是旧版。投稿期这是硬门禁（error）：投出去的版本不是定稿版本；写作期只
+    提示（warning），此时包可能还在准备中。
+
+    边界与取舍：
+    - **只用 mtime**：这条边是纯生成关系，同一工作副本里时间戳顺序即真相。git 检出/
+      复制会重置时间戳，可能漏报——故写作期只 warning；检出后请以重新导出为准。
+    - `~$` 开头的 Word 锁文件不是产物，排除。
+    - 包内 `.txt` 不唯一（或没有）时，只对照内容源，不猜哪份是格式要求。
+    - 判不出当前投稿包（多包未指定 active 等）时静默跳过，由投稿包就绪检查点名报错。
+    - **兼容分支（旧项目仍保留 `submission_manuscript.md`）**：此时以该副本作为
+      导出内容源（旧工作流的真实来源），且过期只报 warning、不升 error。理由：
+      迁移期项目的时间戳与旧工作流不一定对齐，单源硬门禁会把"还没重导出"的
+      存量项目直接判红；副本一旦删除，本检查自动切回上面的单源硬门禁。
     """
-    cr = CheckResult("导出链新鲜度检查")
+    cr = CheckResult("投稿包产物新鲜度（docx 晚于内容源与格式要求）")
     if not ctx.export_dir.exists():
-        cr.add(True, detail={"note": "write/export/ 不存在，跳过导出链新鲜度检查"})
+        cr.add(True, detail={"note": "write/export/ 不存在，跳过产物新鲜度检查"})
         return cr
 
-    _check_generated_artifacts(ctx, cr)
-
-    if not is_submission_period(ctx):
-        cr.add(True, detail={"note": "非投稿期，跳过源稿与投稿稿的同步核对"})
+    pkg = active_package(ctx)
+    if pkg is None:
+        cr.add(True, detail={"note": "无唯一当前投稿包，跳过（由投稿包就绪检查负责）"})
         return cr
 
-    paper_rel = "write/paper.md"
-    manuscripts = sorted(ctx.export_dir.glob("**/submission_manuscript.md"))
-    if not manuscripts:
-        cr.add(True, detail={"note": "无 submission_manuscript.md（跳过；由 submission_manuscript 检查负责报错）"})
+    docxs = [p for p in sorted(pkg.glob("*.docx")) if not p.name.startswith("~$")]
+    if not docxs:
+        cr.add(True, detail={"note": f"{pkg.name}/ 内无 .docx 产物"})
         return cr
 
-    # 源稿提交：单仓库无分支分离，源稿 write/paper.md 始终在 main 维护，
-    # 取 HEAD 上该文件的最近提交 + 未提交改动检查。
-    paper_tracked = run_git(ctx, ["ls-files", "--error-unmatch", paper_rel])
-    if not paper_tracked:
-        cr.add(True, {"file": paper_rel, "git": False},
-               warning="write/paper.md 未被 git 跟踪，无法核对投稿包新鲜度。投稿前 AI 应对照源稿最新内容确认投稿稿已同步",
-               severity="major",
-               action={"type": "confirm", "target": paper_rel,
-                       "instruction": "对照 write/paper.md 最新内容与投稿稿，确认最新修改已同步；如需要，重新运行 md-to-word-academic 技能导出流程"})
-        return cr
-    source_label = "write/paper.md"
-    paper_commit = run_git(ctx, ["rev-list", "-1", "HEAD", "--", paper_rel])
-    paper_status = run_git(ctx, ["status", "--porcelain", "--", paper_rel])
+    legacy_copy = pkg / "submission_manuscript.md"
+    legacy_mode = legacy_copy.is_file()
+    if legacy_mode:
+        content_source = legacy_copy
+    else:
+        if not ctx.paper_md.exists():
+            cr.add(True, detail={"note": "write/paper.md 不存在，跳过产物新鲜度检查"})
+            return cr
+        content_source = ctx.paper_md
 
-    for ms in manuscripts:
-        rel = str(ms.relative_to(ctx.root_dir))
-        ms_commit = run_git(ctx, ["rev-list", "-1", "HEAD", "--", rel])
-        if paper_commit is None or ms_commit is None:
-            cr.add(True, {"file": rel, "git": False},
-                   warning="git 不可用，无法核对投稿包新鲜度。投稿前 AI 应对照 main 的 write/paper.md 最新内容确认投稿稿已同步",
-                   severity="major",
-                   action={"type": "confirm", "target": rel,
-                           "instruction": "对照 main 的 write/paper.md 与投稿稿内容，确认最新修改已同步；如需要，重新运行 md-to-word-academic 技能导出流程"})
-            continue
+    req = _unique_requirements_txt(pkg)
+    hard_gate = not legacy_mode and is_submission_period(ctx)
 
-        stale_reasons = []
-        if paper_status:
-            stale_reasons.append("write/paper.md 有未提交改动（导出后可能改过源稿）")
-        if paper_commit and ms_commit:
-            common = run_git(ctx, ["merge-base", paper_commit, ms_commit])
-            if common is None:
-                stale_reasons.append("git 无法比较源稿与投稿稿提交历史")
-            elif not common or common != paper_commit:
-                stale_reasons.append(f"{source_label} 最近提交晚于投稿稿（改了源稿未重新导出）")
-        elif paper_commit:
-            stale_reasons.append("投稿稿无 git 提交历史，无法确认与源稿同步")
-        elif ms_commit:
-            stale_reasons.append(f"{source_label} 无 git 提交历史，无法确认与投稿稿同步")
-        elif not paper_status:
-            stale_reasons.append("源稿与投稿稿均无 git 提交历史，投稿前 AI 应对照 main 源稿确认")
-
-        if stale_reasons:
-            cr.add(False, {"file": rel, "stale": stale_reasons},
-                   error=(f"{rel} 与源稿不同步: " + "；".join(stale_reasons)
-                          + "。投稿稿是源稿的派生件，落后于源稿＝投出去的版本不是定稿版本，"
-                            "必须重导出后再提交"),
-                   severity="major",
-                   action={"type": "confirm", "target": "write/export/",
-                           "instruction": f"确认 {source_label} 的最新修改是否已同步到投稿包；如需要，重新运行 md-to-word-academic 技能导出流程"})
-        else:
+    for docx in docxs:
+        # 同一个包里不止一份产物：题页有自己的源稿（Title_Page.docx ↔ title_page.md），
+        # 拿 paper.md 去卡它只会造出一条假告警。同 stem 的 .md 优先当上游；
+        # 没有同名源稿的才是正文导出，上游是内容源 paper.md。
+        paired = [m for m in sorted(pkg.glob("*.md"))
+                  if m.stem.lower() == docx.stem.lower()]
+        upstreams = (paired if paired else [content_source]) + ([req] if req is not None else [])
+        stale = [p for p in upstreams if _is_newer(p, docx)]
+        rel = str(docx.relative_to(ctx.root_dir))
+        if not stale:
             cr.add(True, {"file": rel, "stale": []})
+            continue
+        stale_names = "、".join(str(p.relative_to(ctx.root_dir)) for p in stale)
+        msg = (f"{rel} 比上游（{stale_names}）旧：上游改过但产物没重新导出。"
+               f"投稿包的 .docx 必须晚于内容源与格式要求 .txt，否则投出去的是旧版")
+        action = {"type": "confirm", "target": rel,
+                  "instruction": (f"重新导出（见 standards/submission/submission.md）："
+                                  f"papergate.py export write/paper.md "
+                                  f"-f {req.name if req is not None else '<格式要求.txt>'} "
+                                  f"-o {docx.relative_to(ctx.root_dir)}")}
+        stale_detail = [str(p.relative_to(ctx.root_dir)) for p in stale]
+        if hard_gate:
+            cr.add(False, {"file": rel, "stale": stale_detail},
+                   error=msg, severity="major", action=action)
+        else:
+            # 兼容期 / 写作期：提示不阻塞。兼容分支切回单源硬门禁的条件见 docstring。
+            cr.add(True, {"file": rel, "stale": stale_detail},
+                   warning=msg, severity="minor", action=action)
     return cr
 
 def check_export_engine(ctx, ) -> CheckResult:
@@ -310,45 +254,86 @@ _DECLARATION_KEYWORD_RE = re.compile(
 
 
 def check_submission_manuscript(ctx, ) -> CheckResult:
-    """投稿稿件检查（存在性 + CSL 路径 + 柔性声明检测）
+    """当前投稿包就绪检查（包目录 + `write/paper.md` + 柔性声明提醒）。
 
-    阶段感知：非投稿期（未进入投稿流程）时，缺 submission_manuscript.md
-    仅静默跳过（投稿时才需导出），避免审查期项目被"未投稿却被问投稿包"误报 error。
+    单源改造后 `write/paper.md` 是唯一内容源，交付稿不再另存一份
+    `submission_manuscript.md`。因此本检查只确认「当前包可以导出/提交」：
+
+    1. `write/export/` 下有投稿包目录；
+    2. 能选出**唯一当前包**（`[submission] active` 指定，或未配置且只有一个包）；
+       多包并存却未指定 active → error，并给出配置写法；
+    3. `write/paper.md` 存在（导出与提交的唯一内容源）。
+
+    CSL 是否挂载/存在归 `csl_path` 检查。声明件无法自动判定，保留一条上位概念提醒；
+    源稿或包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
+
+    阶段感知：非投稿期静默跳过，避免审查期项目被"未投稿却被问投稿包"误报 error。
     """
-    cr = CheckResult("投稿稿件检查（存在性 + CSL 路径）")
+    cr = CheckResult("投稿包就绪检查（当前包 + write/paper.md + 声明件提醒）")
     if not is_submission_period(ctx):
-        cr.add(True, detail={"note": "非投稿期，跳过投稿稿件检查"})
+        cr.add(True, detail={"note": "非投稿期，跳过投稿包就绪检查"})
         return cr
-    manuscripts = list(ctx.export_dir.glob("**/submission_manuscript.md"))
-    if not manuscripts:
-        cr.add(False, error="投稿期检查要求 submission_manuscript.md 存在，但未找到。AI 应运行 md-to-word-academic 技能导出投稿稿件",
+
+    packages = export_package_dirs(ctx)
+    if not packages:
+        cr.add(False, {"exists": False},
+               error=("投稿期要求当前投稿包就绪，但 write/export/ 下没有投稿包目录。"
+                      "导出交付稿到 `write/export/<目标>/` 后再提交"),
                severity="major",
                action={"type": "confirm", "target": "write/export/",
-                       "instruction": "运行 md-to-word-academic 技能 §一 的第 0–5 步导出流程生成 submission_manuscript.md"})
+                       "instruction": ("创建投稿包目录并导出："
+                                       "papergate.py export write/paper.md "
+                                       "-f <格式要求.txt> -o write/export/<目标>/<名>.docx")})
         return cr
 
-    main_content = read_file(ctx.paper_md) if ctx.paper_md.exists() else ""
-    declarations_confirmed = bool(ctx.project_config.get("declarations_confirmed", False))
+    configured = (ctx.project_config or {}).get("submission_active") or ""
+    names = "、".join(p.name for p in packages)
+    if len(packages) > 1 and not configured:
+        config_hint = ("[submission]\n"
+                       f"active = {packages[0].name}\n"
+                       f"targets = {', '.join(p.name for p in packages)}")
+        cr.add(False, {"packages": [p.name for p in packages], "active": ""},
+               error=(f"write/export/ 下有多个投稿包（{names}），无法确定当前投稿包。"
+                      "请在 .papergate_config 指定当前目标：\n" + config_hint),
+               severity="major",
+               action={"type": "confirm", "target": ".papergate_config",
+                       "instruction": ("在 .papergate_config 增加：\n" + config_hint)})
+        return cr
 
-    for ms in manuscripts:
-        content = read_file(ms)
-        rel_path = str(ms.relative_to(ctx.root_dir))
+    pkg = active_package(ctx)
+    if pkg is None:
+        cr.add(False, {"packages": [p.name for p in packages], "active": configured},
+               error=(f"配置的当前投稿包 `[submission] active = {configured}` 在 "
+                      f"write/export/ 下不存在（现有：{names}）。修正配置或创建该目标包"),
+               severity="major",
+               action={"type": "confirm", "target": ".papergate_config",
+                       "instruction": f"把 [submission] active 改为现有目标之一（{names}）"})
+        return cr
 
-        has_csl = bool(re.search(r"^csl\s*:", content, re.MULTILINE))
-        cr.add(has_csl, {"file": rel_path, "has_csl": has_csl},
-               error=f"{rel_path} 缺少 csl 字段" if not has_csl else None)
+    rel_pkg = str(pkg.relative_to(ctx.root_dir))
+    if not ctx.paper_md.exists():
+        cr.add(False, {"package": rel_pkg, "paper": False},
+               error=(f"当前投稿包 `{rel_pkg}/` 已就绪，但内容源 `write/paper.md` 不存在。"
+                      "单源模式下 paper.md 是唯一交付内容源"),
+               severity="major",
+               action={"type": "confirm", "target": "write/paper.md",
+                       "instruction": "在 write/paper.md 完成正文后再导出投稿包"})
+        return cr
 
-        has_decl = (
-            declarations_confirmed
-            or bool(_DECLARATION_KEYWORD_RE.search(content))
-            or bool(_DECLARATION_KEYWORD_RE.search(main_content))
-        )
-        if has_decl:
-            cr.add(True, {"file": rel_path, "declarations": "confirmed"})
-        else:
-            cr.add(True, {"file": rel_path, "declarations": "unconfirmed"},
-                   warning=f"{rel_path}：交稿前请确认声明件已按目标方要求补齐",
-                   severity="minor")
+    cr.add(True, {"package": rel_pkg, "paper": "write/paper.md"})
+
+    # 声明件提醒：源稿 + 包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
+    main_content = read_file(ctx.paper_md)
+    legacy_copy = pkg / "submission_manuscript.md"
+    copy_content = read_file(legacy_copy) if legacy_copy.is_file() else ""
+    has_decl = (bool(_DECLARATION_KEYWORD_RE.search(main_content))
+                or bool(_DECLARATION_KEYWORD_RE.search(copy_content)))
+    if has_decl:
+        cr.add(True, {"package": rel_pkg, "declarations": "confirmed"})
+    else:
+        cr.add(True, {"package": rel_pkg, "declarations": "unconfirmed"},
+               warning=f"{rel_pkg}/：交稿前请确认声明件已按目标方要求补齐",
+               severity="minor")
     return cr
 
 def check_git_tag_naming(ctx, ) -> CheckResult:
@@ -383,68 +368,63 @@ def check_git_tag_naming(ctx, ) -> CheckResult:
     return cr
 
 def check_csl_path(ctx, ) -> CheckResult:
-    """CSL 路径检查（分阶段语义）。
+    """CSL 路径检查（单源：只读 `write/paper.md` 的 `csl:` 字段，分阶段语义）。
 
-    - 投稿期（含 --all）：扫描 paper.md 与 submission_manuscript.md 的 `csl:` 字段，
-      校验指向的 CSL 文件真实存在，不存在即报错（major）。
-      解析口径 = **渲染器（Quarto）的口径**：绝对路径，或相对**稿件所在目录**。
-      二者必须一致——检查若为迁就别的写法而放行，就是放行一条渲染必失败的路径。
-      共用 `lib_common.resolve_manuscript_path`。
-    - 写作期：paper.md **不应挂载** `csl:` 字段。CSL 仅用于投稿期导出
-      （submission_manuscript.md 挂载），写作期提前挂载易被遗忘、导致投稿导出用错样式。
-      若 paper.md 含 csl 字段 → warning 提醒移除（不阻塞，但提示）。
+    - 投稿期（含 --all 且存在投稿痕迹）：校验 `paper.md` 的 `csl:` 指向的 CSL
+      文件真实存在，不存在即报错（major）。解析口径 = **渲染器的口径**：绝对路径，
+      或相对**稿件所在目录**（即 `write/`）。共用 `lib_common.resolve_manuscript_path`。
+    - 写作期 / 修订期：**不要求** CSL 文件存在（还没到导出时）。若挂了 `csl:`，
+      提示"到投稿期再挂/补齐"；挂了且文件存在，也提示建议到投稿期再挂，避免提前
+      挂载后被遗忘、导出用错样式。均为 warning，不阻塞。
+
+    单源改造后交付稿就是 `write/paper.md`，不再扫描任何
+    `submission_manuscript.md` 副本——否则同一份内容会在源稿与旧副本上各判一次。
     """
-    cr = CheckResult("CSL 路径检查（投稿期校验相对性 / 写作期提醒不挂载）")
-
-    candidates = []
-    if ctx.paper_md.exists():
-        candidates.append(ctx.paper_md)
-    if ctx.export_dir.exists():
-        candidates.extend(ctx.export_dir.glob("**/submission_manuscript.md"))
-
-    if not candidates:
-        cr.add(True, detail={"note": "无待检查稿件（跳过）"})
+    cr = CheckResult("CSL 路径检查（paper.md 的 csl 字段）")
+    if not ctx.paper_md.exists():
+        cr.add(True, detail={"note": "write/paper.md 不存在，跳过"})
         return cr
 
-    found = False
-    for f in candidates:
-        content = read_file(f)
-        if not content:
-            continue
-        m = re.search(r"^csl\s*:\s*(.+)$", content, re.MULTILINE)
-        if not m:
-            continue
-        found = True
-        rel = str(f.relative_to(ctx.root_dir))
-        csl_path = m.group(1).strip().strip("'\"").strip()
-        # 解析口径与引擎一致（见 docstring）。共用 lib_common 的同一函数，
-        # 避免"投稿检查放行、导出预检拒绝"这种两个检查互相打架的局面。
-        resolved, how = resolve_manuscript_path(csl_path, f)
-        if not how:
-            hint = project_root_relative_hint(csl_path, f)
+    content = read_file(ctx.paper_md)
+    m = re.search(r"^csl\s*:\s*(.+)$", content, re.MULTILINE) if content else None
+    if not m:
+        cr.add(True, detail={"note": "write/paper.md 无 csl 字段（跳过）"})
+        return cr
+
+    rel = str(ctx.paper_md.relative_to(ctx.root_dir))
+    csl_path = m.group(1).strip().strip("'\"").strip()
+    # 解析口径与引擎一致：相对 paper.md 所在目录（write/）。共用 lib_common 的同一函数，
+    # 避免"投稿检查放行、导出预检拒绝"这种两个检查互相打架的局面。
+    resolved, how = resolve_manuscript_path(csl_path, ctx.paper_md)
+    hint = project_root_relative_hint(csl_path, ctx.paper_md)
+
+    if is_submission_period(ctx):
+        if how:
+            cr.add(True, {"file": rel, "csl": csl_path, "exists": True})
+        else:
             cr.add(False, {"file": rel, "csl": csl_path, "resolved": str(resolved)},
                    error=(f"{rel} 的 `csl:` 指向的 CSL 文件不存在：`{csl_path}`。"
-                          f" 写绝对路径，或写相对**稿件所在目录**的路径（渲染器只认这两种）。"
+                          f" 写绝对路径，或写相对**稿件所在目录**（write/）的路径"
+                          f"（渲染器只认这两种）。"
                           + (f" {hint}" if hint else "")),
                    severity="major",
                    action={"type": "confirm", "target": rel,
                            "instruction": f"修正 {rel} 的 csl 字段，使其指向真实存在的 CSL 文件"})
-        else:
-            # 「该不该挂 csl」按**稿件类型**判，不按阶段判：投稿副本任何时候都该挂。
-            # 修订期被 STAGE_KEY_MAP 映射成 writing，若按阶段判就会对着投稿副本
-            # 喊"建议移除该行"——照做即毁掉导出。
-            if is_submission_period(ctx) or f.name == "submission_manuscript.md":
-                cr.add(True, {"file": rel, "csl": csl_path, "exists": True})
-            else:
-                # 写作期：csl 不应挂载（提前挂易被遗忘，投稿导出用错样式）
-                cr.add(True, {"file": rel, "csl": csl_path, "exists": True},
-                       warning=(f"{rel} 在写作期挂载了 `csl:` 字段 `{csl_path}`。"
-                                f" CSL 仅用于投稿期导出（submission_manuscript.md 挂载），"
-                                f"写作期提前挂载易被遗忘、导致投稿导出用错样式。"
-                                f"建议移除该行，到投稿期再在 submission_manuscript.md 挂载"),
-                       severity="minor")
-    if not found:
-        cr.add(True, detail={"note": "未在任何稿件中找到 csl 字段（跳过）"})
+        return cr
+
+    # 写作期 / 修订期：只提醒，不要求文件存在。
+    if how:
+        cr.add(True, {"file": rel, "csl": csl_path, "exists": True},
+               warning=(f"{rel} 在写作期挂载了 `csl:` 字段 `{csl_path}`。"
+                        f" CSL 仅用于投稿期导出，写作期提前挂载易被遗忘、"
+                        f"导致投稿导出用错样式。建议到投稿期再挂"),
+               severity="minor")
+    else:
+        cr.add(True, {"file": rel, "csl": csl_path, "exists": False},
+               warning=(f"{rel} 挂载了 `csl:` 字段 `{csl_path}`，但对应的 CSL 文件当前不存在。"
+                        "写作期不要求它就位，到投稿期再补齐即可"
+                        + (f"（{hint}）" if hint else "")),
+               severity="minor")
     return cr
 
 # 论文侧稿件的对象引用统一用开头带 `%%` 的文本，具体组合与顺序按原样传，不在这里另设一套写法。
@@ -489,21 +469,28 @@ def _has_bare_keywords(content: str) -> bool:
 
 
 def check_header_wrap(ctx, ) -> CheckResult:
-    """投稿副本头部样式行检查（摘要 + 关键词）。
+    """交付稿头部样式行检查（标题 / 摘要 / 关键词）。
 
-    投稿副本的摘要与关键词必须写成 `%% 样式名 内容` 样式行，不能只挂在 YAML 里——
+    交付稿的摘要与关键词必须写成 `%% 样式名 内容` 样式行，不能只挂在 YAML 里——
     导出引擎把 YAML 的 title/abstract/keywords 一律挡下（YAML 没有位置，排不出顺序）。
-    源稿 write/paper.md 用 YAML 存内容是正常的，故只查 submission_manuscript.md。
+
+    单源模式下交付稿就是 `write/paper.md`，直接查它。兼容期若当前投稿包仍保留
+    旧副本 `submission_manuscript.md`，则继续查那份副本（避免迁移中的项目被两边
+    各判一次）；只认 `active_package` 选出的当前包，不扫全树。
     """
-    cr = CheckResult("投稿稿头部包裹检查（标题 / 摘要 / 关键词）")
-    manuscripts = list(ctx.export_dir.glob("**/submission_manuscript.md")) if ctx.export_dir.exists() else []
-    # 单源：没有投稿副本时，源稿本身就是交付稿，直接查源稿头部。
+    cr = CheckResult("交付稿头部包裹检查（标题 / 摘要 / 关键词）")
+    pkg = active_package(ctx)
+    legacy_copy = pkg / "submission_manuscript.md" if pkg is not None else None
+    manuscripts = []
     single_source = False
-    if not manuscripts and ctx.paper_md.exists():
+    if legacy_copy is not None and legacy_copy.is_file():
+        manuscripts = [legacy_copy]
+    elif ctx.paper_md.exists():
+        # 没有旧副本时，源稿本身就是交付稿。
         manuscripts = [ctx.paper_md]
         single_source = True
     if not manuscripts:
-        cr.add(True, detail={"note": "无投稿稿（跳过；投稿期由 submission_manuscript 检查负责报错）"})
+        cr.add(True, detail={"note": "无交付稿（跳过；投稿期由投稿包就绪检查负责报错）"})
         return cr
 
     src_content = read_file(ctx.paper_md) if ctx.paper_md and ctx.paper_md.exists() else ""
@@ -573,16 +560,16 @@ def check_header_wrap(ctx, ) -> CheckResult:
 
 
 def check_submission_requirements_archive(ctx, ) -> CheckResult:
-    """投稿要求存档检查：投稿包目录下是否存在 submission_requirements.md。
+    """投稿要求存档检查：当前投稿包目录下是否存在 submission_requirements.md。
 
-    submission_manuscript.md 存在但同目录下无 submission_requirements.md → minor warning。
+    当前包内无 submission_requirements.md → minor warning。
     该文件是目标方（期刊 / 学位授予单位）投稿要求的**人读存档**：字数限制、摘要格式、
     声明项、引用风格、图表要求等，供后续审计与修订复用（由叙事审计 §4 生成）。
     命名不带"期刊"——学位论文没有期刊，但同样需要这份存档。
 
     设计边界：只查存在性（确定性），不解析内容——内容质量由审计流程保证。
     """
-    cr = CheckResult("投稿要求存档（write/export/<目标名>/submission_requirements.md）")
+    cr = CheckResult("投稿要求存档（当前投稿包/submission_requirements.md）")
     if not is_submission_period(ctx):
         cr.add(True, detail={"note": "非投稿期，跳过投稿要求存档检查"})
         return cr
@@ -590,26 +577,24 @@ def check_submission_requirements_archive(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/export/ 不存在，跳过投稿要求存档检查"})
         return cr
 
-    manuscripts = list(ctx.export_dir.glob("**/submission_manuscript.md"))
-    if not manuscripts:
-        cr.add(True, detail={"note": "无 submission_manuscript.md，跳过投稿要求存档检查"})
+    pkg = active_package(ctx)
+    if pkg is None:
+        cr.add(True, detail={"note": "无唯一当前投稿包，跳过投稿要求存档检查"})
         return cr
 
-    for ms in manuscripts:
-        pkg_dir = ms.parent
-        req_file = pkg_dir / "submission_requirements.md"
-        rel_pkg = str(pkg_dir.relative_to(ctx.root_dir))
-        if req_file.exists():
-            cr.add(True, {"package_dir": rel_pkg, "requirements_archive": True})
-        else:
-            cr.add(True, {"package_dir": rel_pkg, "requirements_archive": False},
-                   warning=(f"{rel_pkg}/ 缺少 `submission_requirements.md`（投稿要求存档）。"
-                            f" 建议整理目标方的字数限制、Abstract 格式、声明项、引用风格等要求写入此文件，"
-                            " 供后续修订复用（审查协议由技能提供）"),
-                   severity="minor",
-                   action={"type": "confirm", "target": f"{rel_pkg}/submission_requirements.md",
-                           "instruction": (f"在 {rel_pkg}/ 创建 submission_requirements.md，"
-                                           f"整理目标方的投稿要求（字数/Abstract/声明项/引用风格/图表格式）")})
+    req_file = pkg / "submission_requirements.md"
+    rel_pkg = str(pkg.relative_to(ctx.root_dir))
+    if req_file.exists():
+        cr.add(True, {"package_dir": rel_pkg, "requirements_archive": True})
+    else:
+        cr.add(True, {"package_dir": rel_pkg, "requirements_archive": False},
+               warning=(f"{rel_pkg}/ 缺少 `submission_requirements.md`（投稿要求存档）。"
+                        f" 建议整理目标方的字数限制、Abstract 格式、声明项、引用风格等要求写入此文件，"
+                        " 供后续修订复用（审查协议由技能提供）"),
+               severity="minor",
+               action={"type": "confirm", "target": f"{rel_pkg}/submission_requirements.md",
+                       "instruction": (f"在 {rel_pkg}/ 创建 submission_requirements.md，"
+                                       f"整理目标方的投稿要求（字数/Abstract/声明项/引用风格/图表格式）")})
     return cr
 
 
@@ -646,34 +631,32 @@ def check_generation_log(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/export/ 不存在，跳过投稿留痕检查"})
         return cr
 
-    manuscripts = list(ctx.export_dir.glob("**/submission_manuscript.md"))
-    if not manuscripts:
-        cr.add(True, detail={"note": "无 submission_manuscript.md，跳过投稿留痕检查"})
+    pkg = active_package(ctx)
+    if pkg is None:
+        cr.add(True, detail={"note": "无唯一当前投稿包，跳过投稿留痕检查"})
         return cr
 
-    for ms in manuscripts:
-        pkg_dir = ms.parent
-        rel_pkg = str(pkg_dir.relative_to(ctx.root_dir))
-        log_file = pkg_dir / "generation_log.md"
-        if not log_file.exists():
-            cr.add(False, {"package_dir": rel_pkg, "generation_log": False},
-                   error=(f"{rel_pkg}/ 缺少 `generation_log.md`。投稿包里它是唯一能证明"
-                          "「该看的看过、该判的判过」的痕迹，不能省"),
-                   action={"type": "confirm", "target": f"{rel_pkg}/generation_log.md",
-                           "instruction": "按 standards/submission/submission.md §五 建四节："
-                                          "适配项 / 4 点渲染抽查结论 / 自检警告逐条结论 / "
-                                          "产出清单与投稿系统操作项"})
-            continue
+    rel_pkg = str(pkg.relative_to(ctx.root_dir))
+    log_file = pkg / "generation_log.md"
+    if not log_file.exists():
+        cr.add(False, {"package_dir": rel_pkg, "generation_log": False},
+               error=(f"{rel_pkg}/ 缺少 `generation_log.md`。投稿包里它是唯一能证明"
+                      "「该看的看过、该判的判过」的痕迹，不能省"),
+               action={"type": "confirm", "target": f"{rel_pkg}/generation_log.md",
+                       "instruction": "按 standards/submission/submission.md §五 建四节："
+                                      "适配项 / 4 点渲染抽查结论 / 自检警告逐条结论 / "
+                                      "产出清单与投稿系统操作项"})
+        return cr
 
-        headings = [ln.lstrip("#").strip() for ln in
-                    log_file.read_text(encoding="utf-8", errors="ignore").splitlines()
-                    if ln.lstrip().startswith("#")]
-        missing = [name for name, alts in GENERATION_LOG_SECTIONS.items()
-                   if not any(alt in h for h in headings for alt in alts)]
-        cr.add(not missing, {"package_dir": rel_pkg, "missing_sections": missing},
-               warning=(f"{rel_pkg}/generation_log.md 缺小节：{'、'.join(missing)}"
-                        "（若用了别的标题写法可忽略）") if missing else None,
-               severity="minor")
+    headings = [ln.lstrip("#").strip() for ln in
+                log_file.read_text(encoding="utf-8", errors="ignore").splitlines()
+                if ln.lstrip().startswith("#")]
+    missing = [name for name, alts in GENERATION_LOG_SECTIONS.items()
+               if not any(alt in h for h in headings for alt in alts)]
+    cr.add(not missing, {"package_dir": rel_pkg, "missing_sections": missing},
+           warning=(f"{rel_pkg}/generation_log.md 缺小节：{'、'.join(missing)}"
+                    "（若用了别的标题写法可忽略）") if missing else None,
+           severity="minor")
     return cr
 
 
@@ -686,10 +669,14 @@ def check_block_separation(ctx, ) -> CheckResult:
     lib_common.block_marker_issues。检测规则本身只有那一份，本函数只负责取文件与分阶段定级。
     """
     cr = CheckResult("块级标记与正文的空行分隔")
-    # 源稿始终扫；投稿副本只在投稿期扫（写作期查副本只会报出陈旧的导出稿问题）
+    # 源稿始终扫；兼容期若当前包仍保留旧副本，投稿期一并扫（写作期不扫副本，
+    # 查旧导出稿只会报出与源稿无关的陈旧问题）。
     files_to_check = [ctx.paper_md]
-    if is_submission_period(ctx) and ctx.export_dir.exists():
-        files_to_check.extend(sorted(ctx.export_dir.glob("**/submission_manuscript.md")))
+    if is_submission_period(ctx):
+        pkg = active_package(ctx)
+        legacy_copy = pkg / "submission_manuscript.md" if pkg is not None else None
+        if legacy_copy is not None and legacy_copy.is_file():
+            files_to_check.append(legacy_copy)
 
     all_issues: list = []
     for md_file in files_to_check:
@@ -719,78 +706,6 @@ def check_block_separation(ctx, ) -> CheckResult:
     return cr
 
 
-
-def check_cross_copy_consistency(ctx, ) -> CheckResult:
-    """投稿副本与源稿引文一致性检查。
-
-    核对投稿副本（submission_manuscript.md）与主源稿（paper.md）的引用键（citekey）：
-    - citekey 缺：subm 有 @xxx，paper.md 没有（提示确认新增引用）
-    - citekey 残：paper.md 有 @xxx，subm 没有（提示确认删减引用）
-
-    设计理念：投稿副本常需针对期刊进行合法篇幅裁剪、摘要重写与结构适配，
-    因此不对正文数字与摘要进行机械暴力比对，仅对学术引用键做轻量同步核查。
-    """
-    cr = CheckResult("投稿副本与源稿引文一致性")
-    if not is_submission_period(ctx):
-        cr.add(True, detail={"note": "非投稿期，跳过投稿副本引文一致性检查"})
-        return cr
-    if not ctx.paper_md.exists():
-        cr.add(True, detail={"note": "源稿 write/paper.md 不存在，跳过"})
-        return cr
-    if not ctx.export_dir.exists():
-        cr.add(True, detail={"note": "write/export/ 不存在，跳过"})
-        return cr
-
-    paper_content = read_file(ctx.paper_md)
-    if not paper_content:
-        cr.add(True, detail={"note": "源稿为空，跳过"})
-        return cr
-    paper_keys = parse_paper_citations(paper_content)
-
-    manuscripts = sorted(ctx.export_dir.glob("**/submission_manuscript.md"))
-    if not manuscripts:
-        cr.add(True, detail={"note": "无 submission_manuscript.md（由 submission_manuscript 检查负责）"})
-        return cr
-
-    for ms in manuscripts:
-        rel = str(ms.relative_to(ctx.root_dir))
-        ms_content = read_file(ms)
-        if not ms_content:
-            cr.add(False, {"file": rel, "issues": ["投稿副本为空"]},
-                   error=f"{rel} 为空，无法与源稿比对",
-                   severity="major")
-            continue
-        ms_keys = parse_paper_citations(ms_content)
-
-        issues = []
-        # 1. citekey 缺（subm 有，paper.md 无）
-        missing_in_paper = ms_keys - paper_keys
-        if missing_in_paper:
-            ms_locs = find_citekey_line_numbers(ms_content, missing_in_paper)
-            key_details = [
-                f"@{k}" + (f" (subm L{','.join(map(str, ms_locs[k]))})" if ms_locs.get(k) else "")
-                for k in sorted(missing_in_paper)[:5]
-            ]
-            issues.append(f"投稿副本新增引用 {len(missing_in_paper)} 处（源稿无）: {', '.join(key_details)}")
-
-        # 2. citekey 残（paper.md 有，subm 无）
-        missing_in_ms = paper_keys - ms_keys
-        if missing_in_ms:
-            paper_locs = find_citekey_line_numbers(paper_content, missing_in_ms)
-            key_details = [
-                f"@{k}" + (f" (paper.md L{','.join(map(str, paper_locs[k]))})" if paper_locs.get(k) else "")
-                for k in sorted(missing_in_ms)[:5]
-            ]
-            issues.append(f"投稿副本删减引用 {len(missing_in_ms)} 处（源稿有）: {', '.join(key_details)}")
-
-        if issues:
-            cr.add(True, {"file": rel, "issues": issues},
-                   warning=(f"{rel} 引文与源稿存在差异（请核对是否为投稿针对性调整）: "
-                            + "；".join(issues)),
-                   severity="minor")
-        else:
-            cr.add(True, {"file": rel, "checked": ["citekey一致"]})
-    return cr
 
 
 

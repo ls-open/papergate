@@ -76,7 +76,6 @@ from check_shared import (
     expand_stages,
 )
 from check_submission import (
-    check_cross_copy_consistency,
     check_csl_path,
     check_block_separation,
     check_export_freshness,
@@ -215,8 +214,6 @@ CHECK_REGISTRY = {
     # 判的是源稿 Markdown 写法，写作期即可发现，不必等投稿期
     "block_separation": (check_block_separation, ("writing", "submission")),
     "header_wrap": (check_header_wrap, "submission"),
-    # 判投稿副本与源稿的交叉一致性：两份各自自洽、合起来仍可能互相矛盾
-    "cross_copy_consistency": (check_cross_copy_consistency, "submission"),
     # 修订期自己的检查项。它不需要再借 writing 的位：修订期是独立阶段键，
     # 写作期/引用期的检查域由 check_shared.STAGE_INHERITS 显式继承过来。
     # 挂 submission 是因为返修后要重新导出投稿包，那时同样该查这一轮是否齐。
