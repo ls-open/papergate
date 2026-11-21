@@ -33,6 +33,7 @@ import time
 from pathlib import Path
 
 from check_basic import (
+    check_artifact_contract,
     check_bib_not_ignored,
     check_env_not_tracked,
     check_env_placeholders,
@@ -141,6 +142,9 @@ CHECK_REGISTRY = {
     "standards_code_refs": (check_standards_code_refs, "framework"),
     "system_md_consistency": (check_system_md_consistency, "framework"),
     "top_dirs": (check_top_dirs, ("basic", "writing")),
+    # 物证契约：反向断言"关键文件不许在别处"。它存在的唯一理由是——路径一改，
+    # 依赖该路径的检查会走"文件不存在=正常"分支，check 全绿而实际没查。
+    "artifact_contract": (check_artifact_contract, "basic"),
     "gitignore": (check_gitignore, "basic"),
     "gitattributes": (check_gitattributes, "basic"),
     "env_not_tracked": (check_env_not_tracked, "basic"),

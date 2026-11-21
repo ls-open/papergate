@@ -1,6 +1,7 @@
-# PaperGate — basic 阶段检查（16 项）
+# PaperGate — basic 阶段检查（17 项）
 import configparser
 import difflib
+import fnmatch
 import os
 import re
 from pathlib import Path
@@ -446,6 +447,85 @@ def check_top_dirs(ctx, ) -> CheckResult:
                        action={"type": "confirm", "target": f"dir:{d.name}",
                                "instruction": f"确认 `{d.name}/` 的归属：临时产物移入 tmp/，正式产出移入对应标准目录，废弃则删除"})
     return cr
+
+#: 扫描物证契约时跳过的目录：版本库内部、缓存、技能包（可能含同名模板）、临时区。
+_ARTIFACT_SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", ".ruff_cache",
+                       "node_modules", "skills", "tmp"}
+
+
+def _path_matches(rel: str, pattern: str) -> bool:
+    """按**整段**匹配相对路径：`*` 只吃一段，不跨 `/`。
+
+    直接用 `fnmatch(path, pattern)` 不行——它的 `*` 会跨目录分隔符，
+    于是 `write/export/*/submission_manuscript.md` 会连
+    `write/export/cur-psychol/backup/submission_manuscript.md` 一起放行，
+    恰好漏掉"包内再嵌一层"这种最需要被发现的错位。
+    """
+    rel_parts = rel.split("/")
+    pat_parts = pattern.split("/")
+    return (len(rel_parts) == len(pat_parts)
+            and all(fnmatch.fnmatchcase(a, b) for a, b in zip(rel_parts, pat_parts)))
+
+
+def check_artifact_contract(ctx, ) -> CheckResult:
+    """关键物证必须在契约位置：出现在别处 = 有一批检查正在静默失效。
+
+    框架里大量检查以「文件不存在 = 首次创建前正常」跳过（`paper.md 不存在`、
+    `未找到投稿稿`、`非修订期` 等）。路径或文件名一改——合并源稿与交付稿、
+    修订目录迁入投稿包、投稿包换名——这些检查不会报错，只会安静地不再检查，
+    于是 `check` 全绿而实际没查。
+
+    本检查不做正向的「必须有」，只做反向的「不许在别处」：物证一旦存在，
+    就必须落在它该在的位置。它同时是重构的探针——迁移后忘了同步契约，
+    这里会立刻亮红，而不是等下次检查发现不了问题。
+    """
+    cr = CheckResult("物证契约（关键文件必须在约定位置）")
+    if is_framework_repo(ctx):
+        cr.add(True, detail={"note": "框架仓库自身，跳过项目物证契约"})
+        return cr
+
+    write = ctx.write_dir.name
+    rev = ctx.revisions_dir.relative_to(ctx.root_dir).as_posix()
+    exp = ctx.export_dir.relative_to(ctx.root_dir).as_posix()
+    contracts: list[tuple[str, tuple[str, ...]]] = [
+        ("paper.md", (f"{write}/paper.md",)),
+        ("research-plan.md", (f"{write}/research-plan.md",)),
+        ("response_letter.md", (f"{rev}/R*/response_letter.md",)),
+        ("revision.json", (f"{rev}/R*/revision.json",)),
+        ("journal_letter.*", (f"{rev}/R*/journal_letter.*",)),
+        ("submission_manuscript.md", (f"{exp}/*/submission_manuscript.md",)),
+        ("submission_requirements.md", (f"{exp}/*/submission_requirements.md",)),
+        ("generation_log.md", (f"{exp}/*/generation_log.md",)),
+    ]
+
+    offenders: list[tuple[str, tuple[str, ...]]] = []
+    if ctx.root_dir.exists():
+        for p in ctx.root_dir.rglob("*"):
+            if not p.is_file():
+                continue
+            rel = p.relative_to(ctx.root_dir)
+            if any(part in _ARTIFACT_SKIP_DIRS or part.startswith(".")
+                   for part in rel.parts[:-1]):
+                continue
+            for name_pat, allowed in contracts:
+                if not fnmatch.fnmatch(rel.name, name_pat):
+                    continue
+                if not any(_path_matches(rel.as_posix(), pat) for pat in allowed):
+                    offenders.append((rel.as_posix(), allowed))
+                break
+
+    for rel, allowed in offenders:
+        cr.add(False, {"file": rel, "expected": list(allowed)},
+               error=(f"`{rel}` 不在契约位置（应在 {' / '.join(allowed)}）。"
+                      f"关键物证放错位置会让依赖它的检查静默跳过——不是它没问题，是没人再看它"),
+               severity="major",
+               action={"type": "confirm", "target": rel,
+                       "instruction": "移回契约位置；若这是有意的新布局，先改契约（本检查与 "
+                                      "lib_config 里的路径）再迁移，别让检查悄悄失效"})
+    if not offenders:
+        cr.add(True, detail={"contracts": len(contracts)})
+    return cr
+
 
 def check_gitignore(ctx, ) -> CheckResult:
     """.gitignore 是否包含关键条目"""
