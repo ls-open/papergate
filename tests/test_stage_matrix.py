@@ -119,8 +119,8 @@ class TestCslPathStageRouting(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_writing_mounts_csl_warns(self):
-        """写作期 write/paper.md 挂载相对 csl（文件存在）：应 warning 提醒移除（不阻塞）。"""
+    def test_writing_mounts_csl_is_quiet(self):
+        """写作期 write/paper.md 挂载相对 csl（文件存在）：单源后是正常状态，不告警。"""
         tmp = _copy_fixture()
         try:
             (tmp / "csl").mkdir(parents=True, exist_ok=True)
@@ -132,8 +132,8 @@ class TestCslPathStageRouting(unittest.TestCase):
             ctx = _ctx_for(tmp)
             ctx.stage = "writing"
             cr = check_submission.check_csl_path(ctx)
-            self.assertTrue(cr.warning_items, "写作期挂载 csl 必须提醒（warning）")
-            self.assertFalse(cr.error_items, "写作期相对 csl 文件存在不应 error")
+            self.assertEqual(cr.warning_items, [], "挂了且文件在不应提示")
+            self.assertEqual(cr.error_items, [], "写作期相对 csl 文件存在不应 error")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 

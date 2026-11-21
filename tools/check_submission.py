@@ -422,17 +422,14 @@ def check_csl_path(ctx, ) -> CheckResult:
                            "instruction": f"修正 {rel} 的 csl 字段，使其指向真实存在的 CSL 文件"})
         return cr
 
-    # 写作期 / 修订期：只提醒，不要求文件存在。
+    # 写作期 / 修订期：单源后 csl 只能挂在源稿上，挂了且文件在就是正常状态，
+    # 不再提示"到投稿期再挂"（那句来自副本时代，现在会误导）。
     if how:
-        cr.add(True, {"file": rel, "csl": csl_path, "exists": True},
-               warning=(f"{rel} 在写作期挂载了 `csl:` 字段 `{csl_path}`。"
-                        f" CSL 仅用于投稿期导出，写作期提前挂载易被遗忘、"
-                        f"导致投稿导出用错样式。建议到投稿期再挂"),
-               severity="minor")
+        cr.add(True, {"file": rel, "csl": csl_path, "exists": True})
     else:
         cr.add(True, {"file": rel, "csl": csl_path, "exists": False},
-               warning=(f"{rel} 挂载了 `csl:` 字段 `{csl_path}`，但对应的 CSL 文件当前不存在。"
-                        "写作期不要求它就位，到投稿期再补齐即可"
+               warning=(f"{rel} 挂载了 `csl:` 字段 `{csl_path}`，但对应的 CSL 文件当前不存在——"
+                        "导出会失败，先补上文件"
                         + (f"（{hint}）" if hint else "")),
                severity="minor")
     return cr

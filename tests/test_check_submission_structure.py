@@ -230,16 +230,16 @@ class TestCslSingleSource(unittest.TestCase):
             self.assertEqual(cr.errors + cr.warnings, [],
                              "源稿无 csl 时旧副本 csl 不应被检查")
 
-    def test_paper_md_warned_in_writing_stage(self):
-        """paper.md（源稿）在写作期挂了 csl 仍要提醒到投稿期再处理——语义保留。"""
+    def test_paper_md_csl_in_writing_stage_is_quiet(self):
+        """单源后 csl 只能挂在源稿上：写作期挂了且文件在，不再提示"到投稿期再挂"。"""
         with tempfile.TemporaryDirectory() as d:
             ctx = self._ctx_with(Path(d), "writing")
             (ctx.write_dir).mkdir(parents=True, exist_ok=True)
             (ctx.write_dir / "style.csl").write_text("CSL", encoding="utf-8")
             ctx.paper_md.write_text("---\ncsl: style.csl\n---\n\n# P\n", encoding="utf-8")
             cr = check_submission.check_csl_path(ctx)
-            self.assertTrue([w for w in cr.warnings if "到投稿期再挂" in w],
-                            "源稿在写作期挂 csl 应提醒到投稿期再处理")
+            self.assertEqual(cr.warnings, [], "挂了且文件在是正常状态，不应提示")
+            self.assertEqual(cr.errors, [], cr.errors)
 
     def test_paper_md_missing_csl_file_warns_in_writing(self):
         """写作期 csl 文件缺失只是提示（投稿期才要求存在）。"""
