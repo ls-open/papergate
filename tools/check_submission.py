@@ -452,6 +452,9 @@ def check_csl_path(ctx, ) -> CheckResult:
 # 头部样式行的候选名（中文 / 英文两种写法，引擎两种都认）。长的放前面，
 # 否则 `%% Abstract` 会把 `%% Abstract Title` 当成自己。
 _HEADER_STYLES = {
+    # 单源之后标题与参考文献标题也走样式行（YAML 写这两项会被导出预检挡下）
+    "title": ("论文标题", "Title"),
+    "references_title": ("参考文献标题", "References Title"),
     "keywords": ("关键词", "Keywords"),
     "abstract": ("摘要", "Abstract"),
     "abstract_title": ("摘要标题", "Abstract Title"),
@@ -492,10 +495,15 @@ def check_header_wrap(ctx, ) -> CheckResult:
     导出引擎把 YAML 的 title/abstract/keywords 一律挡下（YAML 没有位置，排不出顺序）。
     源稿 write/paper.md 用 YAML 存内容是正常的，故只查 submission_manuscript.md。
     """
-    cr = CheckResult("投稿副本头部包裹检查（摘要 / 关键词）")
+    cr = CheckResult("投稿稿头部包裹检查（标题 / 摘要 / 关键词）")
     manuscripts = list(ctx.export_dir.glob("**/submission_manuscript.md")) if ctx.export_dir.exists() else []
+    # 单源：没有投稿副本时，源稿本身就是交付稿，直接查源稿头部。
+    single_source = False
+    if not manuscripts and ctx.paper_md.exists():
+        manuscripts = [ctx.paper_md]
+        single_source = True
     if not manuscripts:
-        cr.add(True, detail={"note": "无 submission_manuscript.md（跳过；投稿期由 submission_manuscript 检查负责报错）"})
+        cr.add(True, detail={"note": "无投稿稿（跳过；投稿期由 submission_manuscript 检查负责报错）"})
         return cr
 
     src_content = read_file(ctx.paper_md) if ctx.paper_md and ctx.paper_md.exists() else ""
@@ -528,12 +536,24 @@ def check_header_wrap(ctx, ) -> CheckResult:
                   "有关键词行没写成 `%% Keywords` 样式行——它将以正文样式出现"
                   "（字号/缩进都按正文走，外观上不容易看出来）",
                   "改成一行：\n%% Keywords 关键词1；关键词2；关键词3")
-        if (yaml_keywords or src_has_keywords) and not kw_wrap:
+        need_kw = True if single_source else (yaml_keywords or src_has_keywords)
+        need_abs = True if single_source else (yaml_abstract or src_has_abstract)
+        if single_source:
+            # 单源后标题与参考文献标题也必须是样式行（YAML 写这两项会被预检挡下）
+            if not _has_style_line(content, "title"):
+                _fail("title_missing", {"style_line": "论文标题"},
+                      "缺少 `%% 论文标题` 样式行——单源模式下论文标题必须写在正文",
+                      "在稿件开头补一行：\n%% 论文标题 <论文标题>")
+            if not _has_style_line(content, "references_title"):
+                _fail("references_title_missing", {"style_line": "参考文献标题"},
+                      "缺少 `%% 参考文献标题` 样式行——参考文献段标题不会出现",
+                      "在参考文献前补一行：\n%% 参考文献标题 References")
+        if need_kw and not kw_wrap:
             _fail("keywords_missing", {"yaml_keywords": yaml_keywords, "src_has_keywords": src_has_keywords},
                   "的关键词没有 `%% Keywords` 样式行——YAML keywords 不参与排版（引擎直接挡下），"
                   "导出的 docx 将不显示关键词",
                   "在投稿副本正文补上：\n%% Keywords 关键词1；关键词2；关键词3")
-        if (yaml_abstract or src_has_abstract) and not abs_wrap:
+        if need_abs and not abs_wrap:
             _fail("abstract_missing", {"yaml_abstract": yaml_abstract, "src_has_abstract": src_has_abstract},
                   "的摘要没有 `%% Abstract` 样式行——YAML abstract 不参与排版"
                   "（引擎直接挡下，位置也无从指定），导出的 docx 将不显示摘要",

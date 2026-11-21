@@ -399,17 +399,19 @@ class TestPaperForbiddenSyntax(unittest.TestCase):
         self.assertTrue(any(":::" in e["message"] or "导出辅助语法" in e["message"]
                             for e in cr.error_items))
 
-    def test_style_line_in_source_fails(self):
-        """`%% 样式行` 是 L2 语法，只属于投稿副本。
-
-        写进源稿后会跟着改投别的刊一起走，而且源稿本该是纯净 Markdown——
-        内容与排版混在一起，读的人和 AI 都会以为它是内容的一部分。
-        """
+    def test_style_line_in_source_is_allowed(self):
+        """`%% 样式行` 自单源改造起是源稿的正式写法，不再报错。"""
         tmp = _copy_fixture()
-        _write_paper(tmp, _PAPER_GOOD + "\n%% Title 混进源稿的标题\n")
+        _write_paper(tmp, _PAPER_GOOD + "\n%% 论文标题 混进源稿的标题\n")
         cr = check.check_paper_forbidden_syntax(_ctx_for(tmp))
-        self.assertTrue(cr.error_items, "paper.md 含 `%% 样式行` 必须报错")
-        self.assertTrue(any("导出辅助语法" in e["message"] for e in cr.error_items))
+        self.assertEqual(cr.error_items, [], cr.error_items)
+
+    def test_old_triple_colon_block_still_fails(self):
+        """旧引擎的 `:::` 写法仍要拦——新引擎会直接判错。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, _PAPER_GOOD + "\n::: {.callout}\n示例\n:::\n")
+        cr = check.check_paper_forbidden_syntax(_ctx_for(tmp))
+        self.assertTrue(cr.error_items, "paper.md 含 `:::` 块必须报错")
 
     def test_bad_wikilink_fails(self):
         tmp = _copy_fixture()
@@ -525,31 +527,25 @@ Recent work [@Smith2020].
         self.assertTrue(cr.error_items, "link-citations: false 必须报错")
         self.assertTrue(any("link-citations" in e["message"] for e in cr.error_items))
 
-    def test_missing_ref_section_title_default_by_lang(self):
-        # 缺 reference-section-title 时自动修复值按语言：zh → "参考文献"，en → "References"
-        fm_missing = """---
+    def test_quarto_era_fields_no_longer_required(self):
+        """link-citations / reference-section-title 是 Quarto 时代字段，不再强制。
+
+        md-to-word 只认 bibliography 与 csl；参考文献标题改由 `%% 参考文献标题` 承担。
+        """
+        fm = """---
 title: "Sample Paper"
 bibliography: references.bib
-link-citations: true
 ---
 
 ## Introduction
 
 Recent work [@Smith2020].
 """
-        tmp_zh = _copy_fixture_zh()
-        _write_paper(tmp_zh, fm_missing)
-        cr_zh = check.check_paper_md_frontmatter(_ctx_for(tmp_zh))
-        zh_fix = [a.get("fix", {}).get("value")
-                  for a in cr_zh.action_items if a.get("fix", {}).get("field") == "reference-section-title"]
-        self.assertEqual(zh_fix, ["参考文献"], f"zh 自动修复值应为参考文献: {cr_zh.action_items}")
+        tmp = _copy_fixture()
+        _write_paper(tmp, fm)
+        cr = check.check_paper_md_frontmatter(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], cr.error_items)
 
-        tmp_en = _copy_fixture()
-        _write_paper(tmp_en, fm_missing)
-        cr_en = check.check_paper_md_frontmatter(_ctx_for(tmp_en))
-        en_fix = [a.get("fix", {}).get("value")
-                  for a in cr_en.action_items if a.get("fix", {}).get("field") == "reference-section-title"]
-        self.assertEqual(en_fix, ["References"], f"en 自动修复值应为 References: {cr_en.action_items}")
 
 class TestFiguresNaming(unittest.TestCase):
     def test_good_correct_naming_passes(self):

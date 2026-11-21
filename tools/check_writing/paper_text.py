@@ -8,12 +8,14 @@ from lib_common import (
     count_words,
     load_frontmatter,
     mask_comments,
+    mask_style_lines,
     paper_reference_titles,
     parse_frontmatter_dict,
     read_file,
     split_at_references,
     split_frontmatter,
     strip_table_rows,
+    style_line_values,
 )
 from lib_config import word_count_range
 
@@ -54,11 +56,15 @@ def check_word_count(ctx, ) -> CheckResult:
 
     # ── 2. 解析 YAML ──（统一走 lib_common：frontmatter 切分 + YAML 解析，替代手写块标量正则）
     yaml_block, body = split_frontmatter(content)
-    # 注释是内部说明、导出时剔除，不能计入字数（掩码保行号，章节统计仍指得准）
-    body = mask_comments(body)
+    # 注释是内部说明、导出时剔除，不能计入字数（掩码保行号，章节统计仍指得准）。
+    # `%%` 样式行同理：标题/摘要/题注都是排版指令，不是正文。
+    body = mask_style_lines(mask_comments(body))
     fm_dict = parse_frontmatter_dict(yaml_block) or {}
     abstract_value = fm_dict.get("abstract")
     abstract_text_yaml = abstract_value if isinstance(abstract_value, str) else ""
+    if not abstract_text_yaml.strip():
+        # 单源后摘要写在 `%% 摘要` 行（引擎不接受 YAML abstract）
+        abstract_text_yaml = "\n".join(style_line_values(content, {"摘要", "Abstract"}))
     abstract_words_yaml = count_words(abstract_text_yaml)
 
     body_text, _refs_text = split_at_references(body, paper_reference_titles(content))
@@ -161,8 +167,14 @@ def check_abstract_format(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
 
-    # 解析 YAML frontmatter（统一入口 lib_common.load_frontmatter）
-    fm = load_frontmatter(content)
+    # 单源后摘要可以是 `%% 摘要` 行（引擎不认 YAML abstract）；先取样式行
+    style_abstract = "\n".join(style_line_values(content, {"摘要", "Abstract"}))
+    fm: dict | None
+    if style_abstract.strip():
+        fm = {"abstract": style_abstract}
+    else:
+        # 解析 YAML frontmatter（统一入口 lib_common.load_frontmatter）
+        fm = load_frontmatter(content)
     if fm is None:
         if is_early_draft(ctx):
             cr.add(True, warning="未找到 Abstract（早期草稿阶段，暂不阻塞；定稿前需补 YAML `abstract: |` 块标量）",
@@ -243,19 +255,21 @@ def check_paper_md_frontmatter(ctx, ) -> CheckResult:
 
     # title 字段单独处理（必填，Quarto 渲染为 Title 样式；缺失则论文大标题无法正确导出）
     title_value = fm.get("title")
-    has_title = bool(str(title_value).strip()) if title_value is not None else False
-    cr.add(has_title, {"field": "title", "exists": has_title},
-           error="paper.md frontmatter 缺少 `title:` 字段（论文大标题必须用 YAML title，不能用 # 或裸文本）" if not has_title else None,
+    has_yaml_title = bool(str(title_value).strip()) if title_value is not None else False
+    # 单源之后标题也可以写成 `%% 论文标题`（引擎只认这一种；YAML title 会被预检挡下）
+    has_style_title = bool(style_line_values(content, {"论文标题", "Title"}))
+    has_title = has_yaml_title or has_style_title
+    cr.add(has_title, {"field": "title", "exists": has_title,
+                       "via": "yaml" if has_yaml_title else ("style" if has_style_title else None)},
+           error="paper.md 缺少论文标题：YAML `title:` 或 `%% 论文标题 <标题>` 二者其一" if not has_title else None,
            severity="major" if not has_title else None,
            action={"type": "confirm", "target": "paper.md:frontmatter",
                    "instruction": "在 paper.md frontmatter 中补充 `title: \"<论文真实标题>\"`（AI 从论文内容/研究方案推断真实标题，禁止用占位符），同时删除正文中的裸文本标题或 `# 标题`"} if not has_title else None)
 
-    required_fields = ["bibliography", "link-citations", "reference-section-title"]
-    field_defaults = {
-        "bibliography": "references.bib",
-        "link-citations": "true",
-        "reference-section-title": "参考文献" if paper_lang(ctx) == "zh" else "References",
-    }
+    # link-citations / reference-section-title 是 Quarto 时代字段：md-to-word 只认
+    # bibliography 与 csl，前者缺失时预检会挡；这两项留着无害但不该强制。
+    required_fields = ["bibliography"]
+    field_defaults = {"bibliography": "references.bib"}
     for field in required_fields:
         has = field in fm
         cr.add(has, {"field": field, "exists": has},
@@ -287,15 +301,6 @@ def check_paper_md_frontmatter(ctx, ) -> CheckResult:
                action={"type": "confirm", "target": "paper.md:frontmatter",
                        "instruction": "将 `link-citations` 改为 `true`"} if not lc_ok else None)
 
-    # reference-section-title 必须非空且有实际标题
-    if fm.get("reference-section-title") is not None:
-        rst_value = str(fm["reference-section-title"]).strip()
-        rst_ok = bool(rst_value) and rst_value not in ('""', "''")
-        cr.add(rst_ok, {"field": "reference-section-title", "value": rst_value, "correct": rst_ok},
-               error="paper.md frontmatter `reference-section-title` 为空（应如 `References`，导出时参考文献段标题由此控制）" if not rst_ok else None,
-               severity="major" if not rst_ok else None,
-               action={"type": "confirm", "target": "paper.md:frontmatter",
-                       "instruction": "为 `reference-section-title` 设置非空标题（默认 `References`）"} if not rst_ok else None)
     return cr
 
 def check_paper_references_heading(ctx, ) -> CheckResult:
@@ -353,7 +358,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         return cr
 
     content = read_file(ctx.paper_md)
-    content = mask_comments(content)  # 注释里的 `# 2.` 不是标题
+    content = mask_style_lines(mask_comments(content))  # 注释与 `%%` 行都不是标题
     lines = content.splitlines()
 
     # 定位 YAML frontmatter 结束位置
@@ -611,7 +616,7 @@ def check_paper_comment_blocks(ctx, ) -> CheckResult:
 
 
 def check_paper_forbidden_syntax(ctx, ) -> CheckResult:
-    """paper.md 中不应出现导出辅助语法（`%% 样式行` / 旧 `:::` 块）和 Obsidian wikilink。"""
+    """paper.md 中不应出现旧 `:::` 块与 Obsidian wikilink（`%% 样式行` 已合法）。"""
     cr = CheckResult("paper.md 禁用语法（无导出样式行、无 wikilink）")
     content = read_file(ctx.paper_md)
     if not content:
@@ -622,19 +627,18 @@ def check_paper_forbidden_syntax(ctx, ) -> CheckResult:
     content = mask_code_fences(content)
 
     lines = content.split("\n")
-    # 导出辅助语法（L2）只属于投稿副本：源稿里出现就是"内容与排版混在一起"，
-    # 改投别的刊时这些标记会跟着走。`:::` 是旧引擎的写法，新引擎会直接判错，
-    # 一并拦下（留着只会让人以为它还有效）。
+    # `%% 样式行` 自 2026-11-22 起是**源稿的正式写法**（单源：源稿即交付稿）。
+    # 旧引擎的 `:::` 块仍要拦——新引擎会直接判错，留着只会让人以为它还有效。
     style_line_hits = [i for i, line in enumerate(lines, 1)
-                       if re.match(r"^:::\w*", line.strip()) or re.match(r"^%%\s*\S", line.strip())]
+                       if re.match(r"^:::\w*", line.strip())]
     cr.add(len(style_line_hits) == 0,
            {"style_lines": len(style_line_hits), "lines": style_line_hits},
-           error=(f"paper.md 中发现 {len(style_line_hits)} 处导出辅助语法（`%% 样式行` 或旧 `:::` 块）: "
-                  f"L{', '.join(str(x) for x in style_line_hits)}。摘要/关键词/题注的排版标记只在投稿副本里写，"
-                  f"源稿保持纯净 Markdown") if style_line_hits else None,
+           error=(f"paper.md 中发现 {len(style_line_hits)} 处旧引擎写法（`:::` 块）: "
+                  f"L{', '.join(str(x) for x in style_line_hits)}。新引擎不认这种写法，"
+                  f"排版请改用 `%% 样式行`") if style_line_hits else None,
            severity="major" if style_line_hits else None,
            action={"type": "confirm", "target": "paper.md",
-                   "instruction": "删掉这些标记，内容改为普通段落或 ## 子标题；排版用的 `%% 样式行` 只写进 write/export/<目标>/submission_manuscript.md"} if style_line_hits else None)
+                   "instruction": "删掉 `:::` 标记，改为普通段落或 `%% 样式行`"} if style_line_hits else None)
 
     # 图片 wikilink: ![[xxx]]
     image_wikilinks = re.findall(r"!\[\[[^\]]+\]\]", content)
@@ -754,6 +758,8 @@ def check_paper_polish(ctx, ) -> CheckResult:
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
+    # `%%` 样式行与注释都是排版指令，不参与版面观感判定
+    content = mask_style_lines(mask_comments(content))
 
     # ── 1) 分隔线 ──
     hr_lines = _horizontal_rule_lines(content)

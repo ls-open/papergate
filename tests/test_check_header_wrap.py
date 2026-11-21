@@ -207,16 +207,32 @@ class TestHeaderStyleLines(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_no_submission_manuscript_skips(self):
+    def test_single_source_checks_paper_head(self):
+        """单源：没有投稿副本时，直接查源稿头部的四行样式。"""
         tmp = _copy_fixture()
         try:
-            # 这份 fixture 自带投稿副本，先清掉，才测得到「没有副本」这一支
             for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
                 stale.unlink()
-            ctx = _ctx_for(tmp)
-            cr = check_submission.check_header_wrap(ctx)
-            self.assertEqual(cr.error_items, [],
-                             f"无投稿副本不应报错: {cr.error_items}")
+            (tmp / "write" / "paper.md").write_text(
+                "%% 论文标题 Sample Title\n\n%% 摘要标题 Abstract\n\n%% 摘要 摘要正文。\n\n"
+                "%% 关键词 关键词1；关键词2\n\n# 1. Introduction\n\n正文。\n\n"
+                "%% 参考文献标题 References\n",
+                encoding="utf-8")
+            cr = check_submission.check_header_wrap(_ctx_for(tmp))
+            self.assertEqual(cr.error_items, [], f"四行样式齐全不应报错: {cr.error_items}")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_single_source_missing_header_is_error(self):
+        """单源后 YAML 头部不再顶用：缺 `%% 论文标题` 必须报错。"""
+        tmp = _copy_fixture()
+        try:
+            for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+                stale.unlink()
+            (tmp / "write" / "paper.md").write_text(
+                "# 1. Introduction\n\n正文。\n", encoding="utf-8")
+            cr = check_submission.check_header_wrap(_ctx_for(tmp))
+            self.assertTrue(any("论文标题" in e["message"] for e in cr.error_items), cr.error_items)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 

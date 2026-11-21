@@ -52,6 +52,35 @@ _CN_NUM_MAP = {"一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六"
 
 
 
+#: `%% 样式行`：`%% <样式名> <内容>`，一行一段。单源之后它同时出现在源稿里，
+#: 因此"正文检查"必须先把它掩掉——样式行不是正文（不进字数、不参与标题层级、
+#: 不参与版面判定），但题注检查要用它，所以掩码只在这些检查里按需调用。
+STYLE_LINE_RE = re.compile(r"^\s*%%\s+(\S+)(?:\s+(.*))?$")
+
+
+def mask_style_lines(content: str) -> str:
+    """把 `%% 样式行` 整行掩码为 '.'，保留行号。
+
+    只掩"整行以 %% 开头"的行；行内出现的 `%%` 是正文（如百分号写法），不掩。
+    """
+    return "\n".join(
+        "." * len(line) if STYLE_LINE_RE.match(line) else line
+        for line in content.split("\n"))
+
+
+def style_line_values(content: str, names: set[str]) -> list[str]:
+    """取指定 `%%` 样式行的内容部分（不含样式名），按出现顺序。
+
+    摘要/关键词这类"一条样式行一段"的内容用它取，避免各检查各写一份正则。
+    """
+    out: list[str] = []
+    for line in content.split("\n"):
+        m = STYLE_LINE_RE.match(line)
+        if m and m.group(1) in names:
+            out.append((m.group(2) or "").strip())
+    return out
+
+
 def _fence_line_flags(lines: list[str]) -> list[bool]:
     """逐行标记是否属于围栏代码块（含围栏分隔行本身），与 mask_code_fences 同口径。"""
     flags: list[bool] = []
@@ -236,7 +265,7 @@ def block_marker_issues(text: str) -> list:
     """
     if not text:
         return []
-    lines = mask_code_fences(mask_comments(text)).split("\n")
+    lines = mask_code_fences(mask_style_lines(mask_comments(text))).split("\n")
     issues: list[tuple[int, str]] = []
 
     def after_glued(i: int) -> bool:
