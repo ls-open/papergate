@@ -98,6 +98,7 @@ from check_writing import (
     check_figure_exists,
     check_figure_references,
     check_figures_naming,
+    check_paper_comment_blocks,
     check_paper_forbidden_syntax,
     check_paper_image_files,
     check_paper_md_frontmatter,
@@ -168,6 +169,9 @@ CHECK_REGISTRY = {
     # （写作期 warning / 投稿期 error 的阶段翻转依赖挂上 submission，见 test_stage_sweep）
     "figure_references": (check_figure_references, ("writing", "submission")),
     "table_data_closure": (check_table_data_closure, "writing"),
+    # 注释块是正式写法（导出时剔除）；本项只守两条：必须闭合、不写在行内。
+    # 注释内容本身由各检查经 mask_comments 掩掉，不参与判定。
+    "paper_comment_blocks": (check_paper_comment_blocks, "writing"),
     "paper_forbidden_syntax": (check_paper_forbidden_syntax, "writing"),
     "citation_format": (check_citation_format, "writing"),
     "paper_stat_format": (check_paper_stat_format, "writing"),

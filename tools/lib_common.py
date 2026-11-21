@@ -52,6 +52,32 @@ _CN_NUM_MAP = {"一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六"
 
 
 
+_COMMENT_BLOCK_RE = re.compile(r"<!--.*?-->", re.S)
+
+
+def mask_comments(content: str) -> str:
+    """把 HTML 注释 `<!-- ... -->` 掩码为 '.'，保留总行数与行号不变。
+
+    注释是**内部说明**：导出时引擎会整块剔除，正文里不会出现。检查若照原文解析，
+    注释里的 `@citekey`、表题、图引用、`---`、空行都会被当成真内容——轻则误报，
+    重则形成假闭环（注释里提一句 `@wu_2020`，引用检查就以为它被引用了）。
+
+    与 `mask_code_fences` 同一思路：不删行，只把非换行字符替换成 '.'，
+    这样任何按行号定位的报错仍然指得准。
+
+    未闭合的 `<!--` 会一直掩到文件末尾（不让后半篇变成"正文"），
+    是否报错由 `paper_comment_blocks` 检查负责——掩码函数只负责不出错。
+    """
+    def _blank(match: "re.Match[str]") -> str:
+        return re.sub(r"[^\n]", ".", match.group(0))
+
+    masked = _COMMENT_BLOCK_RE.sub(_blank, content)
+    start = masked.find("<!--")
+    if start >= 0:  # 未闭合：从 '<!--' 起掩到末尾
+        masked = masked[:start] + re.sub(r"[^\n]", ".", masked[start:])
+    return masked
+
+
 def mask_code_fences(content: str) -> str:
     """围栏代码块（``` / ~~~）内各行掩码为 '.'，保留总行数与行号不变。
 

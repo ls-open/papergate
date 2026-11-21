@@ -13,6 +13,7 @@ from .figures_dataflow import (
 from .paper_text import (
     check_abstract_format,
     check_citation_format,
+    check_paper_comment_blocks,
     check_paper_forbidden_syntax,
     check_paper_image_files,
     check_paper_md_frontmatter,
@@ -45,6 +46,7 @@ __all__ = [
     "check_figure_exists",
     "check_figure_references",
     "check_figures_naming",
+    "check_paper_comment_blocks",
     "check_paper_forbidden_syntax",
     "check_paper_image_files",
     "check_paper_md_frontmatter",

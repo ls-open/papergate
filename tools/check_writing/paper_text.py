@@ -7,6 +7,7 @@ from check_shared import CheckResult, is_early_draft
 from lib_common import (
     count_words,
     load_frontmatter,
+    mask_comments,
     paper_reference_titles,
     parse_frontmatter_dict,
     read_file,
@@ -53,6 +54,8 @@ def check_word_count(ctx, ) -> CheckResult:
 
     # ── 2. 解析 YAML ──（统一走 lib_common：frontmatter 切分 + YAML 解析，替代手写块标量正则）
     yaml_block, body = split_frontmatter(content)
+    # 注释是内部说明、导出时剔除，不能计入字数（掩码保行号，章节统计仍指得准）
+    body = mask_comments(body)
     fm_dict = parse_frontmatter_dict(yaml_block) or {}
     abstract_value = fm_dict.get("abstract")
     abstract_text_yaml = abstract_value if isinstance(abstract_value, str) else ""
@@ -546,6 +549,63 @@ def check_paper_image_files(ctx, ) -> CheckResult:
                        "instruction": f"确认这 {len(unreferenced)} 个图是中间产物（可清理）还是遗漏引用（需在正文补充）"})
 
     return cr
+
+def check_paper_comment_blocks(ctx, ) -> CheckResult:
+    """HTML 注释块 `<!-- ... -->`：未闭合报错，行内注释提示。
+
+    注释是正式允许的写法：导出时引擎整块剔除，用来放口径说明、待办、与正文
+    对照的内部备注。两条硬规矩由本检查守着：
+
+    1. **必须闭合**——未闭合的注释会把后半篇正文一起吞掉（导出后正文消失），
+       而作者只会在拿到 PDF 时才发现；
+    2. **不写在行内**——引擎剔除行内注释后会在原处留下空格（实测），
+       中英文混排时多一个空格就是排版瑕疵，所以提示改为独占一行。
+
+    注释**内容**不参与任何判定：引用、题注、字数统计都走 `mask_comments`。
+    """
+    cr = CheckResult("注释块完整性（<!-- -->）")
+    content = read_file(ctx.paper_md)
+    if not content:
+        cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
+        return cr
+
+    # 代码块里的 <!-- 是示例文本，不算注释
+    body = mask_code_fences(content)
+
+    pos = 0
+    while True:
+        start = body.find("<!--", pos)
+        if start < 0:
+            break
+        end = body.find("-->", start + 4)
+        line = body[:start].count("\n") + 1
+        if end < 0:
+            cr.add(False, {"line": line, "unclosed": True},
+                   error=(f"L{line}: 注释块 `<!--` 未闭合。未闭合的注释会把后半篇正文一起"
+                          f"吞掉（导出后正文消失），请补上 `-->`"),
+                   severity="major",
+                   action={"type": "confirm", "target": f"paper.md:{line}",
+                           "instruction": "补上 `-->`，或删除这个 `<!--`"})
+            break
+
+        line_start = body.rfind("\n", 0, start) + 1
+        line_end = body.find("\n", end)
+        line_end = len(body) if line_end < 0 else line_end
+        before = body[line_start:start].strip()
+        after = body[end + 3:line_end].strip()
+        if before or after:
+            cr.add(True, {"line": line, "inline": True},
+                   warning=(f"L{line}: 注释写在行内。导出时引擎会剔除注释并在原处留下空格，"
+                            f"中英混排会多出一个空格；建议把注释独占一行"),
+                   severity="minor",
+                   action={"type": "confirm", "target": f"paper.md:{line}",
+                           "instruction": "把 `<!-- ... -->` 挪到单独一行"})
+        pos = end + 3
+
+    if not cr.error_items:
+        cr.add(True, detail={"note": "注释块均已闭合"})
+    return cr
+
 
 def check_paper_forbidden_syntax(ctx, ) -> CheckResult:
     """paper.md 中不应出现导出辅助语法（`%% 样式行` / 旧 `:::` 块）和 Obsidian wikilink。"""

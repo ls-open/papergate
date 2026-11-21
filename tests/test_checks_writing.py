@@ -313,6 +313,57 @@ class TestPaperTitleHierarchy(unittest.TestCase):
         cr = check.check_paper_title_hierarchy(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [], f"中文编号标题无句点不应报错: {cr.error_items}")
 
+class TestCommentBlocks(unittest.TestCase):
+    """注释块：必须闭合、不写行内；内容本身不参与任何判定。"""
+
+    def test_closed_block_passes(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 1. Intro\n\n<!-- 内部说明：这句话不导出 -->\n\n正文。\n")
+        cr = check.check_paper_comment_blocks(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], cr.error_items)
+        self.assertEqual(cr.warning_items, [], cr.warning_items)
+
+    def test_unclosed_comment_is_error(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 1. Intro\n\n<!-- 忘了收尾\n\n后面这些正文会被一起吞掉。\n")
+        cr = check.check_paper_comment_blocks(_ctx_for(tmp))
+        self.assertTrue(any("未闭合" in e["message"] for e in cr.error_items), cr.error_items)
+
+    def test_inline_comment_warns(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 1. Intro\n\n正文 <!-- 旁注 --> 继续。\n")
+        cr = check.check_paper_comment_blocks(_ctx_for(tmp))
+        self.assertTrue(any("行内" in w["message"] for w in cr.warning_items), cr.warning_items)
+
+    def test_marker_inside_code_fence_is_ignored(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 1. Intro\n\n```\n<!-- 示例 -->\n```\n")
+        cr = check.check_paper_comment_blocks(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], cr.error_items)
+
+
+class TestMaskComments(unittest.TestCase):
+    """掩码必须保行号——所有报错都按行号定位。"""
+
+    def test_line_count_preserved(self):
+        from lib_common import mask_comments
+        src = "a\n<!-- 多行\n注释 -->\nb\n"
+        masked = mask_comments(src)
+        self.assertEqual(masked.count("\n"), src.count("\n"))
+        self.assertNotIn("注释", masked)
+        self.assertIn("b", masked)
+
+    def test_unclosed_masks_to_end(self):
+        from lib_common import mask_comments
+        masked = mask_comments("a\n<!-- 未闭合\nb\nc\n")
+        self.assertNotIn("b", masked)
+        self.assertNotIn("c", masked)
+
+    def test_citekey_in_comment_is_masked(self):
+        from lib_common import mask_comments
+        self.assertNotIn("@wu_2020", mask_comments("正文 <!-- @wu_2020 --> 续\n"))
+
+
 class TestPaperForbiddenSyntax(unittest.TestCase):
     def test_good_no_forbidden_syntax(self):
         tmp = _copy_fixture()
