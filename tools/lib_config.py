@@ -198,7 +198,11 @@ REVISION_DIR_RE = re.compile(r"^R(\d+)")
 _LETTER_PLACEHOLDER_RE = re.compile(r"<([^<>\n]{1,60})>")
 _LETTER_PLACEHOLDER_WORD_RE = re.compile(r"(?i)^\s*(tbd|todo|fixme|placeholder|xxx)\b")
 _CJK_RE = re.compile(r"[㐀-䶿一-鿿豈-﫿]")  # 与 lib_common._CJK_CHAR_RE 同集
-_LETTER_ENTRY_RE = re.compile(r"^###\s+\S", re.M)
+# 条目识别的两种写法：
+#   ① 逐条式 `### Comment 1 — …`（模板骨架与逐条版）
+#   ② 分组式 `# G1. …`（同议题合并答复，53 条意见归 10 组）
+# 只认其中一种会把另一种完整回复信判成"还没写"。
+_LETTER_ENTRY_RE = re.compile(r"^###\s+\S|^#\s*G\d+\b", re.M)
 _FENCE_RE = re.compile(r"^```.*?^```", re.M | re.S)
 
 
@@ -213,7 +217,7 @@ def revision_letter_state(letter: Path) -> dict:
         {
             "exists": bool,
             "placeholders": [(行号, 占位符原文), ...],  # 未替换的模板槽位
-            "entries": int,                            # `### ` 逐条小节数
+            "entries": int,                            # 逐条小节或 `# G<n>` 分组数
             "written": bool,                           # 占位清空且至少一条小节
         }
 

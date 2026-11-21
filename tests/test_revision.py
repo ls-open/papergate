@@ -145,6 +145,18 @@ class TestRevisionLetterState(unittest.TestCase):
             p.write_text(FILLED + "\n```\n<待填>\n```\n", encoding="utf-8")
             self.assertEqual(revision_letter_state(p)["placeholders"], [])
 
+    def test_grouped_letter_counts_as_written(self):
+        """分组式回复信（`# G1` 起头，同议题合并答复）不能被判成"还没写"。"""
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "response_letter.md"
+            p.write_text(
+                "# Response to Reviewers\n\n# G1. Construct validity\n\n> Comment 1. ...\n\n"
+                "**Reply.** ...\n\n# G2. Measurement\n\n**Reply.** ...\n",
+                encoding="utf-8")
+            state = revision_letter_state(p)
+            self.assertEqual(state["entries"], 2, state)
+            self.assertTrue(state["written"])
+
     def test_no_entries_is_not_written(self):
         """占位都删了但没有任何 `### ` 逐条小节：无法核对「每条意见都有回应」。"""
         with tempfile.TemporaryDirectory() as d:
