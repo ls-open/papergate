@@ -444,25 +444,36 @@ def detect_status(project_root: Path) -> dict:
         }
 
     # ── 投稿期检测（文件驱动）──
-    # 投稿包就绪（write/export/<目标>/submission_manuscript.md）→ 投稿期（无论是否有投稿历史）
+    # 投稿包就绪（包内有稿件副本，或单源后包内有导出产物）→ 投稿期（无论是否有投稿历史）
     if has_submission_evidence(project_root):
         # 检查投稿包状态
         submit_subdirs = [d for d in export_dir.iterdir() if d.is_dir() and not d.name.startswith(".")] if export_dir.exists() else []
-        candidates = []
+        candidates: list[tuple[Path, Path | None]] = []
         for d in submit_subdirs:
             m = d / "submission_manuscript.md"
             if m.exists():
                 candidates.append((d, m))
+            elif any(p.suffix.lower() == ".docx" and not p.name.startswith("~$")
+                     for p in d.glob("*.docx")):
+                # 单源：没有稿件副本，包内产物本身就是"就绪"证据
+                candidates.append((d, None))
 
         if candidates:
             # 分析候选投稿包状态：区分已投稿（审稿中）、投稿包已更新（待打新 tag 提交）、首次/新期刊投稿（待提交）
             # 优先展示未打 tag 或有新修改的投稿包（ready 状态）；若全为已投稿无修改则展示最新投稿包（submitted 状态）
             all_tags_list = project_tags(project_root)
             parsed = []
-            for d, m in candidates:
+            for d, manuscript in candidates:
                 journal = d.name
-                rel_m = str(m.relative_to(project_root))
+                rel_m = str(manuscript.relative_to(project_root)) if manuscript is not None else None
                 rel_dir = str(d.relative_to(project_root))
+
+                def _pkg_mtime() -> float:
+                    """产物时间：有稿件副本用副本，单源用包内最新 docx。"""
+                    if manuscript is not None and manuscript.exists():
+                        return manuscript.stat().st_mtime
+                    return max((q.stat().st_mtime for q in d.glob("*.docx")
+                                if not q.name.startswith("~$")), default=0.0)
 
                 # 寻找匹配该期刊的 -submitted 标签
                 matched_tag = None
@@ -484,7 +495,7 @@ def detect_status(project_root: Path) -> dict:
                             "journal": journal,
                             "manuscript": rel_m,
                             "tag": matched_tag,
-                            "mtime": m.stat().st_mtime if m.exists() else 0,
+                            "mtime": _pkg_mtime(),
                         })
                     else:
                         parsed.append({
@@ -492,7 +503,7 @@ def detect_status(project_root: Path) -> dict:
                             "journal": journal,
                             "manuscript": rel_m,
                             "tag": matched_tag,
-                            "mtime": m.stat().st_mtime if m.exists() else 0,
+                            "mtime": _pkg_mtime(),
                         })
                 else:
                     is_new_journal = bool(sub_info and sub_info["has_submitted_ever"])
@@ -501,14 +512,14 @@ def detect_status(project_root: Path) -> dict:
                         "journal": journal,
                         "manuscript": rel_m,
                         "tag": latest_tag_info()["tag"] if (latest_tag_info() and is_new_journal) else None,
-                        "mtime": m.stat().st_mtime if m.exists() else 0,
+                        "mtime": _pkg_mtime(),
                     })
 
             active = next((p for p in parsed if p["status_kind"] in ("updated", "new_journal", "first_time")), None)
             if not active:
                 active = max(parsed, key=lambda x: x["mtime"])
 
-            evidence = [active["manuscript"]]
+            evidence = [active["manuscript"] or active["journal"] + "/"]
             if active["tag"]:
                 evidence.append("tag:" + active["tag"])
 

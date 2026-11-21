@@ -165,9 +165,8 @@ def check_export_freshness(ctx, ) -> CheckResult:
     - 包内 `.txt` 不唯一（或没有）时，只对照内容源，不猜哪份是格式要求。
     - 判不出当前投稿包（多包未指定 active 等）时静默跳过，由投稿包就绪检查点名报错。
     - **兼容分支（旧项目仍保留 `submission_manuscript.md`）**：此时以该副本作为
-      导出内容源（旧工作流的真实来源），且过期只报 warning、不升 error。理由：
-      迁移期项目的时间戳与旧工作流不一定对齐，单源硬门禁会把"还没重导出"的
-      存量项目直接判红；副本一旦删除，本检查自动切回上面的单源硬门禁。
+      导出内容源（旧工作流的真实来源），并额外核对「源稿 → 副本」这条边；
+      两处过期在投稿期同样按 error 处理——旧工作流不构成放过真问题的理由。
     """
     cr = CheckResult("投稿包产物新鲜度（docx 晚于内容源与格式要求）")
     if not ctx.export_dir.exists():
@@ -195,7 +194,18 @@ def check_export_freshness(ctx, ) -> CheckResult:
         content_source = ctx.paper_md
 
     req = _unique_requirements_txt(pkg)
-    hard_gate = not legacy_mode and is_submission_period(ctx)
+    hard_gate = is_submission_period(ctx)
+
+    # 兼容分支也要判「源稿 → 副本」这条边：旧项目仍有副本时，副本落后于源稿
+    # 同样是「投出去的版本不是定稿版本」，不能因为它是旧工作流就放过。
+    if legacy_mode and ctx.paper_md.exists() and _is_newer(ctx.paper_md, content_source):
+        rel_copy = str(content_source.relative_to(ctx.root_dir))
+        cr.add(False, {"file": rel_copy, "stale": ["write/paper.md"]},
+               error=(f"{rel_copy} 比 write/paper.md 旧：改了源稿但没同步投稿副本。"
+                      f"投稿副本是源稿的派生件，落后于源稿＝投出去的不是定稿版本"),
+               severity="major",
+               action={"type": "confirm", "target": rel_copy,
+                       "instruction": "把 write/paper.md 的最新内容同步到投稿副本，或改为单源直接导出"})
 
     for docx in docxs:
         # 同一个包里不止一份产物：题页有自己的源稿（Title_Page.docx ↔ title_page.md），
@@ -222,7 +232,7 @@ def check_export_freshness(ctx, ) -> CheckResult:
             cr.add(False, {"file": rel, "stale": stale_detail},
                    error=msg, severity="major", action=action)
         else:
-            # 兼容期 / 写作期：提示不阻塞。兼容分支切回单源硬门禁的条件见 docstring。
+            # 写作期：包可能还在准备中，只提示不阻塞
             cr.add(True, {"file": rel, "stale": stale_detail},
                    warning=msg, severity="minor", action=action)
     return cr

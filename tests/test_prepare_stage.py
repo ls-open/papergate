@@ -83,3 +83,31 @@ def test_review_session_beats_prepare_stage():
 def test_prepare_stage_maps_to_prepare_key():
     """阶段名到检查阶段的映射必须在 STAGE_KEY_MAP 里登记。"""
     assert STAGE_KEY_MAP["准备期"] == "prepare"
+
+
+def test_single_source_package_without_copy_is_submission_stage():
+    """单源：包内没有 submission_manuscript.md，但有导出 docx → 仍是投稿期。
+
+    这条锁的是一个静默失败：阶段判定原先只认稿件副本，单源项目会被判成写作期，
+    于是投稿期检查整批不跑，而 check 依旧是绿的。
+    """
+    root = _project("# 1. Introduction\n\n正文。\n")
+    try:
+        pkg = root / "write" / "export" / "cur-psychol"
+        pkg.mkdir(parents=True)
+        (pkg / "正文.docx").write_bytes(b"x")
+        assert detect_status(root)["stage"] == "投稿期"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_empty_package_dir_is_incomplete_submission():
+    """空包目录不算就绪：投稿期、但标 incomplete（沿用既有语义）。"""
+    root = _project("# 1. Introduction\n\n正文。\n")
+    try:
+        (root / "write" / "export" / "cur-psychol").mkdir(parents=True)
+        st = detect_status(root)
+        assert st["stage"] == "投稿期"
+        assert st["substage"] == "incomplete"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

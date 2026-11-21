@@ -580,17 +580,20 @@ class TestExportFreshness(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_legacy_copy_present_downgrades_to_warning(self):
-        """兼容期（包内仍有 submission_manuscript.md）：只在旧工作流上提示，不判红。"""
+    def test_legacy_copy_still_hard_gated(self):
+        """兼容期（包内仍有 submission_manuscript.md）同样按 error 判。
+
+        旧工作流不构成放过真问题的理由：副本落后于源稿，投出去的就不是定稿版本。
+        """
         tmp, venue = self._project()
         try:
             self._stamp(venue / "submission_manuscript.md", 60)
             self._stamp(venue / "正文.docx", 40)
             self._stamp(tmp / "write" / "paper.md", 100)
             cr = self._check(tmp)
-            self.assertEqual(cr.error_items, [],
-                             "旧副本存在时不应按单源硬门禁判红")
-            self.assertTrue(cr.warning_items, "旧副本过期仍应提示重导出")
+            self.assertTrue(cr.error_items, "副本落后于源稿必须报错")
+            self.assertTrue(any("submission_manuscript.md" in e["message"]
+                                for e in cr.error_items), cr.error_items)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
