@@ -314,6 +314,7 @@ def check_paper_references_heading(ctx, ) -> CheckResult:
 
     content = read_file(ctx.paper_md)
     _, body = split_frontmatter(content)
+    body = mask_comments(body)  # 注释里的 `# References` 不是手动标题
 
     # 动态识别标题：frontmatter reference-section-title（如 zh 论文"参考文献"）或默认 References
     ref_titles = "|".join(re.escape(t) for t in paper_reference_titles(content))
@@ -352,6 +353,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         return cr
 
     content = read_file(ctx.paper_md)
+    content = mask_comments(content)  # 注释里的 `# 2.` 不是标题
     lines = content.splitlines()
 
     # 定位 YAML frontmatter 结束位置
@@ -500,6 +502,7 @@ def check_paper_image_files(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
 
+    content = mask_comments(content)  # 注释里的图不是引用（否则反向未引用假绿）
     img_pattern = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
     # ── 1) 路径规范 + 反向（需 figures_dir；存在性归 figure_exists） ──
@@ -615,6 +618,7 @@ def check_paper_forbidden_syntax(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
     # 排除围栏代码块：代码示例中的 [[x]] / ::: 是演示文本，非论文正文违规
+    content = mask_comments(content)
     content = mask_code_fences(content)
 
     lines = content.split("\n")
@@ -679,7 +683,7 @@ def _strip_frontmatter_block(content: str) -> str:
 
 def _horizontal_rule_lines(content: str) -> list[int]:
     """分隔线（--- / *** / ___）行号列表。"""
-    body = mask_code_fences(_strip_frontmatter_block(content))  # 排除代码块内的 --- 示例
+    body = mask_code_fences(mask_comments(_strip_frontmatter_block(content)))  # 排除代码块内的 --- 示例
     return [i for i, line in enumerate(body.split("\n"), 1)
             if _HR_PATTERN.match(line.strip())]
 
@@ -690,6 +694,7 @@ def _excessive_blank_gaps(content: str) -> tuple[list[dict], int]:
     归一化 CRLF：Windows 编辑过的文件 \\r\\n 会让 \\n{3,} 恒不匹配（\\r 夹在中间）。
     """
     content = content.replace("\r\n", "\n")
+    content = mask_comments(content)  # 注释里的空行不算版面问题
     content = mask_code_fences(content)  # 排除代码块内的连续空行（掩码行非空）
     gaps = []
     for m in re.compile(r"\n{3,}").finditer(content):
@@ -790,7 +795,7 @@ def check_citation_format(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
 
-    lines = mask_code_fences(content).split("\n") # 排除代码块内的引用格式示例
+    lines = mask_code_fences(mask_comments(content)).split("\n") # 排除代码块与注释内的示例
     adj_lines = []
     bracket_ws_lines = []
     for i, line in enumerate(lines, 1):
@@ -829,6 +834,7 @@ def check_paper_stat_format(ctx, ) -> CheckResult:
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
+    content = mask_comments(content)  # 注释里举反例（如"不要写 p = 0.000"）不是违规
 
     # p 值后接 = 或 < 的数值表达式。捕获：
     #   1) 带前导 0：p = 0.034 / p < 0.001（英文 APA 惯例无前导 0；中文论文 `P = 0.034`、`P < 0.001` 为常见合法写法，放行）

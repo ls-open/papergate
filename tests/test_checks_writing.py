@@ -363,6 +363,26 @@ class TestMaskComments(unittest.TestCase):
         from lib_common import mask_comments
         self.assertNotIn("@wu_2020", mask_comments("正文 <!-- @wu_2020 --> 续\n"))
 
+    def test_marker_inside_fence_does_not_swallow_rest(self):
+        """围栏里的未闭合 `<!--` 是示例文本，不能让它把后面的正文全掩掉。"""
+        from lib_common import mask_comments
+        src = "```\n<!-- 示例\n```\n后面的正文要保留\n"
+        masked = mask_comments(src)
+        self.assertIn("后面的正文要保留", masked)
+
+    def test_fence_marker_inside_comment_does_not_switch_state(self):
+        """注释里写三个反引号，不能把注释后面的正文当成代码块。"""
+        from lib_common import mask_comments
+        src = "<!--\n```\n-->\n正文保留\n"
+        self.assertIn("正文保留", mask_comments(src))
+
+    def test_blank_lines_inside_comment_are_neutralised(self):
+        """注释里的空行若不中和，连续空行检测会命中一段看不见的空隙。"""
+        from lib_common import mask_comments
+        masked = mask_comments("<!--\n\n\n-->\n")
+        self.assertNotIn("\n\n\n", masked)
+        self.assertEqual(masked.count("\n"), 4)
+
 
 class TestPaperForbiddenSyntax(unittest.TestCase):
     def test_good_no_forbidden_syntax(self):

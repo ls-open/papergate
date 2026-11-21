@@ -2,7 +2,8 @@
 import re
 
 from check_shared import CheckResult, is_submission_period
-from lib_common import paper_reference_titles, read_file, split_at_references, split_frontmatter
+from lib_common import (mask_comments, paper_reference_titles, read_file,
+                        split_at_references, split_frontmatter)
 from lib_manifest import load_table_map
 from lib_manifest import load_manifest
 
@@ -157,6 +158,8 @@ def check_table_references(ctx, ) -> CheckResult:
     _, body_all = split_frontmatter(content)
     line_offset = content[:len(content) - len(body_all)].count("\n")
     body, _ = split_at_references(body_all, paper_reference_titles(content))
+    # 注释不是题注也不是引用：注释里的 `**Fig. 3**` 会伪造一张图（掩码保行号）
+    body = mask_comments(body)
 
     # 定义（题注）与正文引用的解析见 _common.caption_defs_refs：定义来源、判定与
     # "编号 → 题注位置"等容器的口径都在那里，表/图仅词表不同，共用一份。
@@ -329,6 +332,7 @@ def check_table_data_closure(ctx, ) -> CheckResult:
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
+    content = mask_comments(content)  # 注释里的 `**Table 4.**` 不是一张表
 
     # 提取表格定义：**Table N.** / **表 N** / 章式 **表 X-Y.**（label = "N" 或 "X-Y"，与 table_map 键同格式）
     zh = paper_lang(ctx) == "zh"

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from check_shared import CheckResult, is_submission_period
 from lib_manifest import load_table_map
-from lib_common import (paper_reference_titles, read_file,
+from lib_common import (mask_comments, paper_reference_titles, read_file,
                         split_at_references, split_frontmatter)
 from lib_config import run_git
 
@@ -171,7 +171,8 @@ def _referenced_images(ctx) -> list[tuple[str, int, Path]]:
     """
     if not ctx.paper_md.exists():
         return []
-    content = ctx.paper_md.read_text(encoding="utf-8")
+    # 注释先掩掉：注释里的 `![](...)` 不是引用（否则对被删的图报 critical）
+    content = mask_comments(ctx.paper_md.read_text(encoding="utf-8"))
     paper_dir = ctx.paper_md.parent
     refs: list[tuple[str, int, Path]] = []
     for m in _IMG_REF_PATTERN.finditer(content):
@@ -549,6 +550,8 @@ def check_figure_references(ctx, ) -> CheckResult:
     _, body_all = split_frontmatter(content)
     line_offset = content[:len(content) - len(body_all)].count("\n")
     body, _ = split_at_references(body_all, paper_reference_titles(content))
+    # 注释不是题注也不是引用：注释里的 `**Fig. 3**` 会伪造一张图（掩码保行号）
+    body = mask_comments(body)
 
     # 题注（定义）与正文引用的解析见 _common.caption_defs_refs：与表侧同一条判定，
     # 差异只有词表与"Markdown 图片 alt 也算题注"这一条（md_alt_defs=True）——

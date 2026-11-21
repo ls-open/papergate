@@ -52,7 +52,18 @@ _CN_NUM_MAP = {"一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六"
 
 
 
-_COMMENT_BLOCK_RE = re.compile(r"<!--.*?-->", re.S)
+def _fence_line_flags(lines: list[str]) -> list[bool]:
+    """逐行标记是否属于围栏代码块（含围栏分隔行本身），与 mask_code_fences 同口径。"""
+    flags: list[bool] = []
+    in_fence = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            flags.append(True)
+            in_fence = not in_fence
+            continue
+        flags.append(in_fence)
+    return flags
 
 
 def mask_comments(content: str) -> str:
@@ -62,20 +73,72 @@ def mask_comments(content: str) -> str:
     注释里的 `@citekey`、表题、图引用、`---`、空行都会被当成真内容——轻则误报，
     重则形成假闭环（注释里提一句 `@wu_2020`，引用检查就以为它被引用了）。
 
-    与 `mask_code_fences` 同一思路：不删行，只把非换行字符替换成 '.'，
-    这样任何按行号定位的报错仍然指得准。
+    三个必须同时成立的性质：
 
-    未闭合的 `<!--` 会一直掩到文件末尾（不让后半篇变成"正文"），
-    是否报错由 `paper_comment_blocks` 检查负责——掩码函数只负责不出错。
+    1. **保行号**：只把非换行字符换成 '.'，任何按行号定位的报错仍指得准；
+    2. **与代码围栏互不干扰**：单遍识别两种状态。围栏里的 `<!--` 是示例文本，
+       不掩；注释里的 ``` 不切换围栏。两个正则先后套会互相吞内容——先掩注释时，
+       围栏内一个未闭合的 `<!--` 会一路吞到文件末尾；先掩围栏时，注释里一个 ```
+       会把后面的正文当代码。
+    3. **注释内的空行也中和掉**：连续空行检测（`\\n{3,}`）看的是换行本身，
+       光把非空字符换成 '.' 留下的是空行，仍会命中；所以整行落在注释里的空行
+       补一个 '.'（行数不变）。
+
+    未闭合的 `<!--` 会一直掩到文件末尾（不让后半篇变成"正文"），是否报错由
+    `paper_comment_blocks` 检查负责——掩码函数只负责不出错。
     """
-    def _blank(match: "re.Match[str]") -> str:
-        return re.sub(r"[^\n]", ".", match.group(0))
+    lines = content.split("\n")
+    fences = _fence_line_flags(lines)
 
-    masked = _COMMENT_BLOCK_RE.sub(_blank, content)
-    start = masked.find("<!--")
-    if start >= 0:  # 未闭合：从 '<!--' 起掩到末尾
-        masked = masked[:start] + re.sub(r"[^\n]", ".", masked[start:])
-    return masked
+    line_starts: list[int] = []
+    offset = 0
+    for line in lines:
+        line_starts.append(offset)
+        offset += len(line) + 1
+    total = len(content)
+
+    # 注释区间（绝对偏移）：起点落在围栏里的 `<!--` 是示例，跳过
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    while True:
+        start = content.find("<!--", pos)
+        if start < 0:
+            break
+        line_no = content.count("\n", 0, start)
+        if fences[line_no] if line_no < len(fences) else False:
+            pos = start + 4
+            continue
+        end = content.find("-->", start + 4)
+        if end < 0:
+            spans.append((start, total))
+            break
+        spans.append((start, end + 3))
+        pos = end + 3
+
+    if not spans:
+        return content
+
+    out: list[str] = []
+    for idx, line in enumerate(lines):
+        if fences[idx]:
+            out.append(line)
+            continue
+        start = line_starts[idx]
+        end = start + len(line)
+        if not line.strip():
+            # 整行为空且落在注释里 → 补 '.'，让"连续空行"检测看不见它
+            out.append("." if any(a <= start and start < b for a, b in spans) else line)
+            continue
+        chars = list(line)
+        touched = False
+        for a, b in spans:
+            lo, hi = max(a, start), min(b, end)
+            if lo < hi:
+                touched = True
+                for k in range(lo - start, hi - start):
+                    chars[k] = "."
+        out.append("".join(chars) if touched else line)
+    return "\n".join(out)
 
 
 def mask_code_fences(content: str) -> str:
@@ -173,7 +236,7 @@ def block_marker_issues(text: str) -> list:
     """
     if not text:
         return []
-    lines = mask_code_fences(text).split("\n")
+    lines = mask_code_fences(mask_comments(text)).split("\n")
     issues: list[tuple[int, str]] = []
 
     def after_glued(i: int) -> bool:
@@ -521,10 +584,11 @@ def cite_sentences(text: str) -> dict:
 
     跳过标题行与表格行：表格里的 `@citekey` 属表注，不参与"支撑句"比对。
     句核心 = 去所有空白后的原句（**保留标点**，故"内容相同、断句不同"仍可区分）。
+    注释先掩掉：注释里的引用不是支撑句。
     """
     out: dict = {}
     section = ""
-    for para in text.split("\n"):
+    for para in mask_comments(text).split("\n"):
         m = _SECTION_LINE.match(para)
         if m:
             section = m.group(1).strip()
@@ -874,9 +938,13 @@ def parse_bib_full(bib_content: str) -> dict:
 
 
 def parse_paper_citations(paper_content: str) -> set:
-    """解析 paper 正文（剥离 frontmatter），返回所有 @citekey 集合。"""
+    """解析 paper 正文（剥离 frontmatter），返回所有 @citekey 集合。
+
+    注释先掩掉：注释是内部说明，导出时不会出现；照原文解析会让注释里的
+    `@key` 变成"正文引用"，把未引用清单变成假绿。
+    """
     _, body = split_frontmatter(paper_content)
-    return set(PAPER_CITE_PATTERN.findall(body))
+    return set(PAPER_CITE_PATTERN.findall(mask_comments(body)))
 
 
 def count_citations_by_key(paper_content: str) -> dict:
@@ -884,10 +952,11 @@ def count_citations_by_key(paper_content: str) -> dict:
 
     与 parse_paper_citations（去重集合）不同：保留每次出现计数，供
     「单篇文献被引次数/超频」检查与频次统计使用（AI-native：直出频次分布）。
+    注释同样掩掉——注释里反复写同一个 key 不该算"超频"。
     """
     _, body = split_frontmatter(paper_content)
     counts: dict = {}
-    for key in PAPER_CITE_PATTERN.findall(body):
+    for key in PAPER_CITE_PATTERN.findall(mask_comments(body)):
         counts[key] = counts.get(key, 0) + 1
     return counts
 
@@ -897,7 +966,7 @@ def find_citekey_line_numbers(content: str, target_keys: set) -> dict:
     if not target_keys or not content:
         return {}
     res: dict = {k: [] for k in target_keys}
-    lines = content.splitlines()
+    lines = mask_comments(content).splitlines()
     for line_no, line in enumerate(lines, start=1):
         found = set(PAPER_CITE_PATTERN.findall(line)) & target_keys
         for k in found:
@@ -941,7 +1010,8 @@ def extract_chapter_citations(paper_content: str, cite_pattern: re.Pattern = PAP
     章节以 '# N.' / '## N.' 一级或二级整数编号标题为界（不含 N.M 子节，避免子节被误判为独立章）。
     """
     chapters: dict = {}
-    lines = paper_content.split("\n")
+    # 注释先掩掉：注释里的 `# 2. Methods` 会造出假章节、切错行号区间（掩码保行号）
+    lines = mask_comments(paper_content).split("\n")
     current_chapter = None
 
     for i, line in enumerate(lines, 1):
