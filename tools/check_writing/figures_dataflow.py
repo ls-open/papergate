@@ -375,7 +375,7 @@ def check_figure_exists(ctx, ) -> CheckResult:
 
     **图侧三层分工（唯一权威，勿再各写一份）**：
       - 文件层（本检查）：`![alt](path)` 指向的文件在不在
-      - 契约层（paper_image_files）：引用**怎么写**（alt 非空、路径前缀规范、反向未引用）
+      - 契约层（paper_image_files）：引用**怎么写**（路径前缀规范、反向未引用）
       - 内容层（check_figure_references）：题注编号与正文引用是否闭环、连续、有序、同节
     paper_image_files 曾自带一份"存在性"判定（figures_dir 全树按 basename 收 png/pdf
     的集合比对），与本检查口径不同：前缀不合规的引用直接跳过（漏报），磁盘上真实存在的

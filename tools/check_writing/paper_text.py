@@ -471,9 +471,12 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
 def check_paper_image_files(ctx, ) -> CheckResult:
     """图引用契约（合并自 paper_image_alt / paper_image_files / paper_image_format）
 
-    - alt 非空（Quarto Captioned Figure 样式映射依赖）
     - 路径必须指向配置的 figures_dir 相对 write/ 的规范前缀
     - 反向：figures_dir 下未被引用的图 → 提示（可能是中间产物或漏引）
+
+    alt 非空这条契约**已删除**（2026-11-22）：它原本的依据是 Quarto 的图题映射，
+    而当前导出链路（md-to-word）的图题写在 `%% 图题` 行里，方括号只剩路径与宽度。
+    继续要求 alt 非空，只会逼作者把图题塞进方括号，制造"图题与图注混在一格"的老问题。
 
     **图文件是否存在不在此检查**——那是 `figure_exists` 的职责（文件层唯一权威）：
     它按 paper.md 的实际路径逐一 os.path.exists，任何路径形态（含非规范前缀、绝对
@@ -488,7 +491,7 @@ def check_paper_image_files(ctx, ) -> CheckResult:
 
     命名规范（figures_naming）、表格映射（table_data_closure）分属其他检查。
     """
-    cr = CheckResult("图引用契约（alt + 路径规范 + 格式）")
+    cr = CheckResult("图引用契约（路径规范与反向未引用）")
     content = read_file(ctx.paper_md)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
@@ -496,18 +499,7 @@ def check_paper_image_files(ctx, ) -> CheckResult:
 
     img_pattern = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
-    # ── 1) alt 非空（Quarto 样式映射依赖） ──
-    empty_alts = [m for m in img_pattern.finditer(content) if not m.group(1).strip()]
-    for m in empty_alts[:5]:  # 最多列 5 个
-        ln = content[:m.start()].count("\n") + 1
-        snippet = content[max(0, m.start() - 20):m.end()]
-        cr.add(True, {"line": ln, "context": snippet},
-               warning=f"L{ln}: 图片 alt 为空（`![](path)`）。写作期允许占位，但投稿前必须补全为 `![图 N 描述](path)`（Quarto 样式映射依赖 alt 非空）",
-               severity="minor",
-               action={"type": "confirm", "target": f"paper.md:L{ln}",
-                       "instruction": "为图片补充 alt 文本（写作期可暂缓，但建议尽早补全）"})
-
-    # ── 2) 路径规范 + 反向（需 figures_dir；存在性归 figure_exists） ──
+    # ── 1) 路径规范 + 反向（需 figures_dir；存在性归 figure_exists） ──
     figures_dir = ctx.figures_dir
     if not figures_dir.exists():
         cr.add(True, warning=f"{os.path.relpath(figures_dir, ctx.root_dir)}/ 目录不存在（可能还没生成图）")

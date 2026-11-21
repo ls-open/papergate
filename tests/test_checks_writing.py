@@ -883,29 +883,29 @@ abstract: |
         self.assertTrue(cr.error_items, "非法 YAML frontmatter 必须报错")
         self.assertTrue(any("Abstract" in e["message"] for e in cr.error_items))
 
-class TestPaperImageAlt(unittest.TestCase):
-    def test_good_alt_present(self):
-        tmp = _copy_fixture()
-        import shutil as _sh
-        figs = tmp / "results" / "figures"
-        _sh.rmtree(figs, ignore_errors=True)
-        figs.mkdir(parents=True, exist_ok=True)
-        (figs / "fig1.png").write_text("fake", encoding="utf-8")
-        _write_paper(tmp, "# 1. Introduction\n\n![图 1](../results/figures/fig1.png)\n\n## References\n")
-        cr = check.check_paper_image_files(_ctx_for(tmp))
-        self.assertEqual(cr.warning_items, [], f"alt 非空不应告警: {cr.warning_items}")
+class TestPaperImageAltContract(unittest.TestCase):
+    """alt 非空契约已于 2026-11-22 删除：图题归 `%% 图题` 行，方括号只放路径与宽度。"""
 
-    def test_bad_empty_alt_warns(self):
-        tmp = _copy_fixture()
+    def _run(self, tmp, md_img: str):
         import shutil as _sh
         figs = tmp / "results" / "figures"
         _sh.rmtree(figs, ignore_errors=True)
         figs.mkdir(parents=True, exist_ok=True)
         (figs / "fig1.png").write_text("fake", encoding="utf-8")
-        _write_paper(tmp, "# 1. Introduction\n\n![](../results/figures/fig1.png)\n\n## References\n")
-        cr = check.check_paper_image_files(_ctx_for(tmp))
-        self.assertTrue(cr.warning_items, "写作期空 alt 应告警（不阻塞）")
-        self.assertTrue(any("alt" in w["message"] for w in cr.warning_items))
+        _write_paper(tmp, f"# 1. Introduction\n\n{md_img}\n\n## References\n")
+        return check.check_paper_image_files(_ctx_for(tmp))
+
+    def test_alt_present_passes(self):
+        tmp = _copy_fixture()
+        cr = self._run(tmp, "![图 1](../results/figures/fig1.png)")
+        self.assertEqual(cr.warning_items, [], f"规范路径不应告警: {cr.warning_items}")
+
+    def test_empty_alt_is_accepted(self):
+        """空方括号是**推荐**写法（图题在 `%% 图题` 行），不能反过来报错。"""
+        tmp = _copy_fixture()
+        cr = self._run(tmp, "![](../results/figures/fig1.png){width=12cm}")
+        self.assertEqual(cr.warning_items, [], f"空 alt 不应告警: {cr.warning_items}")
+        self.assertEqual(cr.error_items, [], cr.error_items)
 
 class TestTableReferences(unittest.TestCase):
     def test_good_table_def_and_cite(self):
