@@ -324,6 +324,29 @@ def latest_revision_dir(revisions_dir: Optional[Path]) -> Optional[Path]:
     return max(others, key=lambda d: (d.stat().st_mtime, d.name))
 
 
+_DECLARED_STAGES = {
+    "writing": ("写作期", "writing", "写作中（配置声明）",
+                ["--stage writing", "--stage citation"], "继续写作与引用整理"),
+    "review": ("审查期", "auditing", "审查中（配置声明）",
+               ["--stage review", "--stage writing"], "按审查技能继续审计"),
+    "submission": ("投稿期", "ready", "投稿准备（配置声明）",
+                   ["--stage review", "--stage submission"], "核对投稿包并打 tag"),
+    "revision": ("修订期", "revising", "修订中（配置声明）",
+                 ["--stage revision", "--stage review"], "逐条处理审稿意见，修改 paper.md"),
+}
+
+
+def _declared_stage(project_root: Path) -> str:
+    """`[project] stage` 的显式声明；未配置或值不认识时返回空串（回退到文件推断）。"""
+    config = configparser.ConfigParser()
+    try:
+        config.read(project_root / ".papergate_config", encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError):
+        return ""
+    value = config.get("project", "stage", fallback="").strip().lower()
+    return value if value in _DECLARED_STAGES else ""
+
+
 def detect_status(project_root: Path) -> dict:
     """推断项目完整状态（阶段 + 子阶段 + 证据文件 + 建议检查项）
 
@@ -348,6 +371,19 @@ def detect_status(project_root: Path) -> dict:
     单仓库合并后无 submit/ 分支，投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签；
     阶段判定纯文件 + 项目标签驱动，不依赖 git 结构。
     """
+    declared = _declared_stage(project_root)
+    if declared:
+        stage, substage, label, checks, next_step = _DECLARED_STAGES[declared]
+        return {
+            "stage": stage,
+            "substage": substage,
+            "substage_label": label,
+            "evidence": [f"config:[project] stage = {declared}"],
+            "checks": checks,
+            "next_step": next_step,
+            "stage_source": "config",
+        }
+
     tags = "\n".join(project_tags(project_root))
 
     # 路径
@@ -617,6 +653,17 @@ def detect_status(project_root: Path) -> dict:
         if session_dirs:
             target = max(session_dirs, key=lambda d: (d.stat().st_mtime, d.name))
             evidence.append(str(target.relative_to(project_root)))
+            # 审查之后 paper.md 又改过 → 已经回到改稿，不是「还在审」。
+            # 历史会话目录残留是最常见的误判源：目录在，不等于现在在审。
+            if paper_md.exists() and target.stat().st_mtime < paper_md.stat().st_mtime:
+                return {
+                    "stage": "写作期",
+                    "substage": "post_review_revision",
+                    "substage_label": "审查后稿件已修改，待重新审查或进入投稿",
+                    "evidence": evidence + [rel(paper_md)],
+                    "checks": ["--stage writing", "--stage citation"],
+                    "next_step": "改稿完成后重跑审查，或按目标要求进入投稿准备",
+                }
             return {
                 "stage": "审查期",
                 "substage": "auditing",
@@ -669,6 +716,9 @@ CONFIG_SCHEMA = {
         # 「文件的三类归属」）。仅在自留物**不得不**落在框架严格校验的位置（项目根、
         # write/ 根）时需要登记；放在 review/、write/ 子目录、export/<目标>/ 内不必登记。
         "extra_paths",
+        # 阶段显式覆盖（可选）：writing / review / submission / revision。
+        # 未配置时按文件与 tag 推断；配置了就以此为准，evidence 标来源为 config。
+        "stage",
     },
     "document": {"kind"},
     "zotero": {"collection_key", "collection_name"},

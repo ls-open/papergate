@@ -111,3 +111,32 @@ def test_empty_package_dir_is_incomplete_submission():
         assert st["substage"] == "incomplete"
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def test_declared_stage_overrides_inference(tmp_path):
+    """`[project] stage` 显式声明优先于文件推断，并标明来源。"""
+    from lib_config import detect_status
+    root = tmp_path / "p"
+    (root / "write").mkdir(parents=True)
+    (root / "write" / "paper.md").write_text("# 1. Introduction\n\n正文。\n", encoding="utf-8")
+    (root / ".papergate_config").write_text(
+        "[project]\nname = demo\nstage = revision\n", encoding="utf-8")
+    st = detect_status(root)
+    assert st["stage"] == "修订期"
+    assert st["stage_source"] == "config"
+
+
+def test_review_stage_requires_session_newer_than_paper(tmp_path):
+    """审查后改过稿 → 回写作期，不再把历史会话当成「现在在审」。"""
+    import os
+    from lib_config import detect_status
+    root = tmp_path / "p"
+    (root / "write").mkdir(parents=True)
+    paper = root / "write" / "paper.md"
+    paper.write_text("# 1. Introduction\n\n正文。\n", encoding="utf-8")
+    sess = root / "review" / "sessions" / "R1_review_20260101"
+    sess.mkdir(parents=True)
+    os.utime(sess, (1_000_000, 1_000_000))
+    os.utime(paper, (2_000_000, 2_000_000))
+    st = detect_status(root)
+    assert st["substage"] == "post_review_revision", st

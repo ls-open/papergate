@@ -312,9 +312,11 @@ class TestReviewGate(unittest.TestCase):
             # 移除修订痕迹和投稿包痕迹，仅保留 sessions/ 使自动检测命中审查期
             shutil.rmtree(tmp / "review" / "revisions", ignore_errors=True)
             shutil.rmtree(tmp / "export", ignore_errors=True)
-            (tmp / "review" / "sessions" / "R1_20260813_1200").mkdir(parents=True, exist_ok=True)
+            # 先改稿、后建会话：审查期判据现在要求「会话晚于稿件」，
+            # 审后改稿会被正确判回写作期
             body = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
             _set(tmp, "write/paper.md", body.split("---", 2)[-1].lstrip())
+            (tmp / "review" / "sessions" / "R1_20260813_1200").mkdir(parents=True, exist_ok=True)
             res, _ = self._run_auto(tmp)
             assert res.returncode != 0, "审查期自动模式仍须被写作格式门禁阻断"
             assert "审查准入未通过" in res.stdout + res.stderr, \
