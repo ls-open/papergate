@@ -437,15 +437,31 @@ def _skill_for_command(cmd: str):
 
 
 def _git_changed_paths(project_root: Path) -> set[str]:
-    """`git status --porcelain` 里出现的工作区相对路径集合（非 git 项目返回空集）。"""
+    """`git status --porcelain -z` 里出现的工作区相对路径集合（非 git 项目返回空集）。
+
+    `-z` 下每条记录以 NUL 分隔：普通项是 `XY <path>`；重命名/复制项是
+    `XY <new>\0<old>`——第二段**不带状态前缀**，必须原样取。逐段切前 3 个字符会把
+    旧路径截成残片（`old/path.md` → `pth.md`），进而误报成「技能写出的越界文件」。
+    """
     out = run_git(project_root, ["status", "--porcelain", "-z"])
     if not out:
         return set()
     paths: set[str] = set()
-    for item in out.split("\0"):
-        if len(item) > 3:
-            # 格式：XY <path>；重命名项还有第二段路径，取后一段
-            paths.add(item[3:].split("\0")[-1])
+    items = out.split("\0")
+    i = 0
+    while i < len(items):
+        item = items[i]
+        if len(item) <= 3:
+            i += 1
+            continue
+        status, path = item[:2], item[3:]
+        paths.add(path)
+        # 重命名（R）/ 复制（C）会紧跟一段不带前缀的旧路径。
+        if "R" in status or "C" in status:
+            i += 1
+            if i < len(items) and items[i]:
+                paths.add(items[i])
+        i += 1
     return paths
 
 
