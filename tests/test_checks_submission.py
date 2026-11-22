@@ -164,7 +164,7 @@ class TestExportDir(unittest.TestCase):
             (tmp / "export").mkdir(parents=True, exist_ok=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
-            cr = check_submission.check_export_structure(ctx)
+            cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [], f"export/ 存在不应报错: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
@@ -176,7 +176,7 @@ class TestExportDir(unittest.TestCase):
             _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
-            cr = check_submission.check_export_structure(ctx)
+            cr = check_submission.check_submission_manuscript(ctx)
             self.assertTrue(cr.error_items, "export/ 缺失必须报错（投稿期必须存在）")
             self.assertTrue(any("export" in e["message"] for e in cr.error_items))
         finally:
@@ -191,7 +191,8 @@ class TestExportStructure(unittest.TestCase):
             (export / "sage-open").mkdir(exist_ok=True) # 子目录允许（fixture 可能已带）
             (export / ".gitkeep").write_text("", encoding="utf-8")
             ctx = _ctx_for(tmp)
-            cr = check_submission.check_export_structure(ctx)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [], f"无 stray 文件不应报错: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
@@ -203,7 +204,8 @@ class TestExportStructure(unittest.TestCase):
             export.mkdir(parents=True, exist_ok=True)
             (export / "loose.docx").write_text("x", encoding="utf-8") # 根目录直接放文件
             ctx = _ctx_for(tmp)
-            cr = check_submission.check_export_structure(ctx)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_manuscript(ctx)
             self.assertTrue(cr.error_items, "export/ 根目录 stray 文件必须报错")
             self.assertTrue(any("stray" in e["message"].lower() or "直接" in e["message"] for e in cr.error_items))
         finally:
@@ -694,7 +696,7 @@ class TestSubmissionPeriodGate(unittest.TestCase):
             _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "all"
-            cr = check_submission.check_export_structure(ctx)
+            cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [],
                              f"--all 下非投稿项目不应报 export 缺失: {cr.error_items}")
             self.assertEqual(cr.warning_items, [], "--all 下非投稿项目应静默跳过")

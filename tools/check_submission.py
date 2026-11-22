@@ -105,33 +105,6 @@ def check_submission_tag(ctx, ) -> CheckResult:
         cr.add(True, {"targets": targets, "tagged_targets": sorted(tagged)})
     return cr
 
-def check_export_structure(ctx, ) -> CheckResult:
-    """export/ 目录与结构（合并自 export_dir + export_structure）：
-    投稿期目录缺失 → error + 自动创建；根目录只允许子目录（无 stray 文件）。"""
-    cr = CheckResult("export/ 目录与结构校验")
-    if not ctx.export_dir.exists():
-        if is_submission_period(ctx):
-            cr.add(False, {"exists": False},
-                   error="export/ 不存在（投稿包未创建，投稿期必须存在）",
-                   severity="major",
-                   action={"type": "auto", "target": "export/",
-                           "instruction": "创建 export/ 目录（mkdir -p export）"})
-        else:
-            cr.add(True, detail={"note": "export/ 不存在"})
-        return cr
-
-    stray_files = [f for f in ctx.export_dir.iterdir() if f.is_file() and f.name not in (".gitkeep", ".DS_Store")]
-    if stray_files:
-        file_list = ", ".join(f.name for f in stray_files)
-        cr.add(False, {"stray_files": [f.name for f in stray_files]},
-               error=f"export/ 根目录下不应直接放置文件（{file_list}）。文件应放在对应子目录下",
-               severity="major",
-               action={"type": "confirm", "target": "export/",
-                       "instruction": f"将 {'/'.join(f.name for f in stray_files)} 移出 export/ 根目录。投稿包放在 <目标>/ 下"})
-    else:
-        cr.add(True, detail={"note": "无 stray 文件"})
-    return cr
-
 def _is_newer(src, dst) -> bool:
     """src 是否比 dst 新。留 1 秒余量——同一秒内写出的两个文件不该被判成"改了没重跑"。"""
     try:
@@ -269,20 +242,46 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     单源改造后 `write/paper.md` 是唯一内容源，交付稿不再另存一份
     `submission_manuscript.md`。因此本检查只确认「当前包可以导出/提交」：
 
-    1. `export/` 下有投稿包目录；
-    2. 能选出**唯一当前包**（`[submission] active` 指定，或未配置且只有一个包）；
+    1. `export/` 存在，且根层只有子目录（散落文件说明产物没进目标包）；
+    2. `export/` 下有投稿包目录；
+    3. 能选出**唯一当前包**（`[submission] active` 指定，或未配置且只有一个包）；
        多包并存却未指定 active → error，并给出配置写法；
-    3. `write/paper.md` 存在（导出与提交的唯一内容源）。
+    4. `write/paper.md` 存在（导出与提交的唯一内容源）。
+
+    **合并说明**：原 `export_structure`（目录存在 + 根层无散落文件）已并入本检查。
+    两项都判「当前投稿包能不能提交」，同阶段、同对象；拆开时目录缺失会被两边各报
+    一条 error，同一个根因两个红。
 
     CSL 是否挂载/存在归 `csl_path` 检查。声明件无法自动判定，保留一条上位概念提醒；
     源稿或包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
 
     阶段感知：非投稿期静默跳过，避免审查期项目被"未投稿却被问投稿包"误报 error。
     """
-    cr = CheckResult("投稿包就绪检查（当前包 + write/paper.md + 声明件提醒）")
+    cr = CheckResult("投稿包就绪检查（目录 + 当前包 + write/paper.md + 声明件提醒）")
     if not is_submission_period(ctx):
         cr.add(True, detail={"note": "非投稿期，跳过投稿包就绪检查"})
         return cr
+
+    # 目录缺失先在这里报一次并给自动修复：此前 export_structure 与本检查各报一条
+    # 同一根因（「还没建包」）的 error，读者只会看到两个红，不知道是一个问题。
+    if not ctx.export_dir.exists():
+        cr.add(False, {"exists": False},
+               error="export/ 不存在（投稿包未创建，投稿期必须存在）",
+               severity="major",
+               action={"type": "auto", "target": "export/",
+                       "instruction": "创建 export/ 目录（mkdir -p export）"})
+        return cr
+
+    # 根层只允许子目录：散落文件说明有人把产物直接丢在 export/ 下，没有进目标包。
+    stray_files = [f for f in ctx.export_dir.iterdir()
+                   if f.is_file() and f.name not in (".gitkeep", ".DS_Store")]
+    if stray_files:
+        file_list = ", ".join(f.name for f in stray_files)
+        cr.add(False, {"stray_files": [f.name for f in stray_files]},
+               error=f"export/ 根目录下不应直接放置文件（{file_list}）。文件应放在对应子目录下",
+               severity="major",
+               action={"type": "confirm", "target": "export/",
+                       "instruction": f"将 {'/'.join(f.name for f in stray_files)} 移出 export/ 根目录。投稿包放在 <目标>/ 下"})
 
     packages = export_package_dirs(ctx)
     if not packages:
@@ -670,9 +669,9 @@ def check_generation_log(ctx, ) -> CheckResult:
 def check_block_separation(ctx, ) -> CheckResult:
     """块级标记与正文的空行分隔（写作期 warning / 投稿期 error 硬门禁）。
 
-    标记（公式 / 分页短代码 / 围栏块 / 表格 / 图片行）与正文粘在一起时，Quarto 会把
-    它们并进相邻段落：标题被吞成正文、围栏块与表格整块退化成字面文本——产物静默走形，
-    链路上不报任何错。哪一侧需要空行按标记各异（不对称），判据表见
+    标记（公式 / 分页短代码 / 围栏块 / 表格 / 图片行）与正文粘在一起时，引擎按行分段的
+    规则会把它们并进相邻段落：标题被吞成正文、围栏块与表格整块退化成字面文本——产物
+    静默走形，链路上不报任何错。哪一侧需要空行按标记各异（不对称），判据表见
     lib_common.block_marker_issues。检测规则本身只有那一份，本函数只负责取文件与分阶段定级。
     """
     cr = CheckResult("块级标记与正文的空行分隔")

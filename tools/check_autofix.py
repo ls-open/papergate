@@ -189,8 +189,8 @@ def _fix_init_py(ctx) -> bool:
 def _fix_references_heading(content: str, item: dict) -> tuple:
     """删除 paper.md 正文中手动写入的 # References / ## References 标题行。
 
-    frontmatter 已通过 reference-section-title 控制，手动标题会导致 Quarto
-    导出时出现两个 References 标题。
+    参考文献标题由 `%% 参考文献标题` 样式行承担；正文再写 `# References` 会让
+    导出结果出现两个标题、文献列表结构错乱。
 
     frontmatter 切分走 lib_common.split_frontmatter（与全系统同一份，容错 BOM /
     CRLF / 收尾 `---` 在 EOF）。裸 `content.find("---", 3)` 不行：遇 BOM 时
@@ -298,5 +298,5 @@ _FIX_HANDLERS = {
     "scripts_structure": ("file", lambda ctx, item, target:
                           _fix_config_py(ctx) if "config.py" in target else _fix_init_py(ctx)),
     "top_dirs": ("file", lambda ctx, item, target: _fix_mkdir(ctx, target)),
-    "export_structure": ("file", lambda ctx, item, target: _fix_mkdir(ctx, target)),
+    "submission_manuscript": ("file", lambda ctx, item, target: _fix_mkdir(ctx, target)),
 }

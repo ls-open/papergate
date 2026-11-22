@@ -358,7 +358,7 @@ def check_write_dir_clean(ctx, ) -> CheckResult:
     if not ctx.write_dir.exists():
         cr.add(True, {"write_dir_exists": False})
         return cr
-    # 允许的 .md 文件（不含 export/ 子目录）
+    # 允许的 .md 文件（投稿包已移至项目根 export/，不在此目录）
     allowed_md = {"paper.md", "research-plan.md"}
     stray = []
     for f in ctx.write_dir.glob("*.md"):

@@ -446,6 +446,23 @@ def check_top_dirs(ctx, ) -> CheckResult:
                        severity="major",
                        action={"type": "confirm", "target": f"dir:{d.name}",
                                "instruction": f"确认 `{d.name}/` 的归属：临时产物移入 tmp/，正式产出移入对应标准目录，废弃则删除"})
+
+        # 根层散落文件：项目级说明/依赖清单以外的单个文件，通常是顺手丢下的草稿、
+        # 备份或一次性脚本。它们不属于任何目录契约，久了就成了「没人知道该不该删」的
+        # 东西。隐藏文件（.papergate_config / .gitignore 等）是配置，不查。
+        root_files = {"README.md", "AGENTS.md", "requirements.txt",
+                      "pyproject.toml", "Makefile", "LICENSE", "CITATION.cff"}
+        for f in sorted(ctx.root_dir.iterdir()) if ctx.root_dir.exists() else []:
+            if f.is_file() and not f.name.startswith(".") and f.name not in root_files:
+                cr.add(False, {"file": f.name, "design_scope": sorted(root_files)},
+                       error=(f"项目根目录出现散落文件 `{f.name}`（允许的根层文件: "
+                              f"{', '.join(sorted(root_files))}）。文件应归入对应目录，"
+                              f"临时产物进 tmp/"),
+                       severity="major",
+                       action={"type": "confirm", "target": f"file:{f.name}",
+                               "instruction": (f"确认 `{f.name}` 的归属：临时产物移入 tmp/，"
+                                               f"正式产出移入对应标准目录（write/ export/ results/），"
+                                               f"废弃则删除")})
     return cr
 
 #: 扫描物证契约时跳过的目录：版本库内部、缓存、技能包（可能含同名模板）、临时区。

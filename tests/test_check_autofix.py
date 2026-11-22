@@ -144,21 +144,21 @@ def test_autofix_mkdir_results_and_export():
     历史 bug：本用例原以手造 `target="results/"` 覆盖了 check_top_dirs 实发的
     `target="results/figures"`——而 _fix_mkdir 只认 "results/" / "export/"，
     于是真实链路上该自动修复恒不生效、被静默记成 skipped，测试却"通过"。
-    现改从 check_top_dirs / check_export_structure 取 action_items（并注入
+    现改从 check_top_dirs / check_submission_manuscript 取 action_items（并注入
     aggregate_results 所加的 check_key/check_name），检查侧改了 target 而修复侧
     没跟上即失败。
     """
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         ctx = _ctx_for(tmp)
-        ctx.stage = "submission"  # export_structure 仅在投稿期报缺失并发 action
+        ctx.stage = "submission"  # submission_manuscript 仅在投稿期报缺失并发 action
         items = []
         for cr, key in ((check.check_top_dirs(ctx), "top_dirs"),
-                        (check.check_export_structure(ctx), "export_structure")):
+                        (check.check_submission_manuscript(ctx), "submission_manuscript")):
             for item in cr.action_items:
                 if item.get("type") == "auto":
                     items.append({**item, "check_key": key, "check_name": cr.name})
-        assert {i["check_key"] for i in items} == {"top_dirs", "export_structure"}, \
+        assert {i["check_key"] for i in items} == {"top_dirs", "submission_manuscript"}, \
             f"两个目录检查都应产出 auto action: {items}"
 
         result = _run_autofix(ctx, items)

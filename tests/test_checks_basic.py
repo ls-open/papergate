@@ -721,6 +721,41 @@ class TestTopDirs(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(pk.parent, ignore_errors=True)
 
+    def test_bad_stray_root_file_fails(self):
+        """根层散落的单个文件没有归属，最终会变成「没人知道该不该删」的东西。"""
+        tmp = _copy_fixture()
+        pk = _fake_papergate_tree()
+        try:
+            ctx = _ctx_for(tmp)
+            ctx.skill_dir = pk / "skills"
+            ctx.papergate_dir = tmp / ".." / "external_papergate"
+            (tmp / "notes.md").write_text("草稿\n", encoding="utf-8")
+            cr = check.check_top_dirs(ctx)
+            self.assertTrue(
+                any("散落文件" in e["message"] for e in cr.error_items),
+                f"根层散落文件必须报错: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.rmtree(pk.parent, ignore_errors=True)
+
+    def test_good_root_project_files_allowed(self):
+        """README / 依赖清单 / 构建文件是项目级文件，不是散落物。"""
+        tmp = _copy_fixture()
+        pk = _fake_papergate_tree()
+        try:
+            ctx = _ctx_for(tmp)
+            ctx.skill_dir = pk / "skills"
+            ctx.papergate_dir = tmp / ".." / "external_papergate"
+            (tmp / "README.md").write_text("# 项目\n", encoding="utf-8")
+            (tmp / "requirements.txt").write_text("pyyaml\n", encoding="utf-8")
+            cr = check.check_top_dirs(ctx)
+            self.assertFalse(
+                any("散落文件" in e["message"] for e in cr.error_items),
+                f"项目级文件不应报散落: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.rmtree(pk.parent, ignore_errors=True)
+
     def test_framework_repo_skips_design_scope(self):
         # 框架仓库自身（自包含）跳过设计外目录校验（docs/protocols 等不在白名单内）
         tmp = _copy_fixture()

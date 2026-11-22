@@ -134,7 +134,7 @@ class TestPipelineRouting(unittest.TestCase):
     def test_submission_has_key_gate_checks(self):
         names = dict(check.get_checks_for_stage(["submission"]))
         for k in ("csl_path", "header_wrap", "submission_tag",
-                  "export_structure", "submission_manuscript", "table_refs"):
+                  "submission_manuscript", "table_refs"):
             assert k in names, f"--stage submission 应含 {k}"
         for k in ("paper_image_files", "table_data_closure",
                   "paper_stat_format", "evidence_level"):
@@ -212,7 +212,7 @@ class TestSubmissionDetection(unittest.TestCase):
             _setup(tmp, with_tag=True)
             _, data = _run(tmp, ["submission"])
             for k in ("csl_path", "header_wrap", "submission_tag",
-                      "export_structure", "submission_manuscript"):
+                      "submission_manuscript"):
                 assert _errs(data, k) == [], f"{k} 在合规结构下应无错"
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

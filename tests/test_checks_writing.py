@@ -509,8 +509,11 @@ Recent work [@Smith2020].
         self.assertTrue(cr.error_items, "bibliography 指向不存在文件必须报错")
         self.assertTrue(any("bibliography" in e["message"] and "不存在" in e["message"] for e in cr.error_items))
 
-    def test_bad_link_citations_false(self):
-        # link-citations: false → 报错（应为 true，导出引用才可点击）
+    def test_link_citations_not_gated(self):
+        """link-citations 是 Quarto 时代字段：写了 false 也不该报错。
+
+        md-to-word 不读这个字段，拿它设门禁只会制造虚假动作——改完导出行为不变。
+        """
         tmp = _copy_fixture()
         _write_paper(tmp, """---
 title: "Sample Paper"
@@ -524,8 +527,7 @@ reference-section-title: References
 Recent work [@Smith2020].
 """)
         cr = check.check_paper_md_frontmatter(_ctx_for(tmp))
-        self.assertTrue(cr.error_items, "link-citations: false 必须报错")
-        self.assertTrue(any("link-citations" in e["message"] for e in cr.error_items))
+        self.assertEqual(cr.error_items, [], "link-citations 不是引擎字段，不该设门禁")
 
     def test_quarto_era_fields_no_longer_required(self):
         """link-citations / reference-section-title 是 Quarto 时代字段，不再强制。

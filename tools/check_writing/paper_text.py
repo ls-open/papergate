@@ -155,7 +155,7 @@ def check_word_count(ctx, ) -> CheckResult:
 def check_abstract_format(ctx, ) -> CheckResult:
     """检查 Abstract 格式。
 
-    YAML frontmatter `abstract: |` 块标量（Quarto 渲染为 Abstract 样式），正文 `## Abstract` 已不再支持。
+    摘要写在 `%% 摘要` 样式行（单源后引擎只认这一种；旧项目的 YAML `abstract: |` 也认）。
 
     识别结构化摘要（有 Purpose/Design/Findings/Originality 子标题）
     与简约摘要（连续段落、无子标题）两种格式。
@@ -177,13 +177,13 @@ def check_abstract_format(ctx, ) -> CheckResult:
         fm = load_frontmatter(content)
     if fm is None:
         if is_early_draft(ctx):
-            cr.add(True, warning="未找到 Abstract（早期草稿阶段，暂不阻塞；定稿前需补 YAML `abstract: |` 块标量）",
+            cr.add(True, warning="未找到 Abstract（早期草稿阶段，暂不阻塞；定稿前需补 `%% 摘要`）",
                    severity="minor")
         else:
-            cr.add(False, error="未找到 Abstract（paper.md 缺少 YAML frontmatter 或 frontmatter 非法）",
+            cr.add(False, error="未找到 Abstract（paper.md 里既无 `%% 摘要` 样式行，也无 YAML `abstract:`）",
                    severity="major",
-                   action={"type": "confirm", "target": "paper.md:frontmatter",
-                           "instruction": "在 paper.md YAML frontmatter 添加 `abstract: |` 块标量。"
+                   action={"type": "confirm", "target": "paper.md",
+                           "instruction": "在 paper.md 里加一行 `%% 摘要 <摘要正文>`（单源写法）；"
                                           "结构化摘要模板：**Purpose**: ... / **Design/methodology/approach**: ... / **Findings**: ... / **Originality/value**: ..."})
         return cr
 
@@ -194,13 +194,13 @@ def check_abstract_format(ctx, ) -> CheckResult:
 
     if not abstract_text:
         if is_early_draft(ctx):
-            cr.add(True, warning="未找到 Abstract（早期草稿阶段，暂不阻塞；定稿前需补 YAML `abstract: |` 块标量）",
+            cr.add(True, warning="未找到 Abstract（早期草稿阶段，暂不阻塞；定稿前需补 `%% 摘要`）",
                    severity="minor")
         else:
-            cr.add(False, error="未找到 Abstract（YAML frontmatter 缺少 `abstract: |` 块标量）",
+            cr.add(False, error="未找到 Abstract（paper.md 里缺少 `%% 摘要` 样式行）",
                    severity="major",
-                   action={"type": "confirm", "target": "paper.md:frontmatter",
-                           "instruction": "在 paper.md YAML frontmatter 添加 `abstract: |` 块标量；"
+                   action={"type": "confirm", "target": "paper.md",
+                           "instruction": "在 paper.md 里加一行 `%% 摘要 <摘要正文>`；"
                                           "结构化与否及各节标题按目标期刊指南（写作格式标准）"})
         return cr
 
@@ -242,7 +242,7 @@ def check_abstract_format(ctx, ) -> CheckResult:
 
 def check_paper_md_frontmatter(ctx, ) -> CheckResult:
     """paper.md 是否存在且有必需的 frontmatter（含 title 字段）"""
-    cr = CheckResult("paper.md frontmatter（title + bibliography + link-citations）")
+    cr = CheckResult("paper.md frontmatter（title + bibliography）")
     if not ctx.paper_md.exists():
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -264,7 +264,7 @@ def check_paper_md_frontmatter(ctx, ) -> CheckResult:
            error="paper.md 缺少论文标题：YAML `title:` 或 `%% 论文标题 <标题>` 二者其一" if not has_title else None,
            severity="major" if not has_title else None,
            action={"type": "confirm", "target": "paper.md:frontmatter",
-                   "instruction": "在 paper.md frontmatter 中补充 `title: \"<论文真实标题>\"`（AI 从论文内容/研究方案推断真实标题，禁止用占位符），同时删除正文中的裸文本标题或 `# 标题`"} if not has_title else None)
+                   "instruction": "在 paper.md 顶部加一行 `%% 论文标题 <真实标题>`（AI 从论文内容/研究方案推断真实标题，禁止用占位符），并删除正文里的裸文本标题或 `# 标题`；YAML `title:` 是旧写法，md-to-word 只认样式行"} if not has_title else None)
 
     # link-citations / reference-section-title 是 Quarto 时代字段：md-to-word 只认
     # bibliography 与 csl，前者缺失时预检会挡；这两项留着无害但不该强制。
@@ -291,28 +291,21 @@ def check_paper_md_frontmatter(ctx, ) -> CheckResult:
                action={"type": "confirm", "target": "paper.md:frontmatter",
                         "instruction": "修正 `bibliography` 为存在的 bib 文件名（默认 `references.bib`），或确认 write/ 下存在对应文件"} if not bib_ok else None)
 
-    # link-citations 必须为 true（false 会导致导出引用不可点击）
-    if fm.get("link-citations") is not None:
-        lc_value = str(fm["link-citations"]).strip().lower()
-        lc_ok = lc_value == "true"
-        cr.add(lc_ok, {"field": "link-citations", "value": lc_value, "correct": lc_ok},
-               error=f"paper.md frontmatter `link-citations: {lc_value}` 应为 true（false 会导致导出时引用链接不可点击）" if not lc_ok else None,
-               severity="major" if not lc_ok else None,
-               action={"type": "confirm", "target": "paper.md:frontmatter",
-                       "instruction": "将 `link-citations` 改为 `true`"} if not lc_ok else None)
-
+    # `link-citations` 不校验：它是 Quarto 时代字段，md-to-word 不读它。
+    # 曾在这里要求「写了就必须 true」，等于给一个引擎不看的字段设门禁——
+    # 作者按提示改完，导出行为不会有一丝变化。留着只会制造虚假动作。
     return cr
 
 def check_paper_references_heading(ctx, ) -> CheckResult:
-    """检测 paper.md 正文中是否手动写了 # References 标题（确定性强阻塞，error）。
+    """检测 paper.md 正文中是否手动写了 `# References` 标题（确定性强阻塞，error）。
 
-    frontmatter 已有 reference-section-title: References，Quarto 导出时会自动插入参考文献列表。
-    正文末尾再写 `# References` 会导致导出时出现两个 References 标题（一个手动、一个自动），
-    使参考文献列表结构错乱、docx 直接损坏。
+    单源之后参考文献标题由 `%% 参考文献标题 <标题>` 样式行承担，导出时引擎按它插入。
+    正文末尾再写一个 `# References` / `# 参考文献`，导出的文献列表就会出现两个标题
+    （一个来自样式行、一个来自正文），结构错乱。
 
-    正确做法：移除正文末尾的 `# References` 或 `## References`，让 frontmatter 控制。
+    正确做法：删掉正文里的 `# References`，标题只在 `%%` 样式行写一次。
     """
-    cr = CheckResult("paper.md 无手动 References 标题（由 frontmatter 的 reference-section-title 控制）")
+    cr = CheckResult("paper.md 无手动 References 标题（由 `%% 参考文献标题` 样式行控制）")
     if not ctx.paper_md.exists():
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -321,20 +314,20 @@ def check_paper_references_heading(ctx, ) -> CheckResult:
     _, body = split_frontmatter(content)
     body = mask_comments(body)  # 注释里的 `# References` 不是手动标题
 
-    # 动态识别标题：frontmatter reference-section-title（如 zh 论文"参考文献"）或默认 References
+    # 动态识别标题：frontmatter `reference-section-title`（旧项目）或默认 References /
+    # 参考文献。样式行本身不以 `#` 开头，不会被当成正文标题。
     ref_titles = "|".join(re.escape(t) for t in paper_reference_titles(content))
     has_ref_heading = bool(re.search(rf"^#+\s+(?:{ref_titles})\s*$", body, re.MULTILINE))
     if has_ref_heading:
         cr.add(False, {"issue": "body_has_references_heading"},
-               error="paper.md 正文包含手动 `# References` 或 `## References` 标题。"
-                       "frontmatter 已通过 `reference-section-title: References` 控制该行为，"
-                       "手动标题会导致 Quarto 导出时出现两个 References 标题、文献列表错乱、docx 直接损坏。"
-                       "建议删除该行，让 frontmatter 自动控制",
+               error="paper.md 正文包含手动 `# References` 或 `# 参考文献` 标题。"
+                       "参考文献标题已由 `%% 参考文献标题` 样式行承担，正文再写一个会让导出结果"
+                       "出现两个标题、文献列表结构错乱。删掉正文这一行，标题只写在样式行里",
                severity="major",
                action={"type": "auto",
                        "target": "write/paper.md",
-                       "instruction": "删除正文末尾的 `# References` 或 `## References` 行，保留空行以上内容即可。"
-                                       "Quarto 会根据 frontmatter 的 `reference-section-title` 自动插入"})
+                       "instruction": "删除正文里的 `# References` / `# 参考文献` 行；"
+                                       "标题只保留在 `%% 参考文献标题` 样式行"})
     else:
         cr.add(True, detail={"note": "正文无手动 References 标题（正确，由 frontmatter 控制）"})
     return cr
@@ -347,7 +340,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
     2. 第一个 `#` 标题必须是 1 级（不能从 ## 开始）
     3. 标题层级必须连续（不能从 # 跳到 ###）
     4. 章节编号深度必须等于 `#` 数量（# 1. → 1 级，## 2.1 → 2 级）
-    5. Abstract 若用 `#` 标题，必须是 1 级（## Abstract 是错的——会被 Quarto 渲染为 Heading 2）
+    5. Abstract 若用 `#` 标题，必须是 1 级（单源写法优先放 `%% 摘要` 样式行）
 
     原理：`#` 固定映射 Word 的 Heading 1，论文大标题用 YAML `title` 而非 `#`，
     所以正文里第一个 `#` 就是一级章节，层级不能跳、编号深度必须与 `#` 数量一致。
@@ -463,10 +456,10 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         # 检查 5：Abstract 若用 # 标题，必须 1 级
         if re.match(r'^abstract\s*$', title, re.IGNORECASE) and level != 1:
             cr.add(False, {"line": i + 1, "level": level, "title": title[:40]},
-                   error=f"Abstract 标题是 {level} 级（L{i+1}: `{'#'*level} {title}`），应为 1 级（`# Abstract`）或改用 YAML `abstract: |` 块标量。`## Abstract` 会被 Quarto 渲染为 Heading 2 而非 Abstract 样式",
+                   error=f"Abstract 标题是 {level} 级（L{i+1}: `{'#'*level} {title}`）。单源写法应把摘要放进 `%% 摘要` 样式行；若坚持用正文标题，只能是 1 级 `# Abstract`（`## Abstract` 导出后不是 Abstract 样式）",
                    severity="major",
                    action={"type": "confirm", "target": f"paper.md:L{i+1}",
-                           "instruction": f"将 `{'#'*level} {title}` 改为 `# Abstract`（1 级），或移到 YAML frontmatter 的 `abstract: |` 块标量"})
+                           "instruction": f"删除 `{'#'*level} {title}`，改用 `%% 摘要 <摘要正文>`；若坚持正文标题则改为 `# Abstract`（1 级）"})
 
         prev_level = level
 
@@ -491,7 +484,7 @@ def check_paper_image_files(ctx, ) -> CheckResult:
     **图文件是否存在不在此检查**——那是 `figure_exists` 的职责（文件层唯一权威）：
     它按 paper.md 的实际路径逐一 os.path.exists，任何路径形态（含非规范前缀、绝对
     路径、子目录、点分相对路径）都算数，且挂 writing + submission 两阶段。
-    本检查专注**引用写法契约**（规范路径前缀与 alt 描述），避免双重口径判断漂移。
+    本检查专注**引用写法契约**（规范路径前缀与反向未引用），避免双重口径判断漂移。
 
     **格式限制也不在此检查**——那是 `figures_naming` 的职责（目录白名单反向：
     不是 png/pdf 即违规，已覆盖目录内全部文件）。本检查曾另有一份"引用里出现

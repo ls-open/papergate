@@ -81,7 +81,6 @@ from check_submission import (
     check_export_freshness,
     check_generation_log,
     check_submission_requirements_archive,
-    check_export_structure,
     check_git_tag_naming,
     check_header_wrap,
     check_export_engine,
@@ -204,7 +203,6 @@ CHECK_REGISTRY = {
     # 投稿期
     "submission_tag": (check_submission_tag, "submission"),
     "export_engine": (check_export_engine, "submission"),
-    "export_structure": (check_export_structure, "submission"),
     "export_freshness": (check_export_freshness, "submission"),
     "submission_requirements_archive": (check_submission_requirements_archive, "submission"),
     "generation_log": (check_generation_log, "submission"),
