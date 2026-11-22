@@ -31,7 +31,7 @@ dynamic = ["version"]
 
 [project.optional-dependencies]
 # 导出技能（Markdown → 期刊/学位论文 Word）
-export = ["md-to-word-docx>=3.0,<4"]
+export = ["md-to-word-docx>=3.5.0,<4"]
 # 文献管理技能（Zotero 同步 + 中文 citekey + PDF 文本层提取）
 literature = ["requests>=2.28", "pypinyin>=0.49", "PyMuPDF>=1.23"]
 # Word 对比工具（papergate diff）
@@ -40,7 +40,7 @@ docx = ["python-docx>=0.8", "lxml>=4.0"]
 dev = ["pytest>=7", "coverage>=7.0", "ruff>=0.5", "mypy>=1.0"]
 # 核心 + 开发工具 + 自带技能依赖
 all = [
-    "md-to-word-docx>=3.0,<4",
+    "md-to-word-docx>=3.5.0,<4",
     "requests>=2.28", "pypinyin>=0.49", "PyMuPDF>=1.23",
     "python-docx>=0.8", "lxml>=4.0",
     "pytest>=7", "coverage>=7.0", "ruff>=0.5", "mypy>=1.0",

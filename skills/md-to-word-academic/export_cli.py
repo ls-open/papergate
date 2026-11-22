@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -41,7 +42,7 @@ USAGE = USAGE_BRIEF + """
 
   -f, --format         格式要求文件；默认取与稿件同目录（给了底模则与底模同目录）下唯一的 .txt
   --base-template      学校/期刊底模（.docx）：正文灌进它，保留它自己的封面、声明等版式
-  -o, --output         输出路径（默认：与稿件同名的 .docx）
+  -o, --output         输出路径（默认：项目根下 export/<稿件名>.docx，目录不存在会创建）
   --preset             引擎内置预设（zh-academic / en-nature，与 -f 互斥）；
                        只用于"要一份可读副本"，投稿与送审一律用格式要求文件
   --lang               引擎消息语言 auto|zh|en（默认 auto，按稿件语种）
@@ -196,12 +197,38 @@ def _require_engine() -> None:
             f" 升级：pip install -U 'md-to-word-docx>={need}'")
 
 
+def _project_root(manuscript: Path) -> Optional[Path]:
+    """项目根：`papergate.py` 转发时给的 `PAPERGATE_PROJECT_ROOT` 最可靠；
+    独立运行时从稿件或当前目录向上找 `.papergate_config`。"""
+    env_root = os.environ.get("PAPERGATE_PROJECT_ROOT", "").strip()
+    if env_root:
+        root = Path(env_root).expanduser()
+        if root.is_dir():
+            return root
+    for start in (manuscript.resolve().parent, Path.cwd()):
+        for parent in (start, *start.parents):
+            if (parent / ".papergate_config").is_file():
+                return parent
+    return None
+
+
+def _default_output(manuscript: Path) -> Path:
+    """缺省落到项目 `export/`——manifest 的 writes 声明区，也是 `record`/`.gitignore`
+    认的交付目录。独立运行且找不到项目根时，退回稿件旁（没有项目就没有项目根）。"""
+    root = _project_root(manuscript)
+    if root is None:
+        return manuscript.with_suffix(".docx")
+    export_dir = root / "export"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    return export_dir / (manuscript.stem + ".docx")
+
+
 def _engine_argv(opts: _Options, manuscript: Path, output: Path,
                  requirements: Optional[Path]) -> list[str]:
     """拼引擎命令行：论文侧的旗子全部翻成引擎**现行**的拼法。
 
     旗子与引擎一一对应，不做改名：论文侧写出什么，引擎就收到什么。
-    多出来的只有 `-o` 的默认值（与稿件同名的 .docx）。
+    多出来的只有 `-o` 的默认值（项目根下 `export/<稿件名>.docx`）。
     """
     argv = [ENGINE, str(manuscript), "-o", str(output), "--json"]
     if requirements is not None:
@@ -311,7 +338,7 @@ def main(argv: list[str]) -> int:
 
         _require_engine()
 
-        output = Path(opts.output) if opts.output else manuscript.with_suffix(".docx")
+        output = Path(opts.output) if opts.output else _default_output(manuscript)
         # 只收 stdout（`--json` 那一行契约）；stderr 是进度与报错，照常流到终端——
         # 一次导出几十秒，憋到结束才出结果没人受得了。
         proc = subprocess.run(_engine_argv(opts, manuscript, output, requirements),

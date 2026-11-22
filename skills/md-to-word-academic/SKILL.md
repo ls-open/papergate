@@ -58,7 +58,7 @@ cd <项目> && python3 ../papergate/papergate.py export \
   write/paper.md \
   --base-template export/thesis/学校模板.docx \
   --keep-until 版权使用授权书 \
-  -o 正文.docx
+  -o export/thesis/正文.docx
 ```
 
 | 旗子 | 什么时候用 |

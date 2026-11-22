@@ -5,7 +5,7 @@
   python3 pdf2text.py --pdf references/pdfs/<citekey>.pdf --output tmp/pdf_text/<citekey>/
 
 源 PDF 命名规范：{citekey}.pdf
-输出 MD：{output}/{citekey}.md（每页以 <!-- Page N --> 分隔）
+输出 MD：{output}/<PDF 文件名>.md（按命名规范即 {citekey}.md；每页以 <!-- Page N --> 分隔）
 
 设计说明：
 - 本脚本只做文本层提取（PyMuPDF get_text），纯本地，不调用任何 API。
@@ -70,7 +70,8 @@ def main():
     configure_logging()
     parser = argparse.ArgumentParser(description="PDF 转文本层 Markdown（供混合模式精修）")
     parser.add_argument("--pdf", required=True, help="PDF 文件路径")
-    parser.add_argument("--output", required=True, help="输出目录（写入 {citekey}.md）")
+    parser.add_argument("--output", required=True,
+                        help="输出目录（写入 <PDF 文件名>.md；按命名规范即 <citekey>.md）")
     args = parser.parse_args()
 
     if not os.path.exists(args.pdf):

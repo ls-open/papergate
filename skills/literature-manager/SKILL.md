@@ -11,7 +11,10 @@ Zotero 线上文献库为单一事实源（SSOT），`.bib` 为 Git 跟踪的编
 > **统一入口**：`python3 ../papergate/papergate.py lit` (或 `literature`)
 > **前置依赖**：Zotero 读写需要凭据。推荐放到用户级配置（不跟技能目录走）：
 > `mkdir -p ~/.config/papergate && cp .env.example ~/.config/papergate/literature-manager.env`，填入
-> `ZOTERO_API_KEY` / `ZOTERO_USER_ID`。也支持 `PAPERGATE_LITERATURE_ENV` 指定路径，或旧的技能目录 `.env`。
+> `ZOTERO_API_KEY` / `ZOTERO_USER_ID`。`ZOTERO_STORAGE_DIR` 可选，指定 Zotero 本地 storage 目录
+> （`import-pdf` 用；缺省 `~/Zotero/storage`）。
+> 也可用 `PAPERGATE_LITERATURE_ENV` 显式指定 env 文件路径；技能目录下的旧 `.env` 仍兼容，
+> 但凭据属于用户级配置，建议迁到 `~/.config/papergate/literature-manager.env`。
 > 没配时请求会被 Zotero 拒绝（HTTP 403），而报错本身不会指出是缺凭证。
 
 ---
@@ -143,8 +146,7 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | 场景 | 命令 |
 |:---|:---|
 | 本地 bib 列表 | `python3 ../papergate/papergate.py lit list` |
-| Zotero 库信息 | `python3 ../papergate/papergate.py lit zotero info` |
-| 文献库统计 | `python3 ../papergate/papergate.py lit zotero stats` |
+| Zotero 库信息与统计 | `python3 ../papergate/papergate.py lit zotero info` |
 | API 连通性检查 | `python3 ../papergate/papergate.py lit zotero health` |
 | 同步项目 bib | `python3 ../papergate/papergate.py lit zotero pull` |
 | 删除 Zotero 条目 | `python3 ../papergate/papergate.py lit zotero delete --key <KEY> [--interactive] [--clean-local]`（`--clean-local` 才连带删本地笔记/PDF，缺省只提示） |
@@ -161,7 +163,9 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | 条目详情 | `python3 ../papergate/papergate.py lit zotero item --key <KEY>` |
 | 修改条目字段 | `python3 ../papergate/papergate.py lit zotero update --key <KEY> --language en` |
 | 导出集合 | `python3 ../papergate/papergate.py lit zotero export --collection <集合KEY> --format bibtex --output <路径>` |
-| 集合管理 | `python3 ../papergate/papergate.py lit zotero collections` |
+| 列出集合 | `python3 ../papergate/papergate.py lit zotero collections list` |
+| 新建集合 | `python3 ../papergate/papergate.py lit zotero collections create --name <集合名>` |
+| 重命名集合 | `python3 ../papergate/papergate.py lit zotero collections rename --key <集合KEY> --name <新名>` |
 
 ---
 
