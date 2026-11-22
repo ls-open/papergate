@@ -84,7 +84,7 @@ papergate/
 ├── .github/workflows/      ← CI
 ├── examples/               ← demo-paper（可跑 check 的示例项目）
 ├── papergate.py            ← 统一入口（COMMANDS 转发到 tools/ 脚本与 skills/ 技能）
-├── framework/             ← 🅰️ 框架设计与维护（new-project）
+├── framework/             ← 🅰️ 框架设计与维护（project-setup / philosophy）
 ├── standards/             ← 🅱️ 核心标准（writing/submission，清单见 system.md）
 ├── skills/                ← 🅲️ 可插拔技能（md-to-word-academic / literature-manager / 任意技能）
 │                             每个技能自带 SKILL.md；命令由 manifest.yaml 声明
@@ -140,6 +140,7 @@ CHECK_REGISTRY = {
 - 注册表 = 核心 `CHECK_REGISTRY` + 技能 `manifest.checks` 的运行时合并
   （`build_registry()`）。核心优先：与核心同名的技能检查一律拒绝并报错
 - `--fix` 修复分派在 `check_autofix.py` 的 `_FIX_HANDLERS` 表（check_key → 修复函数）
+- **新增检查项**：在归属的 `check_*.py` 定义 `f(ctx) -> CheckResult`（首参 `ctx`，骨架照抄任一现有 `check_*.py`）→ `CHECK_REGISTRY` 加一行 → 写 GOOD/BAD 对测试（模式见 `tests/test_checks_writing.py`，好/坏样本对见 `tests/fixtures/README.md`）→ 在 `tests/fixtures/CLAIMS.md` 登记声称（`test_claims_sync.py` 锁死三向一致）
 
 ### 3.2 阶段感知与严重性机制
 
@@ -177,13 +178,12 @@ action_items: [{error, severity, priority, instruction, action:{type, target}}]
 ```
 唯一源稿:  write/paper.md（正文 + `%%` 样式行 + `<!-- -->` 注释）
 投稿包:    export/<目标>/（docx/pdf + 题页 + 格式要求 + 留痕；可多目标并存）
-返修轮次:  export/<目标>/R<n>/（回复信 + 来信原件 + revision.json；无 revisions/ 中间层）
+返修轮次:  export/<目标>/R<n>/（回复信 + 来信原件 + revision.json）
 ```
 
-- 单仓库形态：无 submit/ 分支，投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签
-- 没有「投稿副本」：`%%` 样式行与 `csl:` 直接写在源稿，导出即交付
-- `paper_forbidden_syntax` 只拦旧 `:::` 与 wikilink，`%%` 已是正式写法
-- 当前投稿包由 `[submission] active` 解析（`check_shared.active_package`），投稿期检查一律走它
+- 目录、标签与多包规则见 `standards/submission/submission.md §一`；`%%` 样式行与 `csl:` 直接写在源稿，导出即交付。
+- 当前投稿包由 `[submission] active` 解析（`check_shared.active_package`），投稿期检查一律走它。
+- `paper_forbidden_syntax` 只拦旧 `:::` 与 wikilink（`%%` 是正式写法）。
 
 ### 3.5 框架自检模式（--framework）
 
@@ -216,7 +216,7 @@ export/ ─────────→ check_submission（投稿包）
 | 改检查阈值/规则 | `check_*.py` 对应函数 + `standards/` 同步文档 |
 | 新增/修改硬门禁语义 | 同步 `tests/fixtures/CLAIMS.md`（声称对照表；`tests/test_claims_sync.py` 锁死：声称 ↔ CHECK_REGISTRY ↔ 测试引用三向一致）|
 | 新增带写操作的工具 | 先做破坏性操作分级：可能破坏既有数据/结果的一律加前置防护（干跑确认、存档检查）。动手前先问「它最坏能毁掉什么、毁掉前有谁拦它」，无拦即补拦 |
-| 新增核心检查项 | 在 `check_*.py` 加函数（首参 ctx）→ `CHECK_REGISTRY` 注册 → 加测试（好/坏样本对见 `tests/fixtures/README.md`）|
+| 新增核心检查项 | 步骤见 §3.1；好/坏样本对见 `tests/fixtures/README.md` |
 | 新增可选能力（审查/文献/检索） | 建 `skills/<name>/`（`SKILL.md` + `manifest.yaml`，契约见 `skills/README.md`），在 `manifest.yaml` 里声明 `checks` / `status` / `commands`，**不要改核心注册表**；技能检查项会进 `check --list`，与核心检查项同等对待 |
 | 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步。`standards_code_refs` 检查兜底抓 `check_*` 类残留（扫 standards/ + framework/ + skills/ + template/ + ARCHITECTURE.md），其余靠自查纪律|
 | 改阶段判定 | `lib_config.detect_status` + `check_shared` 的阶段函数 |
@@ -260,25 +260,11 @@ export/ ─────────→ check_submission（投稿包）
 >
 > **单一来源原则**：frontmatter 解析、config 模板、检查注册表、severity 术语、阶段判定、字数口径——每概念只在一处定义。新增代码遇到上表场景时必须复用既有入口，禁止在 `check_*.py` / `skills/` / `papergate.py` 里另写一套实现（写回多套 = 收口回退）。
 
-### 新增检查项详细步骤
+### 新增检查项的设计约束
 
-1. **定义函数**：按阶段归属在 `tools/check_basic.py` / `tools/check_writing/`（领域包）/ `tools/check_citation/`（领域包）/ `check_submission.py` 中定义（首参 `ctx`，见 §一「架构边界原则」）：
-
-   ```python
-   def check_my_rule(ctx, ) -> CheckResult:
-       cr = CheckResult("检查项名称")
-       cr.add(condition, detail_dict, error="..." if not condition else None)
-       return cr
-   ```
-
-2. **注册**：在 `tools/check.py` 的 `CHECK_REGISTRY` 加一行——单阶段 `CHECK_REGISTRY["my_rule"] = (check_my_rule, "submission")`；多阶段共享用 tuple `("writing", "submission")`。
-3. **写 GOOD/BAD 对测试**：参考 `tests/test_checks_writing.py` 模式；正反例覆盖"通过"与"触发"两条路径。
-
-> **设计约束**：
-> 1. **中文适配**：凡做文本模式匹配的检查必须显式声明 zh/en 行为，按 `paper_lang(ctx)` 双语设计；
-> 2. **输入清洗约定**：对 paper.md 做内容统计/匹配前先 `split_frontmatter` +
->    `split_at_references`（排除 frontmatter 与引用区干扰），正文写法类检查过 `mask_code_fences` 排除代码块；
-> 3. **docstring 即契约**：检查项行为变动必须同步更新 docstring 与文档，确保行为契约一致。
+1. **中文适配**：凡做文本模式匹配的检查必须显式声明 zh/en 行为，按 `paper_lang(ctx)` 双语设计；
+2. **输入清洗约定**：对 paper.md 做内容统计/匹配前先 `split_frontmatter` + `split_at_references`（排除 frontmatter 与引用区干扰），正文写法类检查过 `mask_code_fences` 排除代码块；
+3. **docstring 即契约**：检查项行为变动必须同步更新 docstring 与文档，确保行为契约一致。
 
 ---
 

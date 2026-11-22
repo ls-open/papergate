@@ -139,18 +139,9 @@ finalize_manifest([DATA_DIR / "raw.csv"], params={"source": "survey"})
 
 **防篡改边界**：原始事实的可回滚性完全由 Git 提供，框架不维护额外的登记校验。
 
-**R 等非 Python 管线脚本**：同一登记提供 CLI 入口（`python3 scripts/pipe_meta.py --script <脚本> --outputs <文件>... [--inputs <文件>...] `），在 R 脚本结尾用 `system2("python3", ...)` 调用即可；`--script` 显式指定产出脚本，避免登记到 CLI 自身。
+**R 等非 Python 管线脚本**：同一登记提供 CLI 入口（`python3 scripts/pipe_meta.py --script <脚本> --outputs <文件>... [--inputs <文件>...]`），在 R 脚本结尾用 `system2("python3", ...)` 调用；`--script` 显式指定产出脚本，避免登记到 CLI 自身。
 
-**R 登记尾部统一为 cwd 无关写法**：登记在脚本尾部、路径默认以调用目录为准；R 脚本若按 §1.4 用 `find_root` 支持"任意目录可运行"，登记尾部也不能依赖 cwd——用 `PROJECT_ROOT` 拼绝对 python/script 路径，并显式传 `--project-root`：
-
-```r
-system2("python3",
-        c(file.path(PROJECT_ROOT, "scripts", "pipe_meta.py"),
-          "--script", file.path(PROJECT_ROOT, "scripts", "<prefix>_<name>.R"),
-          "--project-root", PROJECT_ROOT,
-          "--outputs", file.path("results", "out.txt"),
-          "--inputs", file.path("processed", "data.csv")))
-```
+**R 登记尾部必须 cwd 无关**：R 脚本若按 §1.4 用 `find_root` 支持"任意目录可运行"，登记尾部也须用 `PROJECT_ROOT` 拼绝对 python/script 路径，并显式传 `--project-root`（`PROJECT_ROOT` 定义见 `template/scripts/config.R`，CLI 参数见 `python3 scripts/pipe_meta.py --help`）。
 
 **注意**：`manifest.json` 与 `results/` 其他文件一样提交入库；§1.2 的 docstring 输出声明（事前规范）与 manifest（运行期自动登记）互补，不重复维护。旧格式 manifest（条目无 `kind` 字段）按 `analysis` 处理，兼容无需迁移。
 
@@ -217,30 +208,15 @@ R 脚本的路径配置从 `config.R` 读取。所有 R 脚本通过 `source("sc
 
 ### 1.6 确定性契约
 
-**目标**：同一份代码、同一份输入，在任何时候重跑都得到同一个结果。做不到这一点的管线，其"结论"就不可信——因为你无法区分"结果变了是因为改了分析"还是"因为环境变了"。
+**目标**：同一份代码、同一份输入，在任何时候重跑都得到同一个结果。
 
-框架只做一件事：`config.py` / `config.R` 在 import 时锁定 `LC_COLLATE`（契约值
-`C.UTF-8`，可用环境变量 `PAPERGATE_LC_COLLATE` 覆盖），**锁不上直接失败**——以 `C`
-兜底会让结果换一套顺序却照常产出，事后无从分辨。
+框架只做一件事：`config.py` / `config.R` 在 import 时锁定 `LC_COLLATE`（契约值 `C.UTF-8`，可用环境变量 `PAPERGATE_LC_COLLATE` 覆盖），**锁不上直接失败**。`locale_contract` 检查只看这两个 config 入口有没有调用锁定函数；脚本要跑就得先过 config，因此覆盖全部产出，不需要逐个产出登记环境再比对。
 
-`locale_contract` 检查据此只看一处：这两个 config 入口里有没有调用锁定函数。脚本要跑
-就得先过 config，所以这一条覆盖全部产出，不需要逐个产出登记环境再比对。
+以下三条纪律针对"脚本跑得通、重跑却悄悄换了一份结果"，新项目/新脚本请对照自检：
 
-以下是**三条纪律**，针对"脚本跑得通、重跑却悄悄换了一份结果"这类失稳，新项目/新脚本请对照自检：
-
-**① locale 是隐式进程级设置——所有显式输入都相同，结果却完全不同。**
-`LC_COLLATE` 决定字符串排序规则，而排序会进入实证管线的关键路径。它改变的往往不是产物的**长度**而是**顺序**，于是任何文件哈希、长度、diff 检查都发现不了；顺序再经下游模型放大，便**静默产出一整条错误结论链**。
-→ 纪律：**锁定入口只有 config，且必须硬失败。** 只锁 `LC_COLLATE`，不要
-`setlocale(LC_ALL)` 一锅端；`LC_NUMERIC` 非 C 会破坏 R 的数值解析，不碰。
-
-**② "确定性排序"是陷阱：下游有状态依赖时，排序会改变结果。**
-看到 `glob()` / 目录遍历的返回顺序不稳定，本能反应是加 `sorted()` "让它确定"。**但如果下游处理有状态依赖，这恰恰是错的方向**——排序一变，去重保留的记录、参与分析的样本集合随之改变，再经模型放大为完全不同的结果。
-→ 纪律：改动"影响下游有状态依赖的输入"的顺序前，先确认下游是否依赖顺序；要固化顺序就**固化原来的顺序**（如落盘一份顺序清单），而不是换一个"看起来更确定"的顺序。
-→ **契约**：凡"加载顺序会影响结果"的输入，必须**显式固化顺序清单**（如 `scripts/data_file_order.txt`），清单缺失时硬失败，不回退 `sorted()`。
-
-**③ 守卫设计必须做分布分离检验，且验证须用独立样本。**
-守卫要拦"结果漂移"，就不能拿**排名型统计量**当判据（如按重要性排序的词表重合度 Jaccard）：这类量对浮点级扰动同样敏感，"应当通过"与"应当拦截"两个分布严重重叠，既误报又漏报。应改用**稳定的统计签名**（如各部分占比均值 + 主导项计数），让两个分布干净分离。
-→ 纪律：守卫上线前，必须分别测出"应当通过"与"应当拦截"**两个分布**及其间隔；验证必须拿**独立样本**——拿基准文件自己比自己会得到满分，那是自证，毫无意义。
+1. **锁定入口只有 config，且必须硬失败**：只锁 `LC_COLLATE`，不要 `setlocale(LC_ALL)` 一锅端；`LC_NUMERIC` 非 C 会破坏 R 的数值解析，不碰。
+2. **顺序影响有状态依赖时必须固化原顺序**：凡"加载顺序会影响结果"的输入，必须**显式固化顺序清单**（如 `scripts/data_file_order.txt`），清单缺失时硬失败，不回退 `sorted()`；要固化就固化原来的顺序。
+3. **守卫判据必须分布分离，验证必须用独立样本**：不用排名型统计量（如按重要性排序的词表重合度 Jaccard）当判据，改用**稳定的统计签名**（如各部分占比均值 + 主导项计数）；上线前分别测出"应当通过"与"应当拦截"两个分布及其间隔，验证拿独立样本。
 
 ---
 

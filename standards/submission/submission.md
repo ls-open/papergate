@@ -2,9 +2,6 @@
 
 > 适用范围：创建投稿包、多期刊版本管理、同一期刊修订、被拒重投
 > 前置条件：`paper.md` 已完成；安装了审查技能时，其审查流程已闭环
->
-> 单仓库形态：无 submit/ 分支，投稿包直接在 main 上提交，
-> 投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签（全局命名空间带项目前缀）。
 
 ---
 
@@ -22,6 +19,8 @@
 ---
 
 ## 一、多期刊版本管理（标签策略）
+
+**投稿动作 = 打 `<项目名>-v<主版本>.<次版本>-<目标>-submitted` 标签**；标签命名与版本号规则见 `AGENTS.md §四 提交规范`（唯一权威，`check_git_tag_naming` 校验）。
 
 **单源**：`write/paper.md` 是唯一内容源，直接导出成投稿包里的 `.docx`；不另存 `submission_manuscript.md`（该文件在投稿包内不得存在）。源稿里可以写 `%%` 样式行（标题/摘要/关键词/题注/参考文献标题）与 `<!-- -->` 注释——前者是导出必需的排版指令，后者导出时整块剔除。
 
@@ -211,18 +210,14 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
 
 **执行要点**：
 
-1. 先检查 `export/<目标>/submission_requirements.md` 是否存在。若存在则以该文件为期刊要求主要来源；若不存在则联网查阅目标期刊投稿指南，整理后写入该文件。格式标准以 `check --stage submission` 实际执行的规则为准；导出技术流程按 md-to-word-academic 技能 §一 完整执行（本文不重复）
-2. 在 `write/paper.md` 上逐项适配（单源：没有副本）：
-   - YAML：`csl:` 改为目标期刊 CSL（单源后它只能挂在源稿上），`bibliography:` 保持相对 `write/` 的路径
-   - 盲审脱敏：若为双盲评审，移除 YAML 及正文中的作者名、单位、致谢、资助信息；将这些信息统一归入独立 `title_page.md`
-   - 图表拆分（如期刊要求）：见 §二 文件组织表「独立表格文件」「独立图片包」两行
-   - 图片：以该期刊投稿指南为准，多数接受 docx 内嵌图片无需替换，少数传统排版流程要求 `![](../results/figures/<描述名>.png)` → `[Insert Figure X about here]`（图文件名用纯描述名，禁 `fig<N>_` 前缀，命名规则由写作期检查执行）
-   - 文内引用连接词：作者-年份风格切换时 grep 检查 `&` / `and`（双风格对照由写作期检查执行）；Vancouver 不涉及
-   - Abstract 结构：按期刊要求调整子标题
-   - 声明项：按目标方要求补齐，并决定归属（独立题页 / 正文后置小节）——见 §二 文件组织表「独立标题页」行
+1. 期刊要求以 `export/<目标>/submission_requirements.md` 为准；不存在则联网查阅官方投稿指南后写入。格式标准以 `check --stage submission` 实际执行的规则为准，导出技术流程按 `md-to-word-academic` 技能 §一 完整执行（本文不重复）。
+2. 在 `write/paper.md` 上逐项适配：`csl:` 改为目标期刊 CSL、`bibliography:` 保持相对 `write/` 的路径；盲审脱敏与独立题页、图表拆分、图片占位、声明项归属见 §二 文件组织表。
 3. 按技能 §一 导出 docx：
-   - 导出主正文：`python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_format.txt -o export/<目标>/输出.docx --pdf`
-   - 若有独立表格：`python3 ../papergate/papergate.py export export/<目标>/tables.md -o export/<目标>/Tables.docx`
-   - 模板不必预先准备也不入库：导出时按同目录唯一的 `<目标>_format.txt` 实时生成、用完即删
-4. 输出 `generation_log.md`，按上文四节写全
-5. 全部完成后打投稿标签（命名与版本号见 `AGENTS.md §四 提交规范`），并跑 `python3 ../papergate/papergate.py check --stage submission` 确认 0 error
+
+   ```bash
+   cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_format.txt -o export/<目标>/输出.docx --pdf
+   ```
+
+   独立表格文件等其他变体见 `md-to-word --guide`。模板不入库：导出时按同目录唯一的 `<目标>_format.txt` 实时生成、用完即删。
+4. 输出 `generation_log.md`，按上文四节写全。
+5. 全部完成后打投稿标签（命名与版本号见 `AGENTS.md §四 提交规范`），并跑 `python3 ../papergate/papergate.py check --stage submission` 确认 0 error。

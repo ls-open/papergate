@@ -11,15 +11,6 @@ PaperGate 把「什么时候可以交」变成机器可执行的契约：`standa
 
 ---
 
-## 它不是什么
-
-- 不是排版工具，也不是论文生成器——不代写，只做确定性验收；
-- 不是 LaTeX / Typst 构建器——底层编译不归它；
-- 不是 Zotero 客户端——文献同步是可插拔技能；
-- 不是万能扫描器——只检查**能被确定性规则判定**的硬约束，判不了的不做检查。
-
----
-
 ## 5 分钟跑通
 
 ```bash
@@ -72,15 +63,7 @@ pip install -e "papergate[all]"    # 连导出、文献管理、Word 对比一�
 
 ## 核心与技能的分界
 
-**核心不在，项目开不了工；技能不在，开得了工，只是少一块能力。**
-
-| 在核心 | 是技能 |
-|:--|:--|
-| 项目骨架、目录契约、稿件契约、阶段状态机、检查引擎 | 审查、文献管理、导出、专题检索 |
-
-技能只是目录 + 一个 `SKILL.md`，可声明命令、检查项、阶段子状态；删掉目录 = 卸载该能力。
-**必备**（文献管理、导出）是稿件契约的生产者，缺了 `check` 报 **error**；**可选**（审查、检索）
-没装显示「未启用」——两档都不产出「通过」的假信号，接入方式见 [`skills/README.md`](skills/README.md)。
+**核心不在，项目开不了工；技能不在，开得了工，只是少一块能力。**判据是核心检查读不读技能产物：读的是**必备**（缺了报 error），否则为**可选**（缺了显示「未启用」）。分界见 [`framework/philosophy.md` §三](framework/philosophy.md)，必备名单与缺失行为见 [`skills/README.md` §4.4](skills/README.md)。
 
 ---
 
@@ -105,20 +88,13 @@ python3 tools/dist.py --dry-run      # 发布产物会复制哪些文件
 | **为什么这样设计**、什么决定不做 | [`framework/philosophy.md`](framework/philosophy.md) |
 | 模块边界、新增检查项怎么加 | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | 怎么写一个技能 | [`skills/README.md`](skills/README.md) |
-| 新项目怎么起、旧项目怎么迁 | [`framework/new-project.md`](framework/new-project.md) |
+| 新项目怎么起、旧项目怎么迁 | [`framework/project-setup.md`](framework/project-setup.md) |
 | 测试体系 | [`tests/README.md`](tests/README.md) |
 | 项目内的 AI 导航 | `AGENTS.md`（`init` 生成到工作区根） |
 
 ---
 
-## 不承诺
-
-- 不保证论文质量，不替代同行评审；
-- 不绑定任何模型或 Agent 客户端；
-- 不替你决定投哪本刊——只保证你声明的那套规则被真正执行。
-
-还有一批**有意不做**的东西（AST 扫描、术语全文统一、期刊名自动推 CSL…），
-逐条与理由列在 [`framework/philosophy.md` §六](framework/philosophy.md)。
+有意不做的事（红线清单与理由）见 [`framework/philosophy.md` §六](framework/philosophy.md)。
 
 ---
 

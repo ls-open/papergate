@@ -13,7 +13,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 ## 一、体系结构
 
-**仓库形态由使用方式决定**：框架与论文项目可以同仓（单仓库），也可以各自独立仓（同目录同级的两个仓库，推荐）。两种形态都没有 `submit/` 分支，投稿包通过标签管理（详见 `submission/submission.md §一`）。
+**仓库形态由使用方式决定**：框架与论文项目可以同仓（单仓库），也可以各自独立仓（同目录同级的两个仓库，推荐）。投稿包与标签管理见 `submission/submission.md §一`。
 
 **两方向分块**（按"处理对象"在物理目录层完全分离）：
 
@@ -113,4 +113,4 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 
 ## 六、新增模块指南
 
-**新增检查项的详细步骤见 `ARCHITECTURE.md §五`「修改指南」**（注册 → 测试 → 在 `tests/fixtures/CLAIMS.md` 登记声称，三处同步由测试锁死）。**新增可选能力（审查/文献/检索）不用改核心**：建 `skills/<name>/`（`SKILL.md` + 可选 `manifest.yaml`，契约见 `skills/README.md`）即可。
+**新增检查项的详细步骤见 `ARCHITECTURE.md §3.1`**（定义 → 注册 → 测试 → 在 `tests/fixtures/CLAIMS.md` 登记声称，三处同步由测试锁死；设计约束见 §五）。**新增可选能力（审查/文献/检索）不用改核心**：建 `skills/<name>/`（`SKILL.md` + 可选 `manifest.yaml`，契约见 `skills/README.md`）即可。
