@@ -485,22 +485,28 @@ _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 def strip_non_prose(body: str) -> str:
-    """剔除"不是散文"的内容：Markdown 表格行 + 图表占位/图注（HTML 注释）。
+    """剔除"不是散文"的内容：`%%` 样式行 + Markdown 表格行 + 图表占位/图注（HTML 注释）。
 
     **"正文有多少字"一律按散文算**——表格与图注是散文的附件，不是散文本身。
-    两个理由：
+    三个理由：
     1. 图注可能很长（实测有一条约 100+ 词的 Table caption），计入会让"这一节有多短"失真；
     2. 纯表格节（缩略语表、图表索引、题项清单）的"正文"整节就是表，
-       按字面算它很长，实际一句散文都没有。
+       按字面算它很长，实际一句散文都没有；
+    3. 单源之后标题/摘要/关键词/题注/表注都写成 `%%` 样式行，它们是稿件的元数据与
+       附件，不是正文。不剥会随排版方式变化——实测同一篇稿子把 YAML 摘要改成
+       `%% 摘要` 后 wordcount 虚增 455 词（见 `STYLE_LINE_RE` 的约定）。
 
     注释与散文同处一行时**只剔注释、保留散文**（实测存在这种写法：
     `<!-- Figure 2: … --> Moreover, consumers express…`），故按区间剔而非按行剔。
+    样式行则整行都是元数据，直接按行剔。
 
     与 `strip_table_rows` 的关系：后者只管表格，是本文的一个子集；
     论文侧（`count_paper_body_words`）与笔记侧（`list_headings` 的 body_words）
     同用本文，**"正文"在两侧是同一个口径**。
     """
-    return _HTML_COMMENT_RE.sub("", strip_table_rows(body))
+    no_style = "\n".join("" if STYLE_LINE_RE.match(line) else line
+                         for line in body.split("\n"))
+    return _HTML_COMMENT_RE.sub("", strip_table_rows(no_style))
 
 
 def count_paper_body_words(content: str, reference_titles: tuple[str, ...] | None = None) -> int:

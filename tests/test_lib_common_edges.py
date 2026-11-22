@@ -284,6 +284,22 @@ def test_strip_non_prose_removes_long_caption():
     body = f"短正文。\n\n{caption}\n"
     assert lib_common.count_words(lib_common.strip_non_prose(body)) < 10
 
+def test_strip_non_prose_removes_style_lines():
+    """单源后标题/摘要/关键词/题注/表注都是 `%%` 行，均为元数据，不进正文。"""
+    body = ("%% 论文标题 A Long Paper Title That Must Not Count\n"
+            "%% 摘要 This abstract sentence must not count either.\n"
+            "\n正文一句。\n\n"
+            "%% 表格题注 **Table 1.** *A caption that must not count*\n"
+            "%% 表注 *Note: N = 10.*\n")
+    out = lib_common.strip_non_prose(body)
+    assert lib_common.count_words(out) == lib_common.count_words("正文一句。")
+    assert "abstract" not in out and "caption" not in out
+
+def test_strip_non_prose_keeps_inline_double_percent():
+    """行内 `%%`（正文里的百分号写法）不是样式行，不得误剔。"""
+    body = "Coverage rose by 5%% in 2025."
+    assert "Coverage rose" in lib_common.strip_non_prose(body)
+
 def test_strip_non_prose_keeps_prose_sharing_a_line_with_comment():
     """注释与散文同行时只剔注释、保留散文——实测存在这种写法。"""
     body = "<!-- Figure 2: caption --> Moreover, consumers express opinions on this."
