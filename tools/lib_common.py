@@ -1077,7 +1077,7 @@ def determine_evidence_level(has_abstract: bool, note_info):
     """判定单条 citekey 的证据等级。
 
     依据 papergate/standards/writing/citation-standards.md 引用标准节：
-      full    原文级证据：证据卡 source_kind ∈ {pdf, web}；或旧格式 full_text
+      full    原文级证据：证据卡 source_kind ∈ {pdf, web}；或 L0 文本层 full_text
       partial 二手概括：concept_note（AI 依摘要综述）；或证据卡 source_kind=abstract；
               或笔记缺必填字段/值非法；或无笔记但 bib 有 abstract
       none    无笔记 + bib 无 abstract

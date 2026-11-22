@@ -166,7 +166,7 @@ Step 3：论文上下文 → 引用是否在所属章节合理使用（必要性
 
 引用声称只能落在证据源（笔记或摘要）的覆盖范围内，不得超出：
 
-- **full（一手原文）**：证据卡 `source_kind` 为 `pdf` / `web`，或旧格式 `full_text` 笔记。
+- **full（一手原文）**：证据卡 `source_kind` 为 `pdf` / `web`，或 L0 文本层 `full_text` 笔记。
   声称受摘录覆盖；需要摘录之外的细节时，按摘录里的位置（页码 / URL）回原文取。
 - **partial（二手）**：证据卡 `source_kind: abstract`、`concept_note`、或只有 bib abstract。
   声称只能被**摘要直接覆盖**。正文若需要摘要之外的细节：

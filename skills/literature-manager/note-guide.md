@@ -22,7 +22,9 @@
       │
       ├─ 网页/HTML 全文？──→ 证据卡，source_kind: web（摘录带 URL 与抓取日期）
       │
-      └─ 都没有 → concept_note（AI 依公开元数据综述；**二手**，不冒充证据）
+      └─ 都没有 → concept_note（L2；AI 依公开元数据综述；**二手**，不冒充证据）
+
+已有全文、想保留整段上下文 → full_text（L0 文本层；原文级，不强制做成卡）。
 ```
 
 ---
@@ -40,8 +42,8 @@ title: "论文标题"                     # 必填，双引号包裹
 source: "作者 (年份). 标题. 期刊, 卷, 页."  # 必填，人可读引用文本
 citekey: "<author>_<word>_<year>"    # 必填，与 bib/paper.md/文件名完全一致
 doi: "10.xxxx/xxxxx"                 # 可选
-note_type: "evidence_card"           # 必填: evidence_card | concept_note
-generated_by: "card_extract"         # 必填: card_extract | ai_summary
+note_type: "evidence_card"           # 必填: full_text(L0) | evidence_card(L1) | concept_note(L2)
+generated_by: "card_extract"         # 必填: pdf_extract | card_extract | ai_summary
 source_kind: "pdf"                   # evidence_card 必填: pdf | abstract | web
 generated_at: "2026-11-06"           # 可选，生成/修订日期
 lang: "en"                           # 可选: en | zh（原始文献语言，缺省按论文主语言）
@@ -50,7 +52,7 @@ lang: "en"                           # 可选: en | zh（原始文献语言，�
 
 **字段规则**：
 
-- **`note_type` 与 `generated_by` 强绑定**：`evidence_card` ↔ `card_extract`，`concept_note` ↔ `ai_summary`。
+- **`note_type` 与 `generated_by` 强绑定**：`full_text` ↔ `pdf_extract`、`evidence_card` ↔ `card_extract`、`concept_note` ↔ `ai_summary`。
 - **`source_kind` 只在 evidence_card 里写**，它决定摘录的「位置」怎么写（见 §2.2），
   也是引文审计判定证据等级（一手 / 二手）的直接依据——**不靠推断，读这个字段**。
 - **纯通用字段原则**：严禁添加 `abstract`、`keywords` 一类字段。摘要放正文 `## 摘要`。
@@ -161,13 +163,30 @@ python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.p
 
 ---
 
-## 四、 旧格式 `full_text`
+## 四、 三层笔记：随时可用、随时可转
 
-**不再新建** `note_type: full_text`。存量笔记**不报错、不再被核对内容**，
-由 `check` 的 `evidence_card` 项计入「未转换」。
+笔记按**证据深度**分三层，不是一个必须逐篇升级的流水线。三层都合法，
+`check` 只报告实际分布，不把"还没做卡片"当成错误。
 
-- 用到哪篇转哪篇——**转成证据卡就覆盖一格**，不需要一次全转；
-- 旧字段 `source_words` 留着不报错，已无消费方。
+| 层 | `note_type` | 生成入口 | 正文里是什么 | 证据等级 |
+|:--|:--|:--|:--|:--|
+| **L0 文本层** | `full_text` | `pdf_extract` / 人工转写 | 全文或整段原文，可回读、可检索 | **原文级** |
+| **L1 证据卡** | `evidence_card` | `card_extract` | 六块骨架 + 摘录池（位置/原文/支撑） | 原文级（`source_kind=pdf/web`）或摘要级 |
+| **L2 概念笔记** | `concept_note` | `ai_summary` | 无原文来源的二手概括 | 二手 |
+
+**怎么选**：要引具体细节、需要回原文核对 → L1；已有全文、或想保留整段上下文 →
+L0；只有公开元数据 → L2。**同一篇可以从任一层转到任一层**，不必一步到位。
+
+**转换没有仪式**：直接把 frontmatter 的 `note_type` / `generated_by` 改成目标层、
+按该层格式补内容即可；文件名（citekey）不变。删掉正文重写也允许——它是笔记，
+不是论文物证。
+
+**检查怎么显示**：`evidence_card` 项在 detail 里给出 `layers`
+（`full_text` / `evidence_card` / `concept_note` 各多少篇）与被引文献的层级分布。
+L0 与 L2 不参与卡片质量判定；只有已经是 L1 的笔记才核对六块与摘录。
+
+> 存量笔记不需要批量迁移。框架升级后旧笔记被提示字段问题，按提示改那一篇即可；
+> 不影响未引用的笔记，也不阻塞写作。
 
 ---
 
@@ -192,6 +211,6 @@ python3 ../papergate/papergate.py note-sec references/notes/<citekey>.md --searc
 | 检查项 | 管什么 |
 |:--|:--|
 | `notes_frontmatter` | 字段存在性、取值合法性、`note_type`↔`generated_by` 绑定、`source_kind` |
-| `evidence_card` | 六块齐不齐、摘录位置与原文、**被正文引用的文献至少一条摘录**；报告覆盖率不逐篇刷屏 |
+| `evidence_card` | 只对 L1 卡片判六块与摘录；报告三层分布（L0/L1/L2），不把未做卡当错误 |
 | `notes_flatness` | `references/notes/` 禁止子目录 |
 | `notes_bib_closure` | 笔记/PDF 文件名（= citekey）都在 bib 里 |

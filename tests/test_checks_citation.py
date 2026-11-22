@@ -1364,14 +1364,13 @@ class TestEvidenceCard(unittest.TestCase):
         self.assertTrue(cr.error_items, "被引文献的摘录区不能为空")
         self.assertTrue(any("摘录区为空" in e["message"] for e in cr.error_items))
 
-    def test_legacy_note_is_counted_not_blamed(self):
-        """旧格式笔记不报错、计入「未转换」——退役的是检查，不是笔记本身。"""
-        legacy = "---\ntitle: \"T\"\nsource: \"D (2020).\"\ncitekey: \"doe_test_2020\"\n" \
-                 "note_type: \"full_text\"\ngenerated_by: \"pdf_extract\"\n---\n\n# T\n\n正文。\n"
-        cr = self._check(legacy)
-        self.assertEqual(cr.error_items, [], f"旧格式笔记不应报错: {cr.error_items}")
-        self.assertTrue(any("旧格式笔记" in w["message"] for w in cr.warning_items),
-                        f"应报覆盖率并说明旧格式待转换: {cr.warning_items}")
+    def test_text_layer_note_is_counted_not_blamed(self):
+        """L0 文本层笔记是合法层级，不是「待转换的旧格式」——不报错也不报警。"""
+        text_layer = "---\ntitle: \"T\"\nsource: \"D (2020).\"\ncitekey: \"doe_test_2020\"\n" \
+                     "note_type: \"full_text\"\ngenerated_by: \"pdf_extract\"\n---\n\n# T\n\n正文。\n"
+        cr = self._check(text_layer)
+        self.assertEqual(cr.error_items, [], f"文本层笔记不应报错: {cr.error_items}")
+        self.assertEqual(cr.warning_items, [], f"文本层笔记不应产生转换警告: {cr.warning_items}")
 
     def test_no_notes_dir_is_skipped(self):
         tmp = _copy_fixture(test_case=self)

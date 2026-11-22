@@ -422,8 +422,9 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
         return cr
 
     required_fields = ["title", "source", "citekey", "note_type", "generated_by"]
-    # 合法值（与笔记规范一致：evidence_card↔card_extract、concept_note↔ai_summary；
-    # full_text↔pdf_extract 为旧格式，仍可读、仍可写，只是不再被核对内容）
+    # 合法值（与笔记规范一致，三层各有生成入口：
+    #   full_text↔pdf_extract（L0 文本层）、evidence_card↔card_extract（L1 卡片）、
+    #   concept_note↔ai_summary（L2 概念）。三层都可长期存在、可随时转换）
     valid_note_types = {"evidence_card", "concept_note", "full_text"}
     valid_generated_by = {"card_extract", "ai_summary", "pdf_extract"}
     valid_source_kinds = {"pdf", "abstract", "web"}
@@ -442,7 +443,7 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
                    error=f"{note_file.name} frontmatter 缺少 `{field}`" if not has else None,
                    severity="major" if not has else None,
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"在 {note_file.name} frontmatter 中补充 `{field}` 字段。citekey 应与文件名一致；note_type ∈ {{evidence_card, concept_note}}；generated_by ∈ {{card_extract, ai_summary}}"} if not has else None)
+                           "instruction": f"在 {note_file.name} frontmatter 中补充 `{field}` 字段。citekey 应与文件名一致；note_type ∈ {{full_text, evidence_card, concept_note}}；generated_by ∈ {{pdf_extract, card_extract, ai_summary}}"} if not has else None)
         # 2. note_type 值合法性
         if fm.get("note_type") is not None:
             nt_val = str(fm["note_type"]).strip().lower()
@@ -457,8 +458,7 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
             cr.add(valid, {"file": note_file.name, "field": "generated_by", "value": gb_val, "valid": valid},
                    error=f"{note_file.name} generated_by='{gb_val}' 不是合法值（合法: {sorted(valid_generated_by)}）" if not valid else None,
                    severity="major" if not valid else None)
-        # 4. note_type ↔ generated_by 绑定（笔记规范：evidence_card↔card_extract、
-        #    concept_note↔ai_summary；full_text↔pdf_extract 为旧格式）
+        # 4. note_type ↔ generated_by 绑定（三层各对应一个生成入口，见 note-guide §一）
         if fm.get("note_type") is not None and fm.get("generated_by") is not None:
             nt_val = str(fm["note_type"]).strip().lower()
             gb_val = str(fm["generated_by"]).strip().lower()
@@ -469,11 +469,10 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
             if not pair_ok:
                 cr.add(False, {"file": note_file.name, "note_type": nt_val, "generated_by": gb_val,
                                "expected": sorted(expected_gb) if expected_gb else None},
-                       error=f"{note_file.name} note_type='{nt_val}' 与 generated_by='{gb_val}' 不匹配（绑定：evidence_card↔card_extract、concept_note↔ai_summary、full_text↔pdf_extract）",
+                       error=f"{note_file.name} note_type='{nt_val}' 与 generated_by='{gb_val}' 不匹配（绑定：full_text↔pdf_extract、evidence_card↔card_extract、concept_note↔ai_summary）",
                        severity="major")
         # 5. source_kind：evidence_card 必填，决定摘录的「位置」怎么写
-        #    （source_words 随保留率检查一并退役：旧 full_text 笔记里留着也不报错，
-        #      但它已无消费方，不再要求新笔记填写）
+        #    （source_words 已无消费方：L0 文本层笔记里留着不报错，也不要求新笔记填写）
         if fm.get("note_type") is not None:
             nt_val = str(fm["note_type"]).strip().lower()
             if nt_val == "evidence_card":
@@ -996,7 +995,7 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
     """证据可用性预统计（被引口径 full/partial/none）
     
     判定规则（唯一实现在 `lib_common.determine_evidence_level`）：
-      full    原文级：证据卡 source_kind ∈ {pdf, web}；旧格式 full_text
+      full    原文级：证据卡 source_kind ∈ {pdf, web}；L0 文本层 full_text
       partial 二手：concept_note、证据卡 source_kind=abstract、无笔记但有 abstract
       none    无笔记 + bib 无 abstract
     只统计 paper.md 实际引用的条目（与审查前置步骤的被引 none 口径一致）；
@@ -1186,14 +1185,17 @@ def _excerpt_problems(entry: dict, source_kind: str) -> list:
 
 
 def check_evidence_card(ctx, ) -> CheckResult:
-    """证据卡：六块齐、摘录带位置、正文引用到的每篇至少一条实引原文。
+    """证据卡质量：六块齐、摘录带位置、被引文献至少一条实引原文。
 
-    与 `note_gist` / `evidence_level` 同构：**报覆盖率，不逐篇报警**——存量笔记
-    按自己的节奏转，一行看清进度。**只对被正文引用的文献硬判**：没被引用的文献
-    缺卡片不构成"没有证据就引用"，不必为它刷红。
+    笔记按**层级**组织，不是一个必须转换的格式（note-guide.md §一）：
 
-    旧格式（full_text / concept_note）不参与判定，计入「未转换」：旧笔记不报错，
-    只是不再被核对内容。
+    - L0 `full_text`：文本层，全文或整段转写，原文级；
+    - L1 `evidence_card`：证据卡，从 L0 摘录，供引文回证；
+    - L2 `concept_note`：无原文来源的二手概括。
+
+    三层都可以长期存在，也可以随时互相转换。本项只对**已经是证据卡**的笔记
+    判质量；full_text / concept_note 不参与判定，只计入层级分布。检查报告
+    显示实际分布，不把"没有证据卡"当成待办——用哪层由作者按证据需要决定。
     """
     cr = CheckResult("证据卡（引用必须有可回查的原文与位置）")
     if not ctx.notes_dir.exists():
@@ -1207,12 +1209,16 @@ def check_evidence_card(ctx, ) -> CheckResult:
         return cr
 
     cards: dict = {}
+    layers = {"full_text": 0, "evidence_card": 0, "concept_note": 0}
     for note_file in sorted(note_files):
         content = read_file(note_file)
         fm = load_frontmatter(content)
         if fm is None:
             continue
-        if str(fm.get("note_type") or "").strip().lower() != "evidence_card":
+        note_type = str(fm.get("note_type") or "").strip().lower()
+        if note_type in layers:
+            layers[note_type] += 1
+        if note_type != "evidence_card":
             continue
         _, body = split_frontmatter(content)
         sections, excerpts = _parse_evidence_card(body)
@@ -1232,14 +1238,21 @@ def check_evidence_card(ctx, ) -> CheckResult:
                              "evidence_cards": len(cards)})
         return cr
 
-    legacy = 0
+    text_layer = 0   # 被引文献里用 L0 文本层的篇数
+    concept_layer = 0  # 被引文献里用 L2 概念笔记的篇数
     absent = 0
     broken: list = []
     for citekey in sorted(cited):
         card = cards.get(citekey)
         if card is None:
-            if (ctx.notes_dir / f"{citekey}.md").exists():
-                legacy += 1          # 旧格式笔记：不判内容，计入未转换
+            note_path = ctx.notes_dir / f"{citekey}.md"
+            if note_path.exists():
+                # 非卡片层：不判内容，只计入层级分布
+                note_fm = load_frontmatter(read_file(note_path)) or {}
+                if str(note_fm.get("note_type") or "").strip().lower() == "concept_note":
+                    concept_layer += 1
+                else:
+                    text_layer += 1
             else:
                 absent += 1          # 无笔记：归 evidence_level 判，不在此重复
             continue
@@ -1261,10 +1274,12 @@ def check_evidence_card(ctx, ) -> CheckResult:
 
     detail = {
         "cited_total": len(cited),
-        "evidence_cards_in_use": len(cited) - legacy - absent,
-        "legacy_notes": legacy,
+        "evidence_cards_in_use": len(cited) - text_layer - concept_layer - absent,
+        "text_layer_in_use": text_layer,
+        "concept_layer_in_use": concept_layer,
         "no_note": absent,
         "evidence_cards_total": len(cards),
+        "layers": layers,
         "broken": [{"file": f, "problems": p} for f, p in broken],
     }
 
@@ -1283,14 +1298,15 @@ def check_evidence_card(ctx, ) -> CheckResult:
         return cr
 
     covered = detail["evidence_cards_in_use"]
-    if legacy or absent:
-        cr.add(False, detail, severity="info",
-               warning=f"证据卡覆盖 {covered}/{len(cited)} 篇被引文献"
-                       f"（旧格式笔记 {legacy} 篇待转换；无笔记 {absent} 篇）"
-                       f"——已转换的卡片判据全部通过")
+    layer_note = (f"被引文献：证据卡 {covered} 篇、文本层 {text_layer} 篇、"
+                  f"概念笔记 {concept_layer} 篇、无笔记 {absent} 篇")
+    if text_layer or concept_layer or absent:
+        # 不是待办：文本层笔记本身就是原文级证据，L1 卡片只是可选的深化形态。
+        # 无笔记的缺口由 evidence_level 报，这里不重复。
+        cr.add(True, {**detail, "note": layer_note})
         return cr
 
-    cr.add(True, detail={**detail, "note": f"{covered}/{len(cited)} 篇被引文献均有合格证据卡"})
+    cr.add(True, detail={**detail, "note": f"被引文献均有证据卡（{covered}/{len(cited)}）；{layer_note}"})
     return cr
 
 # C4-b 重复检测的两个参数。判据只取"**近乎逐字相同**"，不做语义相似——
