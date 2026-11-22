@@ -83,7 +83,6 @@ from check_submission import (
     check_submission_requirements_archive,
     check_git_tag_naming,
     check_header_wrap,
-    check_export_engine,
     check_submission_manuscript,
     check_submission_tag,
 )
@@ -202,7 +201,6 @@ CHECK_REGISTRY = {
     # 上面 paper_title_hierarchy 挂在 review 下，只是复用写作期的标题层级判据。
     # 投稿期
     "submission_tag": (check_submission_tag, "submission"),
-    "export_engine": (check_export_engine, "submission"),
     "export_freshness": (check_export_freshness, "submission"),
     "submission_requirements_archive": (check_submission_requirements_archive, "submission"),
     "generation_log": (check_generation_log, "submission"),
@@ -224,7 +222,7 @@ FRAMEWORK_CHECK_KEYS = (
     "skill_completeness", "skill_md_references", "standards_completeness",
     "standards_code_refs", "system_md_consistency", "template_completeness",
     "root_agent_md", "env_not_tracked", "env_placeholders",
-    "git_commit_messages", "export_engine",
+    "git_commit_messages",
 )
 
 # ---- 能力边界 ----

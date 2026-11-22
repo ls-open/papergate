@@ -27,7 +27,7 @@
 
 | 子层 | 位置 | 职责 |
 |:-----|:-----|:-----|
-| 基础设施 | `tools/lib_common.py` `lib_config.py` `lib_manifest.py` `lib_log.py` `lib_docx_theme.py` | 跨模块复用：frontmatter/bib 解析、配置读取、manifest 解析、日志、docx 主题属性清理 |
+| 基础设施 | `tools/lib_common.py` `lib_config.py` `lib_manifest.py` `lib_log.py` | 跨模块复用：frontmatter/bib 解析、配置读取、manifest 解析、日志 |
 | 检查内核 | `tools/check_shared.py` | `ProjectContext`（路径/配置）+ `CheckResult`（结果容器）+ 阶段判定（`stage_severity`/`is_early_draft`/`is_submission_stage`）|
 
 > **架构边界原则**：`lib_*` 提供无状态工具函数；`check_shared` 承载上下文与结果；`check_*.py` 每个检查函数首参必须为 `ctx`（ProjectContext），禁止模块级全局（`tests/test_signature_contract.py` 锁死）。
@@ -210,7 +210,6 @@ export/ ─────────→ check_submission（投稿包）
 |:---------|:-------|
 | 改检查阈值/规则 | `check_*.py` 对应函数 + `standards/` 同步文档 |
 | 新增/修改硬门禁语义 | 同步 `tests/fixtures/CLAIMS.md`（声称对照表；`tests/test_claims_sync.py` 锁死：声称 ↔ CHECK_REGISTRY ↔ 测试引用三向一致）|
-| 改 docx 主题属性清理 | `tools/lib_docx_theme.py`（唯一权威）|
 | 新增带写操作的工具 | 先做破坏性操作分级：可能破坏既有数据/结果的一律加前置防护（干跑确认、存档检查）。动手前先问「它最坏能毁掉什么、毁掉前有谁拦它」，无拦即补拦 |
 | 新增核心检查项 | 在 `check_*.py` 加函数（首参 ctx）→ `CHECK_REGISTRY` 注册 → 加测试（好/坏样本对见 `tests/fixtures/README.md`）|
 | 新增可选能力（审查/文献/检索） | 建 `skills/<name>/`（`SKILL.md` + `manifest.yaml`，契约见 `skills/README.md`），在 `manifest.yaml` 里声明 `checks` / `status` / `commands`，**不要改核心注册表**；技能检查项会进 `check --list`，与核心检查项同等对待 |

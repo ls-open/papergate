@@ -326,5 +326,30 @@ def main(argv: list[str]) -> int:
         return EXIT_ERROR
 
 
+def check_export_engine(ctx):
+    """导出引擎是否可用（由 manifest.checks 接到 submission 阶段）。
+
+    核心只通过 `required_skills` 知道「导出能力在不在」，引擎名与安装方式
+    属于导出技能自己的知识——放在这里，核心不必知道它叫什么。
+    """
+    import shutil
+
+    from skill_api import CheckResult
+
+    cr = CheckResult("环境依赖检查（导出引擎 md-to-word）")
+    found = shutil.which(ENGINE)
+    if not found:
+        lower = "%d.%d" % ENGINE_MIN_VERSION[:2]
+        cr.add(False, {ENGINE: False},
+               error=(f"未找到导出引擎 `{ENGINE}`（投稿包导出必需）。"
+                      f"安装：pip install 'md-to-word-docx>={lower},<4'"),
+               severity="major",
+               action={"type": "confirm", "target": "system",
+                       "instruction": f"在终端运行 pip install 'md-to-word-docx>={lower},<4' 安装导出引擎"})
+    else:
+        cr.add(True, {ENGINE: True, "path": found})
+    return cr
+
+
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))

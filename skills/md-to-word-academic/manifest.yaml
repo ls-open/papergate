@@ -5,5 +5,11 @@ commands:
   - name: export
     entry: export_cli.py
     help: "导出 Word：papergate.py export <paper.md> -o <目标.docx>"
+checks:
+  - name: export_engine
+    entry: export_cli.py
+    function: check_export_engine
+    stage: submission
+    help: "导出引擎 md-to-word 是否可用"
 writes:
   - export/

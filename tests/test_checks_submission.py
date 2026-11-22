@@ -212,12 +212,23 @@ class TestExportStructure(unittest.TestCase):
             _shutil.rmtree(tmp, ignore_errors=True)
 
 class TestExportEngine(unittest.TestCase):
+    """引擎名与安装方式属于导出技能，检查项由 manifest.checks 接线。"""
+
+    @staticmethod
+    def _engine_check():
+        from pathlib import Path
+
+        from skill_loader import load_entry_function
+        entry = (Path(__file__).resolve().parent.parent / "skills"
+                 / "md-to-word-academic" / "export_cli.py")
+        return load_entry_function(entry, "check_export_engine")
+
     def test_good_engine_installed(self):
         tmp = _copy_fixture()
         try:
             ctx = _ctx_for(tmp)
             with mock.patch("shutil.which", return_value="/usr/local/bin/md-to-word"):
-                cr = check_submission.check_export_engine(ctx)
+                cr = self._engine_check()(ctx)
             self.assertEqual(cr.error_items, [], f"引擎已装不应报错: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
@@ -228,7 +239,7 @@ class TestExportEngine(unittest.TestCase):
         try:
             ctx = _ctx_for(tmp)
             with mock.patch("shutil.which", return_value=None):
-                cr = check_submission.check_export_engine(ctx)
+                cr = self._engine_check()(ctx)
             self.assertTrue(cr.error_items, "引擎未装必须报错")
             self.assertTrue(any("md-to-word" in e["message"] for e in cr.error_items))
         finally:

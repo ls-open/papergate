@@ -1,6 +1,5 @@
 # PaperGate — submission 阶段检查
 import re
-import shutil
 from pathlib import Path
 
 from check_shared import (
@@ -221,26 +220,6 @@ def check_export_freshness(ctx, ) -> CheckResult:
             # 写作期：包可能还在准备中，只提示不阻塞
             cr.add(True, {"file": rel, "stale": stale_detail},
                    warning=msg, severity="minor", action=action)
-    return cr
-
-def check_export_engine(ctx, ) -> CheckResult:
-    """环境依赖检查（导出引擎 md-to-word 是否可用）。
-
-    引擎换了，检查跟着换：从前查 `quarto` 二进制，现在查 `md-to-word` 命令行。
-    查的是「能不能导出」，不是「装了哪个版本」——版本下限由适配层 `export_cli.py`
-    在每次导出时把关（那里能问到真实运行的版本，比在这里复制一份下限更难失配）。
-    """
-    cr = CheckResult("环境依赖检查（导出引擎 md-to-word）")
-    found = shutil.which("md-to-word")
-    if not found:
-        cr.add(False, {"md-to-word": False},
-               error="未找到导出引擎 md-to-word（投稿包导出必需）。AI 应提醒用户安装："
-                     "pip install 'md-to-word-docx>=3.0,<4'",
-               severity="major",
-               action={"type": "confirm", "target": "system",
-                       "instruction": "在终端中运行 pip install 'md-to-word-docx>=3.0,<4' 安装导出引擎"})
-    else:
-        cr.add(True, {"md-to-word": True, "path": found})
     return cr
 
 _DECLARATION_KEYWORD_RE = re.compile(

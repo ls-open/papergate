@@ -115,14 +115,17 @@ def check_citation_bidirectional(ctx, ) -> CheckResult:
                         f"（warn>{warn_ratio:.0%}；社科/计算社科工作库常见 50–70%）"),
                severity="minor")
     else:
-        # 未超工作库阈值：小库逐条提示，大库只给汇总（完整列表见 detail.unused_in_paper）
-        # 注：超阈值时的提示已由「候选库偏大/过大」警告覆盖，不再重复报未引用清单
+        # 未超工作库阈值：给一条汇总，不逐条刷屏（完整列表见 detail.unused_in_paper）。
+        # 逐条报会让 10–20 条候选文献占满警告区，真问题反而被淹。
         cr.add(True, detail)
-        if len(unused_in_paper) <= 20:
-            for key in sorted(unused_in_paper):
-                cr.add(True, warning=f"bib 中 `@{key}` 未在 paper.md 中引用")
-        elif unused_in_paper:
-            cr.add(True, warning=f"bib 中有 {len(unused_in_paper)} 条未在 paper.md 引用（完整列表见诊断 unused_in_paper）")
+        if unused_in_paper:
+            preview = "、".join(f"@{k}" for k in sorted(unused_in_paper)[:12])
+            more = "" if len(unused_in_paper) <= 12 else f" 等 {len(unused_in_paper)} 条"
+            cr.add(True, {"unused_count": len(unused_in_paper)},
+                   warning=(f"bib 中有 {len(unused_in_paper)} 条未在 paper.md 引用"
+                            f"（{preview}{more}）——工作库常态，投稿前精选；"
+                            "完整列表见诊断 unused_in_paper"),
+                   severity="minor")
 
     matched = len(paper_cites & bib_keys)
     for _ in range(matched):
