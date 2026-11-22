@@ -67,7 +67,7 @@ main                                      ← 唯一分支：单一源稿 + 各�
 | **独立标题页（Title Page）** | `title_page.md` → `Title_Page.docx`（可选） | 论文标题、全部作者信息、通讯作者、机构、ORCID、致谢、**声明项**（Funding／Competing interests／Ethics／Consent／Data／Code／Authors' contribution）。**声明项按目标方要求决定放这里还是并入正文**——Springer 等要求集中于独立题页，Elsevier 等可置于正文后置小节；放题页时主稿内不得留声明节 |
 | **独立表格文件（Tables）** | `tables.md` → `Tables.docx`（可选） | 强制表格分立上传的期刊（如 Emerald APJML）：正文表格抽至 `tables.md`，正文保留 `[Insert Table N about here]` |
 | **独立图片包** | `figures/`（可选） | 期刊要求图与正文分开上传时使用 |
-| **期刊要求与模板规范** | `submission_requirements.md`、`[目标]_requirements.txt` | 官方投稿规范存档 + 模板生成规范（导出时据此实时生成临时 Word 模板，二进制模板中间件不进版本库） |
+| **期刊要求与模板规范** | `submission_requirements.md`、`[目标]_format.txt` | 官方投稿规范存档 + 模板生成规范（导出时据此实时生成临时 Word 模板，二进制模板中间件不进版本库） |
 | **留痕文件** | `generation_log.md` | **四节必写**（见 §五）：它是"该看的看过、该判的判过"的唯一痕迹。`check` 验存在性与四节齐全，缺文件报 error、缺小节给提示 |
 
 ---
@@ -221,8 +221,8 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
    - Abstract 结构：按期刊要求调整子标题
    - 声明项：按目标方要求补齐，并决定归属（独立题页 / 正文后置小节）——见 §二 文件组织表「独立标题页」行
 3. 按技能 §一 导出 docx：
-   - 导出主正文：`python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_requirements.txt -o export/<目标>/输出.docx --pdf`
+   - 导出主正文：`python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_format.txt -o export/<目标>/输出.docx --pdf`
    - 若有独立表格：`python3 ../papergate/papergate.py export export/<目标>/tables.md -o export/<目标>/Tables.docx`
-   - 模板不必预先准备也不入库：导出时按同目录唯一的 `<目标>_requirements.txt` 实时生成、用完即删
+   - 模板不必预先准备也不入库：导出时按同目录唯一的 `<目标>_format.txt` 实时生成、用完即删
 4. 输出 `generation_log.md`，按上文四节写全
 5. 全部完成后打投稿标签（命名与版本号见 `AGENTS.md §四 提交规范`），并跑 `python3 ../papergate/papergate.py check --stage submission` 确认 0 error

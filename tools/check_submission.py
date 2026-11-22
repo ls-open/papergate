@@ -142,7 +142,7 @@ def _is_newer_git(ctx, src: Path, dst: Path) -> bool:
     return _is_newer(src, dst)
 
 
-def _unique_requirements_txt(pkg_dir: Path):
+def _unique_format_txt(pkg_dir: Path):
     """当前包内唯一的格式要求 `.txt`；没有或不止一个 → None（判不了就不冒充判过）。"""
     txts = [p for p in sorted(pkg_dir.glob("*.txt")) if p.is_file()]
     return txts[0] if len(txts) == 1 else None
@@ -188,7 +188,7 @@ def check_export_freshness(ctx, ) -> CheckResult:
         return cr
     content_source = ctx.paper_md
 
-    req = _unique_requirements_txt(pkg)
+    req = _unique_format_txt(pkg)
     hard_gate = is_submission_period(ctx)
 
 

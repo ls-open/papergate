@@ -116,9 +116,9 @@ class TestParsing:
 
 class TestRequirementsDiscovery:
     def test_unique_txt_beside_manuscript(self, tmp_path):
-        (tmp_path / "cur-psychol_requirements.txt").write_text("正文：", encoding="utf-8")
+        (tmp_path / "cur-psychol_format.txt").write_text("正文：", encoding="utf-8")
         md = _manuscript(tmp_path)
-        assert ec._resolve_requirements(ec._Options(), md).name == "cur-psychol_requirements.txt"
+        assert ec._resolve_requirements(ec._Options(), md).name == "cur-psychol_format.txt"
 
     def test_ambiguous_txt_is_not_guessed(self, tmp_path):
         """两份 `.txt` 时不知道该用哪份——宁可报错让人挑，也不猜。"""
@@ -131,12 +131,12 @@ class TestRequirementsDiscovery:
         """传了 `-t` 就以模板所在目录为准，与引擎「要求文件模板同目录」的旧约定一致。"""
         tpl_dir = tmp_path / "tpl"
         tpl_dir.mkdir()
-        (tpl_dir / "tpl_requirements.txt").write_text("x", encoding="utf-8")
+        (tpl_dir / "tpl_format.txt").write_text("x", encoding="utf-8")
         _manuscript(tmp_path)
         (tmp_path / "other.txt").write_text("x", encoding="utf-8")
         opts = ec._Options()
         opts.base_template = str(tpl_dir / "t.docx")
-        assert ec._resolve_requirements(opts, _manuscript(tmp_path)).name == "tpl_requirements.txt"
+        assert ec._resolve_requirements(opts, _manuscript(tmp_path)).name == "tpl_format.txt"
 
     def test_missing_explicit_path_is_an_error(self, tmp_path):
         opts = ec._Options()

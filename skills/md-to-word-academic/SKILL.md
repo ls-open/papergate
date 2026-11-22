@@ -41,7 +41,7 @@ md-to-word --guide                                               # 引擎的技�
 ### 1.2 格式要求文件怎么命名
 
 引擎只认死名字 `format.txt`（现行旗子 `-f/--format`）；论文侧的约定——**稿件同目录下唯一的 `.txt`**，
-文件名带目标前缀（如 `cur-psychol_requirements.txt`）。适配层找到它再显式交给引擎。
+文件名带目标前缀（如 `cur-psychol_format.txt`）。适配层找到它再显式交给引擎。
 
 因此：**一个导出目录只放一份 `.txt`**。放两份会直接报错停下。
 `-f` 可显式指定；给了 `--base-template` 底模时，以底模所在目录为准。
@@ -119,7 +119,7 @@ md-to-word-template 参考.docx -o 草稿.txt      # 末尾会列「需人工确
 **第 4 步 导出**：
 
 ```bash
-cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_requirements.txt -o export/<目标>/正文.docx --pdf
+cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_format.txt -o export/<目标>/正文.docx --pdf
 ```
 
 学位论文带底模导出见 §1.3。目标方**没有**给格式要求、只是要一份可读副本时，才用引擎内置预设

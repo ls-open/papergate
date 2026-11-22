@@ -452,7 +452,7 @@ class TestExportFreshness(unittest.TestCase):
         tmp, venue = self._project()
         try:
             self._stamp(tmp / "write" / "paper.md", 10)
-            self._stamp(venue / "sage-open_requirements.txt", 20)
+            self._stamp(venue / "sage-open_format.txt", 20)
             self._stamp(venue / "正文.docx", 40)
             cr = self._check(tmp)
             self.assertEqual(cr.error_items, [], f"新鲜产物不应报错: {cr.error_items}")
@@ -464,7 +464,7 @@ class TestExportFreshness(unittest.TestCase):
         """改了源稿没重新导出 → 投稿期硬门禁 error。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_requirements.txt", 20)
+            self._stamp(venue / "sage-open_format.txt", 20)
             self._stamp(venue / "正文.docx", 40)
             self._stamp(tmp / "write" / "paper.md", 60)
             cr = self._check(tmp)
@@ -480,10 +480,10 @@ class TestExportFreshness(unittest.TestCase):
         try:
             self._stamp(tmp / "write" / "paper.md", 10)
             self._stamp(venue / "正文.docx", 40)
-            self._stamp(venue / "sage-open_requirements.txt", 60)
+            self._stamp(venue / "sage-open_format.txt", 60)
             cr = self._check(tmp)
             self.assertTrue(cr.error_items, "格式要求比 docx 新必须报错")
-            self.assertTrue(any("requirements.txt" in e["message"] for e in cr.error_items),
+            self.assertTrue(any("format.txt" in e["message"] for e in cr.error_items),
                             cr.error_items)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
@@ -496,7 +496,7 @@ class TestExportFreshness(unittest.TestCase):
         tmp, venue = self._project()
         try:
             self._stamp(tmp / "write" / "paper.md", 60)
-            self._stamp(venue / "sage-open_requirements.txt", 10)
+            self._stamp(venue / "sage-open_format.txt", 10)
             self._stamp(venue / "title_page.md", 10)
             self._stamp(venue / "Title_Page.docx", 40)
             cr = self._check(tmp)
@@ -509,7 +509,7 @@ class TestExportFreshness(unittest.TestCase):
         tmp, venue = self._project()
         try:
             self._stamp(tmp / "write" / "paper.md", 5)
-            self._stamp(venue / "sage-open_requirements.txt", 10)
+            self._stamp(venue / "sage-open_format.txt", 10)
             self._stamp(venue / "Title_Page.docx", 40)
             self._stamp(venue / "title_page.md", 60)
             cr = self._check(tmp)
@@ -523,7 +523,7 @@ class TestExportFreshness(unittest.TestCase):
         """写作期同一问题只提示（不打断准备过程）。"""
         tmp, venue = self._project()
         try:
-            self._stamp(venue / "sage-open_requirements.txt", 20)
+            self._stamp(venue / "sage-open_format.txt", 20)
             self._stamp(venue / "正文.docx", 40)
             self._stamp(tmp / "write" / "paper.md", 60)
             cr = self._check(tmp, stage="writing")
@@ -552,7 +552,7 @@ class TestExportFreshness(unittest.TestCase):
         try:
             other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
-            self._stamp(venue / "sage-open_requirements.txt", 10)
+            self._stamp(venue / "sage-open_format.txt", 10)
             self._stamp(venue / "正文.docx", 50)
             self._stamp(other / "旧稿.docx", 5)
             self._stamp(tmp / "write" / "paper.md", 20)

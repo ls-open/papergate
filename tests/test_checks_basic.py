@@ -769,7 +769,7 @@ class TestTopDirs(unittest.TestCase):
             shutil.rmtree(pk.parent, ignore_errors=True)
 
     def test_good_root_project_files_allowed(self):
-        """README / 依赖清单 / 构建文件是项目级文件，不是散落物。"""
+        """README / 构建文件是项目级文件，不是散落物。"""
         tmp = _copy_fixture()
         pk = _fake_papergate_tree()
         try:
@@ -777,11 +777,36 @@ class TestTopDirs(unittest.TestCase):
             ctx.skill_dir = pk / "skills"
             ctx.papergate_dir = tmp / ".." / "external_papergate"
             (tmp / "README.md").write_text("# 项目\n", encoding="utf-8")
-            (tmp / "requirements.txt").write_text("pyyaml\n", encoding="utf-8")
+            (tmp / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
             cr = check.check_top_dirs(ctx)
             self.assertFalse(
                 any("散落文件" in e["message"] for e in cr.error_items),
                 f"项目级文件不应报散落: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.rmtree(pk.parent, ignore_errors=True)
+
+    def test_requirements_txt_must_live_in_scripts(self):
+        """依赖清单只认 `scripts/requirements.txt`；留在项目根即报散落并给出落点。"""
+        tmp = _copy_fixture()
+        pk = _fake_papergate_tree()
+        try:
+            ctx = _ctx_for(tmp)
+            ctx.skill_dir = pk / "skills"
+            ctx.papergate_dir = tmp / ".." / "external_papergate"
+            (tmp / "requirements.txt").write_text("pyyaml\n", encoding="utf-8")
+            cr = check.check_top_dirs(ctx)
+            hits = [e for e in cr.error_items if "requirements.txt" in e["message"]]
+            self.assertTrue(hits, f"根目录 requirements.txt 必须报错: {cr.error_items}")
+            self.assertTrue(any("scripts/" in str(e) for e in hits),
+                            f"错误应给出 scripts/ 落点: {hits}")
+            (tmp / "requirements.txt").unlink()
+            (tmp / "scripts").mkdir(exist_ok=True)
+            (tmp / "scripts" / "requirements.txt").write_text("pyyaml\n", encoding="utf-8")
+            cr = check.check_top_dirs(ctx)
+            self.assertFalse(
+                any("散落文件" in e["message"] for e in cr.error_items),
+                f"scripts/ 下的依赖清单不应报散落: {cr.error_items}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(pk.parent, ignore_errors=True)
