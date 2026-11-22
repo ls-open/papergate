@@ -136,7 +136,7 @@ def test_declared_writes_keep_file_and_dir_shapes(tmp_path):
         writes:
           - write/references.bib
           - references/notes/
-          - export/
+          - export/target/
         """,
     )
     report = load_skills([(tmp_path, "framework")])
@@ -144,7 +144,7 @@ def test_declared_writes_keep_file_and_dir_shapes(tmp_path):
         "tmp/skills/writer/",
         "write/references.bib",
         "references/notes/",
-        "export/",
+        "export/target/",
     )
 
 

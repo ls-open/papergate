@@ -263,17 +263,43 @@ def test_writes_outside_artifact_areas_rejected(tmp_path):
     assert any("产物区" in e for e in report.errors)
 
 
+def test_external_skill_cannot_claim_area_root(tmp_path):
+    """外挂技能不得声明区根：`review/` 会把项目自留的对标记录一并认领。"""
+    _skill(tmp_path, "demo", """
+        name: demo
+        description: "测试技能"
+        writes:
+          - review/
+        """)
+    report = load_skills([(tmp_path, "framework")])
+    assert report.skills == []
+    assert any("区根" in e for e in report.errors), report.errors
+
+
+def test_external_skill_subpath_allowed(tmp_path):
+    """具体子路径可以：只认领自己真正写入的 review/sessions/。"""
+    _skill(tmp_path, "demo", """
+        name: demo
+        description: "测试技能"
+        writes:
+          - review/sessions/
+        """)
+    report = load_skills([(tmp_path, "framework")])
+    assert report.errors == []
+    assert "review/sessions/" in report.skills[0].writes
+
+
 def test_writes_inside_artifact_areas_accepted(tmp_path):
     _skill(tmp_path, "demo", """
         name: demo
         description: "测试技能"
         writes:
-          - export/
+          - export/packages/
           - references/notes/
         """)
     report = load_skills([(tmp_path, "framework")])
     assert report.errors == []
-    assert "export/" in report.skills[0].writes
+    assert "export/packages/" in report.skills[0].writes
 
 
 def test_required_skill_missing_is_error(tmp_path):
