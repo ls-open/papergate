@@ -26,6 +26,7 @@ from cmd_common import (  # noqa: E402
     get_version,
 )
 from lib_config import find_project_root, run_git  # noqa: E402
+from cmd_compare import compare_cmd  # noqa: E402
 from cmd_hooks import hooks_cmd  # noqa: E402
 from cmd_project import list_projects, remove_cmd  # noqa: E402
 from cmd_record import record_cmd  # noqa: E402
@@ -300,6 +301,7 @@ def main():
         print(f"  {'remove <项目名>':22s} 删除项目（默认干跑；--apply 执行）")
         print(f"  {'status [--json]':22s} 查看当前项目状态（阶段/git/文献/论文/check）")
         print(f"  {'list [--json]':22s} 列出工作区所有项目")
+        print(f"  {'compare [A] [B]':22s} 对比两个项目的骨架（只列差异，不判对错）")
         print(f"  {'hooks install/status':22s} 启用/查看共享 git 钩子（格式校验/暂存区门卫/测试守卫，项目目录内运行）")
         print(f"  {'wordcount [--json]':22s} 统计论文正文词数")
         print(f"  {'record [--all|产物]':22s} 留档分析产物与环境档案（定稿备查，豁免过期告警）")
@@ -358,6 +360,9 @@ def main():
             sys.exit(0)
         json_output = "--json" in sys.argv
         list_projects(json_output=json_output)
+        return
+    if cmd == "compare":
+        compare_cmd(sys.argv[2:])
         return
     if cmd == "record":
         record_cmd(sys.argv[2:])
