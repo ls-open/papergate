@@ -155,7 +155,9 @@ class TestPaperSymbols(unittest.TestCase):
         tmp = _copy_fixture()
         _write_paper(tmp, "# T\n\n## Introduction\n\nText [contentReference[oaicite:1]] here.\n")
         cr = check.check_paper_symbols(_ctx_for(tmp))
-        self.assertTrue(self._hits(cr, "模型内部标记"), f"应提示模型标记残留: {cr.warning_items}")
+        self.assertTrue(any("模型内部标记" in e["message"] for e in cr.error_items),
+                        f"模型标记残留应阻塞: {cr.error_items}")
+        self.assertTrue(all(e["severity"] == "major" for e in cr.error_items))
 
     def test_invisible_char_detected(self):
         tmp = _copy_fixture()
@@ -167,13 +169,15 @@ class TestPaperSymbols(unittest.TestCase):
         tmp = _copy_fixture()
         _write_paper(tmp, "# T\n\n## Introduction\n\n样本 ＡＢＣ１２３ 条。\n")
         cr = check.check_paper_symbols(_ctx_for(tmp))
-        self.assertTrue(self._hits(cr, "全角字母"), f"应提示全角字母数字: {cr.warning_items}")
+        self.assertTrue(any("全角字母" in e["message"] for e in cr.error_items),
+                        f"全角字母数字应阻塞: {cr.error_items}")
 
     def test_emoji_detected(self):
         tmp = _copy_fixture()
         _write_paper(tmp, "# T\n\n## Introduction\n\n结论 ✅ 成立。\n")
         cr = check.check_paper_symbols(_ctx_for(tmp))
-        self.assertTrue(self._hits(cr, "emoji"), f"应提示 emoji: {cr.warning_items}")
+        self.assertTrue(any("emoji" in e["message"] for e in cr.error_items),
+                        f"emoji 应阻塞: {cr.error_items}")
 
     def test_cjk_halfwidth_punct_detected(self):
         tmp = _copy_fixture()

@@ -773,25 +773,29 @@ def _punctuation_mix_lines(content: str) -> list[str]:
 
 
 # (key, 说明, 正则, 修复建议) — 每条都是「出现即缺陷」，不做密度阈值。
+# (key, 说明, 正则, 修复建议, 是否阻塞)
+# 阻塞组 = 外来物：论文里**不该存在**的东西（模型残留、全角字母数字、emoji）。
+# 这些没有「用得对不对」的判断余地，出现即 error，挡在导出与审查之前。
+# 其余是排版笔误：确定性强但只影响观感，一律 warning。
 _SYMBOL_RULES = (
     ("model_marker", "模型内部标记残留",
      re.compile(r"oaicite|【citation|<\|[^|]*\|>|turn\d+search", re.I),
-     "删除模型输出残留标记"),
+     "删除模型输出残留标记", True),
     ("invisible", "不可见字符（零宽/不换行空格/BOM）",
      re.compile("[\u200b-\u200f\u2060\ufeff\u00a0]"),
-     "删除；词间需要留白时用普通空格"),
+     "删除；词间需要留白时用普通空格", False),
     ("fullwidth_alnum", "全角字母/数字",
      re.compile(r"[Ａ-Ｚａ-ｚ０-９]"),
-     "改为半角"),
+     "改为半角", True),
     ("emoji", "emoji / 装饰符号",
      re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"),
-     "删除；正文不用表情符号与装饰符"),
+     "删除；正文不用表情符号与装饰符", True),
     ("cjk_halfwidth_punct", "中文后紧跟半角标点",
      re.compile(r"[\u4e00-\u9fff][,;:?!]"),
-     "改为全角 ，；：？！"),
+     "改为全角 ，；：？！", False),
     ("cjk_dots", "省略号写成英文点号",
      re.compile(r"(?<=[\u4e00-\u9fff])\.{3,}|。{3,}"),
-     "改为 ……"),
+     "改为 ……", False),
 )
 
 
@@ -867,10 +871,10 @@ def check_paper_symbols(ctx, ) -> CheckResult:
     """paper.md 符号卫生（分隔线 / 模型标记 / 不可见字符 / 全角字母数字 /
     emoji / 半角标点 / 省略号 / 行尾标点混合）。
 
-    与 `paper_forbidden_syntax`（会毁导出产物的语法）分界：本项只影响稿件洁净度，
-    一律 warning、不阻塞。但与「审美可忽略」不同，这些是**确定性缺陷**——出现即
-    说明有东西混进了稿源（模型标记、复制粘贴污染、输入法没切到中文），不需要判断
-    上下文，因此适合机械扫描。
+    与 `paper_forbidden_syntax`（会毁导出产物的语法）分界：本项判的是**确定性缺陷**
+    ——出现即说明有东西混进了稿源，不需要判断上下文。其中「外来物」（模型残留标记、
+    全角字母数字、emoji）论文里不该存在，一律 error 阻塞；其余是排版笔误
+    （不可见字符、半角标点、英文点号省略号），一律 warning。
 
     不并入本项：连续空行（纯审美，无缺陷信号）；em dash 密度、直角引号、列表
     密度（人类合法写法，按符号抓必误伤）。
@@ -884,14 +888,22 @@ def check_paper_symbols(ctx, ) -> CheckResult:
     masked_no_fence = mask_style_lines(mask_comments(content))
     masked = mask_code_fences(masked_no_fence)
 
-    for key, label, pattern, fix in _SYMBOL_RULES:
+    for key, label, pattern, fix, blocking in _SYMBOL_RULES:
         lines = sorted({masked[:m.start()].count("\n") + 1 for m in pattern.finditer(masked)})
         where = "、".join(f"L{x}" for x in lines[:8])
-        cr.add(not lines, {key: len(lines), "lines": lines[:5]},
-               warning=f"paper.md 中发现 {len(lines)} 行{label}（{where}）。{fix}" if lines else None,
-               severity="minor" if lines else None,
-               action={"type": "confirm", "target": "paper.md",
-                       "instruction": f"{fix}；涉及 {where}"} if lines else None)
+        msg = f"paper.md 中发现 {len(lines)} 行{label}（{where}）。{fix}"
+        action = {"type": "confirm", "target": "paper.md",
+                  "instruction": f"{fix}；涉及 {where}"}
+        if blocking:
+            cr.add(False, {key: len(lines), "lines": lines[:5]},
+                   error=msg if lines else None,
+                   severity="major" if lines else None,
+                   action=action if lines else None)
+        else:
+            cr.add(True, {key: len(lines), "lines": lines[:5]},
+                   warning=msg if lines else None,
+                   severity="minor" if lines else None,
+                   action=action if lines else None)
 
     # ── 分隔线 ──
     hr_lines = _horizontal_rule_lines(content)
