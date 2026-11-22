@@ -3,10 +3,16 @@
 # 注册表无关的共用符号，供各阶段检查模块导入。
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from lib_common import count_paper_body_words
-from lib_config import has_submission_evidence, load_config, run_git as _run_git
+from lib_config import (
+    current_package,
+    export_dir_of,
+    has_submission_evidence,
+    load_config,
+    run_git as _run_git,
+)
 
 # 检查可归属的阶段（单一真相源）：check.py 的 --stage 取值、技能 manifest 的
 # checks[].stage 合法值、--list 的分组顺序都从这里取，不再各写一遍。
@@ -47,7 +53,9 @@ class ProjectContext:
     scripts_dir: Path
     review_dir: Path
     sessions_dir: Path
-    revisions_dir: Path
+    # 当前投稿包根（`export/<目标>/`），修订轮次直接放它下面；判不出时为 None
+    # （无 export/、无包、多包未指定 active）。字段名直说它装的是轮次，不叫 revisions。
+    revision_root: Optional[Path]
     bib_file: Path
     paper_md: Path
     research_plan: Path
@@ -76,12 +84,12 @@ def build_context(config: dict) -> "ProjectContext":
         pdfs_dir=config["pdfs_dir"],
         results_dir=results_dir,
         figures_dir=results_dir / "figures",
-        export_dir=write_dir / "export",
+        export_dir=export_dir_of(root),
         output_dir=results_dir / "diagnostics",
         scripts_dir=config["scripts_dir"],
         review_dir=root / "review",
         sessions_dir=root / "review" / "sessions",
-        revisions_dir=root / "review" / "revisions",
+        revision_root=current_package(root, config.get("submission_active", "")),
         bib_file=config["bib_file"],
         paper_md=write_dir / "paper.md",
         research_plan=write_dir / "research-plan.md",
@@ -176,7 +184,7 @@ def run_git(ctx, args: list):
 
 
 def export_package_dirs(ctx) -> list:
-    """write/export/ 下的投稿包目录（非隐藏子目录，按名称排序）。"""
+    """export/ 下的投稿包目录（非隐藏子目录，按名称排序）。"""
     export_dir = getattr(ctx, "export_dir", None)
     if export_dir is None or not export_dir.exists():
         return []
@@ -184,9 +192,9 @@ def export_package_dirs(ctx) -> list:
 
 
 def active_package(ctx) -> Path | None:
-    """当前投稿包目录（`write/export/<目标>/`），判不出时返回 None。
+    """当前投稿包目录（`export/<目标>/`），判不出时返回 None。
 
-    单源改造后 `write/export/` 下可以并存多个目标包，投稿期检查必须对着
+    单源改造后 `export/` 下可以并存多个目标包，投稿期检查必须对着
     **同一个**当前包判，不能各自 `glob("**/submission_manuscript.md")`——否则
     多包时既分不清该审哪一份，也容易让已退役目标的旧件顶替当前包。
 

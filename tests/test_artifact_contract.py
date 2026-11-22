@@ -42,32 +42,32 @@ class TestArtifactContract(unittest.TestCase):
             for rel in (
                 "write/paper.md",
                 "write/research-plan.md",
-                "review/revisions/R1/response_letter.md",
-                "review/revisions/R1/revision.json",
-                "review/revisions/R1/journal_letter.docx",
-                "write/export/cur-psychol/submission_manuscript.md",
-                "write/export/cur-psychol/submission_requirements.md",
-                "write/export/cur-psychol/generation_log.md",
+                "export/cur-psychol/R1/response_letter.md",
+                "export/cur-psychol/R1/revision.json",
+                "export/cur-psychol/R1/journal_letter.docx",
+                "export/cur-psychol/submission_manuscript.md",
+                "export/cur-psychol/submission_requirements.md",
+                "export/cur-psychol/generation_log.md",
             ):
                 _touch(root, rel)
             cr = self._cr(root)
             self.assertEqual(cr.errors, [], cr.errors)
 
-    def test_response_letter_outside_revisions_is_error(self):
-        """把回复信挪出 review/revisions/ 却忘了同步契约 → 必须立刻亮红。"""
+    def test_response_letter_outside_package_is_error(self):
+        """把回复信挪出投稿包（或漏了 R 层）却忘了同步契约 → 必须立刻亮红。"""
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d))
-            _touch(root, "review/R1/response_letter.md")
+            _touch(root, "export/R1/response_letter.md")
             cr = self._cr(root)
             joined = "\n".join(cr.errors)
-            self.assertIn("review/R1/response_letter.md", joined)
+            self.assertIn("export/R1/response_letter.md", joined)
             self.assertIn("契约位置", joined)
 
     def test_submission_manuscript_in_subdirectory_is_error(self):
         """包内再嵌一层：通配只认一层，嵌套目录里的同名文件不再被任何检查看见。"""
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d))
-            _touch(root, "write/export/cur-psychol/backup/submission_manuscript.md")
+            _touch(root, "export/cur-psychol/backup/submission_manuscript.md")
             cr = self._cr(root)
             self.assertTrue(any("backup/submission_manuscript.md" in e for e in cr.errors), cr.errors)
 

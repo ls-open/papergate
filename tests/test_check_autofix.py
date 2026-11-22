@@ -23,12 +23,12 @@ def _ctx_for(tmp: Path):
         pdfs_dir=tmp / "references" / "pdfs",
         results_dir=tmp / "results",
         figures_dir=tmp / "results" / "figures",
-        export_dir=tmp / "write" / "export",
+        export_dir=tmp / "export",
         output_dir=tmp / "results" / "diagnostics",
         scripts_dir=tmp / "scripts",
         review_dir=tmp / "review",
         sessions_dir=tmp / "review" / "sessions",
-        revisions_dir=tmp / "review" / "revisions",
+        revision_root=None,
         bib_file=tmp / "write" / "references.bib",
         paper_md=tmp / "write" / "paper.md",
         research_plan=tmp / "write" / "research-plan.md",
@@ -142,7 +142,7 @@ def test_autofix_mkdir_results_and_export():
     """目录自动修复用**真实 check 产出**的 action_items 驱动，不用手造 target。
 
     历史 bug：本用例原以手造 `target="results/"` 覆盖了 check_top_dirs 实发的
-    `target="results/figures"`——而 _fix_mkdir 只认 "results/" / "write/export/"，
+    `target="results/figures"`——而 _fix_mkdir 只认 "results/" / "export/"，
     于是真实链路上该自动修复恒不生效、被静默记成 skipped，测试却"通过"。
     现改从 check_top_dirs / check_export_structure 取 action_items（并注入
     aggregate_results 所加的 check_key/check_name），检查侧改了 target 而修复侧

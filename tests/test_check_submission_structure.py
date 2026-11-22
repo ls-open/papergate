@@ -31,7 +31,7 @@ def _ctx(root: Path) -> ProjectContext:
         scripts_dir=root / "scripts",
         review_dir=root / "review",
         sessions_dir=root / "review" / "sessions",
-        revisions_dir=root / "review" / "revisions",
+        revision_root=None,
         bib_file=write / "references.bib",
         paper_md=write / "paper.md",
         research_plan=write / "research-plan.md",

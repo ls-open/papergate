@@ -235,7 +235,7 @@ class TestSubmissionDetection(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_sb_"))
         try:
             _setup(tmp)
-            man = (tmp / "write" / "export" / "sage-open" /
+            man = (tmp / "export" / "sage-open" /
                    "submission_manuscript.md")
             txt = man.read_text(encoding="utf-8")
             block = "%% Keywords simulation; papergate; submission\n\n"
@@ -244,7 +244,7 @@ class TestSubmissionDetection(unittest.TestCase):
             src = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
             _set(tmp, "write/paper.md",
                  src.replace("---\n", "---\nkeywords: [simulation, papergate]\n", 1))
-            _set(tmp, "write/export/sage-open/submission_manuscript.md",
+            _set(tmp, "export/sage-open/submission_manuscript.md",
                  txt.replace(block, ""))
             _, data = _run(tmp, ["submission"])
             assert _errs(data, "header_wrap"), \
@@ -318,7 +318,7 @@ class TestReviewGate(unittest.TestCase):
             # pristine 带投稿历史 + revisions/ + export/ → 会判修订期或投稿期；
             # 移除修订痕迹和投稿包痕迹，仅保留 sessions/ 使自动检测命中审查期
             shutil.rmtree(tmp / "review" / "revisions", ignore_errors=True)
-            shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            shutil.rmtree(tmp / "export", ignore_errors=True)
             (tmp / "review" / "sessions" / "R1_20260813_1200").mkdir(parents=True, exist_ok=True)
             body = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
             _set(tmp, "write/paper.md", body.split("---", 2)[-1].lstrip())

@@ -57,7 +57,7 @@ class TestHeaderStyleLines(unittest.TestCase):
     def test_good_keywords_yaml_with_style_line(self):
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=True)
             ctx = _ctx_for(tmp)
             cr = check_submission.check_header_wrap(ctx)
@@ -69,7 +69,7 @@ class TestHeaderStyleLines(unittest.TestCase):
     def test_bad_keywords_yaml_without_style_line(self):
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=False)
             ctx = _ctx_for(tmp)
             cr = check_submission.check_header_wrap(ctx)
@@ -83,7 +83,7 @@ class TestHeaderStyleLines(unittest.TestCase):
     def test_no_keywords_yaml_skips(self):
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=False, with_wrap=False)
             ctx = _ctx_for(tmp)
             cr = check_submission.check_header_wrap(ctx)
@@ -96,7 +96,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """有关键词行但没写成样式行——它会以正文样式出现（字号/缩进都按正文走）。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=False, with_wrap=False,
                              body="关键词：协作文档编辑；评审时延")
             ctx = _ctx_for(tmp)
@@ -110,7 +110,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """样式行里的关键词是正常写法，不算裸行。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=False,
                              body="%% Keywords 关键词：甲；乙")
             ctx = _ctx_for(tmp)
@@ -124,7 +124,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """引擎中英文名都认，检查项不能只认中文。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=False,
                              body="%% Keywords keywords here")
             ctx = _ctx_for(tmp)
@@ -138,7 +138,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """YAML 有摘要、副本里没有 `%% Abstract` → 导出后摘要不出现。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=True,
                              yaml_abstract="摘要正文。")
             ctx = _ctx_for(tmp)
@@ -153,7 +153,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         tmp = _copy_fixture()
         try:
             _set_paper_abstract(tmp, "源稿摘要正文。")
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=True)
             ctx = _ctx_for(tmp)
             cr = check_submission.check_header_wrap(ctx)
@@ -166,7 +166,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """摘要正文写了但没标题段 → 只提示（不是所有刊都要摘要标题）。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=True,
                              body="%% Abstract 摘要正文。")
             ctx = _ctx_for(tmp)
@@ -182,7 +182,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """标题 + 摘要两段 + 关键词全用样式行 = 规范写法。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=True,
                              body="%% Abstract Title 摘要\n\n%% Abstract 摘要正文。")
             ctx = _ctx_for(tmp)
@@ -196,7 +196,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """`%% Abstract Title` 里含 `Abstract`：长名优先，不能只凭前缀就认成摘要正文。"""
         tmp = _copy_fixture()
         try:
-            _make_manuscript(tmp / "write" / "export" / "sage-open",
+            _make_manuscript(tmp / "export" / "sage-open",
                              with_keywords_yaml=True, with_wrap=True,
                              yaml_abstract="摘要正文。",
                              body="%% Abstract Title 摘要")
@@ -211,7 +211,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """单源：没有投稿副本时，直接查源稿头部的四行样式。"""
         tmp = _copy_fixture()
         try:
-            for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+            for stale in (tmp / "export").glob("**/submission_manuscript.md"):
                 stale.unlink()
             (tmp / "write" / "paper.md").write_text(
                 "%% 论文标题 Sample Title\n\n%% 摘要标题 Abstract\n\n%% 摘要 摘要正文。\n\n"
@@ -227,7 +227,7 @@ class TestHeaderStyleLines(unittest.TestCase):
         """单源后 YAML 头部不再顶用：缺 `%% 论文标题` 必须报错。"""
         tmp = _copy_fixture()
         try:
-            for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+            for stale in (tmp / "export").glob("**/submission_manuscript.md"):
                 stale.unlink()
             (tmp / "write" / "paper.md").write_text(
                 "# 1. Introduction\n\n正文。\n", encoding="utf-8")

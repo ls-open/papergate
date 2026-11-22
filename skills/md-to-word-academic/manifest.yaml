@@ -6,4 +6,4 @@ commands:
     entry: export_cli.py
     help: "导出 Word：papergate.py export <paper.md> -o <目标.docx>"
 writes:
-  - write/export/
+  - export/

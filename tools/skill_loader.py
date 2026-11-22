@@ -33,7 +33,7 @@ CHECK_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 # 产物区：技能写入路径的合法落点，与项目目录契约同源（standards/system.md）。
 # 技能不能自己开辟新产物区——要加就先进目录契约，否则「结构即契约」无从保障。
-WRITABLE_ROOTS = ("write", "references", "results", "review", "tmp")
+WRITABLE_ROOTS = ("write", "export", "references", "results", "review", "tmp")
 
 # 核心稿件契约的产物生产者：写 references.bib / 文献笔记，以及产出投稿包。
 # 核心检查（bib 闭合、笔记结构、投稿包结构）无条件读这些产物，所以它们不是

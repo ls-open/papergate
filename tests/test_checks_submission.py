@@ -1,6 +1,6 @@
 """检查正确性测试 —— 投稿期（check_submission 模块）逐检查 GOOD/BAD 对。
 
-投稿期检查多数依赖 git 仓库与 write/export/ 投稿包结构，故每个用例用
+投稿期检查多数依赖 git 仓库与 export/ 投稿包结构，故每个用例用
 「复制 fixture 到临时目录 → git init / 构造投稿包」构造，保持 fixture 干净。
 
 pandoc 依赖检查通过 mock shutil.which 实现 GOOD/BAD（CI 环境 pandoc 可能未装）。
@@ -72,7 +72,7 @@ class TestSubmissionTag(unittest.TestCase):
         try:
             _git_init(tmp)
             self._commit_all(tmp)
-            other = tmp / "write" / "export" / "old-journal"
+            other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
             (other / "submission_manuscript.md").write_text("# 旧目标稿件\n", encoding="utf-8")
             subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
@@ -93,7 +93,7 @@ class TestSubmissionTag(unittest.TestCase):
         try:
             _git_init(tmp)
             self._commit_all(tmp)
-            other = tmp / "write" / "export" / "old-journal"
+            other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
             (other / "submission_manuscript.md").write_text("# 旧目标稿件\n", encoding="utf-8")
             cfg = tmp / ".papergate_config"
@@ -161,23 +161,23 @@ class TestExportDir(unittest.TestCase):
     def test_good_export_dir_exists(self):
         tmp = _copy_fixture()
         try:
-            (tmp / "write" / "export").mkdir(parents=True, exist_ok=True)
+            (tmp / "export").mkdir(parents=True, exist_ok=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_export_structure(ctx)
-            self.assertEqual(cr.error_items, [], f"write/export/ 存在不应报错: {cr.error_items}")
+            self.assertEqual(cr.error_items, [], f"export/ 存在不应报错: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
     def test_bad_export_dir_missing_fails(self):
         tmp = _copy_fixture()
         try:
-            # fixture 现已自带 write/export/（含投稿副本），此处显式移除以模拟缺失
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            # fixture 现已自带 export/（含投稿副本），此处显式移除以模拟缺失
+            _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_export_structure(ctx)
-            self.assertTrue(cr.error_items, "write/export/ 缺失必须报错（投稿期必须存在）")
+            self.assertTrue(cr.error_items, "export/ 缺失必须报错（投稿期必须存在）")
             self.assertTrue(any("export" in e["message"] for e in cr.error_items))
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
@@ -186,7 +186,7 @@ class TestExportStructure(unittest.TestCase):
     def test_good_no_stray_files(self):
         tmp = _copy_fixture()
         try:
-            export = tmp / "write" / "export"
+            export = tmp / "export"
             export.mkdir(parents=True, exist_ok=True)
             (export / "sage-open").mkdir(exist_ok=True) # 子目录允许（fixture 可能已带）
             (export / ".gitkeep").write_text("", encoding="utf-8")
@@ -199,12 +199,12 @@ class TestExportStructure(unittest.TestCase):
     def test_bad_stray_file_fails(self):
         tmp = _copy_fixture()
         try:
-            export = tmp / "write" / "export"
+            export = tmp / "export"
             export.mkdir(parents=True, exist_ok=True)
             (export / "loose.docx").write_text("x", encoding="utf-8") # 根目录直接放文件
             ctx = _ctx_for(tmp)
             cr = check_submission.check_export_structure(ctx)
-            self.assertTrue(cr.error_items, "write/export/ 根目录 stray 文件必须报错")
+            self.assertTrue(cr.error_items, "export/ 根目录 stray 文件必须报错")
             self.assertTrue(any("stray" in e["message"].lower() or "直接" in e["message"] for e in cr.error_items))
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
@@ -236,7 +236,7 @@ class TestSubmissionManuscript(unittest.TestCase):
     def test_good_manuscript_with_csl(self):
         tmp = _copy_fixture()
         try:
-            ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\nBody.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -256,7 +256,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """文内已包含声明项（如 Declarations / Funding / 致谢 等）时直接绿灯通过，无声明件警告。"""
         tmp = _copy_fixture()
         try:
-            ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\nBody.\n\n## Declarations\n\n### Funding\nSupported by NSFC.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -273,7 +273,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         self.assertNotIn("declarations_confirmed", CONFIG_SCHEMA.get("submission", set()))
         tmp = _copy_fixture()
         try:
-            ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("# Title\nBody.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -294,7 +294,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """
         tmp = _copy_fixture()
         try:
-            ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\nBody.\n", encoding="utf-8")
             cfg = tmp / ".papergate_config"
@@ -317,7 +317,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         tmp = _copy_fixture()
         try:
             # 投稿期（显式阶段）没有任何投稿包目录必须报错
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_submission_manuscript(ctx)
@@ -330,7 +330,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """多包并存但未指定 active → error，并给出可照抄的配置写法。"""
         tmp = _copy_fixture()
         try:
-            other = tmp / "write" / "export" / "old-journal"
+            other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
             (other / "submission_manuscript.md").write_text("# 旧目标\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -348,7 +348,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """配置 active 后只检查当前包：另一个包缺件不牵连。"""
         tmp = _copy_fixture()
         try:
-            other = tmp / "write" / "export" / "old-journal"
+            other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
             cfg = tmp / ".papergate_config"
             cfg.write_text(cfg.read_text(encoding="utf-8")
@@ -366,7 +366,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """单源：包内无 submission_manuscript.md，只要包目录 + paper.md 在就通过。"""
         tmp = _copy_fixture()
         try:
-            for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+            for stale in (tmp / "export").glob("**/submission_manuscript.md"):
                 stale.unlink()
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
@@ -379,7 +379,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         # G3：非投稿期（写作/审查）缺 manuscript 静默跳过（note，不 error 不 warning）
         tmp = _copy_fixture()
         try:
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "writing"
             cr = check_submission.check_submission_manuscript(ctx)
@@ -397,7 +397,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """
         tmp = _copy_fixture()
         try:
-            ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\n![fig](/Users/me/fig.png)\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -423,9 +423,9 @@ class TestExportFreshness(unittest.TestCase):
     def _project(self):
         """复制 fixture，并清掉旧式投稿副本（单源项目的真实形态）。"""
         tmp = _copy_fixture()
-        for stale in (tmp / "write" / "export").glob("**/submission_manuscript.md"):
+        for stale in (tmp / "export").glob("**/submission_manuscript.md"):
             stale.unlink()
-        venue = tmp / "write" / "export" / "sage-open"
+        venue = tmp / "export" / "sage-open"
         venue.mkdir(parents=True, exist_ok=True)
         return tmp, venue
 
@@ -523,7 +523,7 @@ class TestExportFreshness(unittest.TestCase):
         """多包未指定 active → 判不出当前包，跳过（由就绪检查点名报错）。"""
         tmp, venue = self._project()
         try:
-            other = tmp / "write" / "export" / "old-journal"
+            other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
             self._stamp(venue / "正文.docx", 10)
             self._stamp(other / "旧稿.docx", 10)
@@ -537,7 +537,7 @@ class TestExportFreshness(unittest.TestCase):
         """配置 active → 只对当前包判；旧包过期不牵连。"""
         tmp, venue = self._project()
         try:
-            other = tmp / "write" / "export" / "old-journal"
+            other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
             self._stamp(venue / "sage-open_requirements.txt", 10)
             self._stamp(venue / "正文.docx", 50)
@@ -600,7 +600,7 @@ class TestExportFreshness(unittest.TestCase):
     def test_skip_when_no_export_or_paper(self):
         tmp, venue = self._project()
         try:
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_export_freshness(ctx)
@@ -691,7 +691,7 @@ class TestSubmissionPeriodGate(unittest.TestCase):
         # G3 核心场景：--all 下无投稿痕迹项目不误报（修复 aic 项目 export 缺失 error）
         tmp = _copy_fixture()
         try:
-            _shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "all"
             cr = check_submission.check_export_structure(ctx)
@@ -853,7 +853,7 @@ title: "Mixed"
         tmp = _copy_fixture()
         try:
             (tmp / "write" / "paper.md").write_text(self.GOOD_PAPER, encoding="utf-8")
-            export = tmp / "write" / "export" / "apjml"
+            export = tmp / "export" / "apjml"
             export.mkdir(parents=True, exist_ok=True)
             (export / "submission_manuscript.md").write_text(self.BAD_PAPER, encoding="utf-8")
             ctx = _ctx_for(tmp)

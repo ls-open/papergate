@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""修订轮脚手架：建 review/revisions/R<n>/，写入轮次登记与回复信骨架。
+"""修订轮脚手架：建 export/<目标>/R<n>/，写入轮次登记与回复信骨架。
 
 用法:
   python3 papergate.py revision new R1 [--journal <目标>] [--date YYYY-MM-DD]
@@ -27,6 +27,9 @@ from pathlib import Path
 from lib_config import (
     REVISION_LETTER,
     REVISION_MANIFEST,
+    active_submission_target,
+    current_package,
+    export_dir_of,
     find_project_root,
     project_tags,
     run_git,
@@ -48,7 +51,7 @@ LETTER_SKELETON = """\
 | 项 | 值 |
 |:---|:---|
 | 目标期刊 | {journal} |
-| 投稿包 | `write/export/{journal_dir}/` |
+| 投稿包 | `export/{journal_dir}/` |
 | 投稿版 commit | `{base_commit}`（tag `{base_tag}`） |
 | 收到意见日期 | `{letter_received}` |
 | 决定类型 | `<待填：Major / Minor Revision>` |
@@ -125,7 +128,7 @@ def _write_if_missing(path: Path, content: str, created: list, skipped: list) ->
 def revision_new(args: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="papergate.py revision new",
-        description="新建/补齐一轮修订目录（review/revisions/R<n>/）")
+        description="新建/补齐一轮修订目录（export/<目标>/R<n>/）")
     parser.add_argument("round", help="轮次，如 R1 或 1")
     parser.add_argument("--journal", help="目标期刊目录名（默认取最新 -submitted 标签里的目标）")
     parser.add_argument("--date", help="收到意见日期 YYYY-MM-DD（默认今天）")
@@ -143,12 +146,25 @@ def revision_new(args: list[str]) -> int:
         return 1
 
     base_tag, tag_journal = _latest_submitted_tag(project_root)
-    journal = opts.journal or tag_journal
+    # 返修轮次落在「当前投稿包」里：优先 --journal，其次最新 -submitted 标签里的目标，
+    # 最后取配置 [submission] active / 唯一包。判不出就停下——建在 export/ 根下
+    # 会让 revision_dirs 与 status 都找不到它。
+    package = current_package(project_root, active_submission_target(project_root))
+    journal = opts.journal or tag_journal or (package.name if package is not None else None)
+    if not journal:
+        print("错误：无法确定投稿目标包。用 --journal <目标> 指定，"
+              "或在 .papergate_config 写 [submission] active", file=sys.stderr)
+        return 1
     base_commit = run_git(project_root, ["rev-list", "-n", "1", base_tag]) if base_tag else None
     base_commit = base_commit or None
     received = opts.date or date.today().isoformat()
 
-    round_dir = project_root / "review" / "revisions" / f"R{round_no}"
+    package_dir = export_dir_of(project_root) / journal
+    if not package_dir.is_dir():
+        print(f"错误：投稿包 {package_dir.relative_to(project_root)}/ 不存在。"
+              "先把交付稿导出到该包，再开返修轮", file=sys.stderr)
+        return 1
+    round_dir = package_dir / f"R{round_no}"
     round_dir.mkdir(parents=True, exist_ok=True)
 
     created: list[str] = []

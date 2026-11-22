@@ -85,14 +85,55 @@ def find_project_root(start: Path | None = None) -> Path | None:
     return None
 
 
+def export_dir_of(project_root: Path) -> Path:
+    """投稿交付根目录：项目根下的 `export/`（与 `write/` 平级）。
+
+    `write/` 只放写作源（paper.md / bib / csl / research-plan），
+    `export/` 放「一次投稿的全部」：导出产物、格式要求存档、生成日志，
+    以及该包的返修工作台（`export/<目标>/R<n>/`）。换刊改投时整包归档，
+    返修记录自然跟着走。
+    """
+    return project_root / "export"
+
+
+def export_package_dirs_of(project_root: Path) -> list[Path]:
+    """`export/` 下的投稿包目录（非隐藏子目录，按名称排序）。"""
+    export_dir = export_dir_of(project_root)
+    if not export_dir.exists():
+        return []
+    return sorted(p for p in export_dir.iterdir()
+                  if p.is_dir() and not p.name.startswith("."))
+
+
+def current_package(project_root: Path, active: str = "") -> Optional[Path]:
+    """当前投稿包：`active` 命中同名子目录；未指定且恰好一个 → 取它；否则 None。"""
+    packages = export_package_dirs_of(project_root)
+    if not packages:
+        return None
+    active = (active or "").strip()
+    if active:
+        return next((p for p in packages if p.name == active), None)
+    return packages[0] if len(packages) == 1 else None
+
+
+def active_submission_target(project_root: Path) -> str:
+    """`[submission] active` 的轻量读取（不经 load_config 的完整路径解析）。"""
+    config = configparser.ConfigParser()
+    try:
+        config.read(project_root / ".papergate_config", encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError):
+        return ""
+    return config.get("submission", "active", fallback="").strip()
+
+
 def has_submission_evidence(project_root: Path) -> bool:
-    """项目是否存在投稿痕迹：write/export 已有投稿包产物（非 .gitkeep/.DS_Store）。
+    """项目是否存在投稿痕迹：export/ 已有投稿包产物（非 .gitkeep/.DS_Store）。
 
     单一来源：check_shared.is_submission_period 与 detect_status 共用，
     避免两套“投稿期判定”信号集漂移。单仓库合并后不再有 submit/ 分支，
     投稿包直接在 main 上提交，痕迹判定纯文件驱动。
     """
-    export_dir = project_root / "write" / "export"
+    export_dir = export_dir_of(project_root)
     return export_dir.exists() and any(
         not p.name.startswith(".") for p in export_dir.iterdir()
     )
@@ -165,7 +206,7 @@ def detect_stage(project_root: Path) -> str:
 
     判定规则（与 ARCHITECTURE §3.2 一致），按优先级从上到下取第一个命中：
     1. 正文区一字未写，且无审查会话 / 修订目录 / 投稿包 / 投稿标签 → 准备期
-    2. 有 review/revisions/ 且曾投过稿（任一 tag 含 -submitted） → 修订期
+    2. 投稿包内有 R<n>/ 且曾投过稿（任一 tag 含 -submitted） → 修订期
     3. 投稿包就绪（write/export/ 下有非隐藏子目录） → 投稿期
     4. 曾投过稿、无活跃修订、无审查会话 → 写作期（substage=resubmit，退稿重投）
     5. review/sessions/ 非空 → 审查期
@@ -252,23 +293,27 @@ def _revision_round_no(dir_name: str) -> int:
     return int(m.group(1)) if m else 0
 
 
-def revision_round_dirs(revisions_dir: Path) -> list[Path]:
-    """修订轮次目录（`R<n>` 开头），按轮次号升序；命名不规范的目录不列入。"""
-    if not revisions_dir.exists():
+def revision_round_dirs(revisions_dir: Optional[Path]) -> list[Path]:
+    """修订轮次目录（`R<n>` 开头），按轮次号升序；命名不规范的目录不列入。
+
+    `revisions_dir` 是**投稿包根**（`export/<目标>/`），轮次直接放它下面；
+    当前包判不出时为 None，按「没有返修」处理。
+    """
+    if revisions_dir is None or not revisions_dir.exists():
         return []
     dirs = [d for d in revisions_dir.iterdir()
             if d.is_dir() and not d.name.startswith(".") and REVISION_DIR_RE.match(d.name)]
     return sorted(dirs, key=lambda d: (_revision_round_no(d.name), d.name))
 
 
-def latest_revision_dir(revisions_dir: Path) -> Optional[Path]:
+def latest_revision_dir(revisions_dir: Optional[Path]) -> Optional[Path]:
     """当前修订轮次目录：轮次号最大者（同号取 mtime 最新）。
 
     必须按轮次号取，不能按 glob 顺序：R2 刚建骨架时 R1 的回复信仍然是完整的，
     取到 R1 就会把「第 2 轮还没开始」报成「回复信已写」。
     命名不规范的目录退化为按 mtime 取最新，总比不报强。
     """
-    if not revisions_dir.exists():
+    if revisions_dir is None or not revisions_dir.exists():
         return None
     rounds = revision_round_dirs(revisions_dir)
     if rounds:
@@ -328,9 +373,9 @@ def detect_status(project_root: Path) -> dict:
 
     文件级阶段感知优先顺序（按代码执行顺序）：
       正文一字未写且无任何进展证据 → 准备期（内容类检查不跑）
-      tag 含 -submitted + review/revisions/ 非空 → 修订期
-      write/export/ 投稿包就绪 → 投稿期（细分已投稿审稿中 / 投稿包更新待提交 / 待打 tag 首次提交）
-      tag 含 -submitted + review/revisions/ 空 + review/sessions/ 空 → 退稿重投（写作期）
+      tag 含 -submitted + export/<目标>/R<n>/ 非空 → 修订期
+      export/ 投稿包就绪 → 投稿期（细分已投稿审稿中 / 投稿包更新待提交 / 待打 tag 首次提交）
+      tag 含 -submitted + 无返修轮次 + review/sessions/ 空 → 退稿重投（写作期）
       review/sessions/ 非空 → 审查期
       以上均不匹配 → 写作期（默认）
 
@@ -342,15 +387,22 @@ def detect_status(project_root: Path) -> dict:
     # 路径
     paper_md = project_root / "write" / "paper.md"
     sessions_dir = project_root / "review" / "sessions"
-    revisions_dir = project_root / "review" / "revisions"
-    export_dir = project_root / "write" / "export"
+    export_dir = export_dir_of(project_root)
+    packages = export_package_dirs_of(project_root)
+
+    # 修订轮次直接放在投稿包内（export/<目标>/R<n>/）。当前包按配置
+    # [submission] active 解析；未配置且多包时，退到「唯一含 R<n> 的包」。
+    revisions_dir = current_package(project_root, active_submission_target(project_root))
+    rev_packages = [p for p in packages if revision_round_dirs(p)]
+    if revisions_dir is None or (revisions_dir not in rev_packages and rev_packages):
+        revisions_dir = rev_packages[0] if rev_packages else None
 
     def _has_real_entries(d: Path) -> bool:
         """目录存在且含真实业务条目（忽略 .gitkeep / .DS_Store 等隐藏占位文件）。"""
         return d.exists() and any(not p.name.startswith(".") for p in d.iterdir())
 
     has_sessions = _has_real_entries(sessions_dir)
-    has_revisions = _has_real_entries(revisions_dir)
+    has_revisions = bool(rev_packages)
     has_paper = paper_md.exists()
 
     def rel(p):
@@ -396,11 +448,11 @@ def detect_status(project_root: Path) -> dict:
             "next_step": "先填 write/research-plan.md 的研究问题与方法，再写 paper.md 的第一节",
         }
 
-    # 有 revisions/ 目录 + 项目有投稿历史 → 修订期
+    # 投稿包内有 R<n>/ 轮次 + 项目有投稿历史 → 修订期
     # 不依赖最新 tag 是否含 -submitted（最新 tag 可能是 -revised 等）
-    if has_revisions and sub_info and sub_info["has_submitted_ever"]:
+    if has_revisions and revisions_dir is not None and sub_info and sub_info["has_submitted_ever"]:
         tag_info = latest_tag_info()
-        evidence = ["review/revisions/"]
+        evidence = [str(revisions_dir.relative_to(project_root).as_posix()) + "/"]
         if tag_info:
             evidence.append("tag:" + tag_info["tag"])
         # 当前轮次取轮次号最大者，不取 glob 首个：R2 刚建骨架时若取到 R1 的完整
@@ -451,9 +503,8 @@ def detect_status(project_root: Path) -> dict:
     # 投稿包就绪（包内有稿件副本，或单源后包内有导出产物）→ 投稿期（无论是否有投稿历史）
     if has_submission_evidence(project_root):
         # 检查投稿包状态
-        submit_subdirs = [d for d in export_dir.iterdir() if d.is_dir() and not d.name.startswith(".")] if export_dir.exists() else []
         candidates: list[tuple[Path, Path | None]] = []
-        for d in submit_subdirs:
+        for d in packages:
             m = d / "submission_manuscript.md"
             if m.exists():
                 candidates.append((d, m))
@@ -534,7 +585,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage_label": f"已投稿至 {active['journal']}（tag: {active['tag']}），审稿中",
                     "evidence": evidence,
                     "checks": ["--stage review", "--stage submission"],
-                    "next_step": "等待期刊审稿意见；若收到返修意见创建 review/revisions/R1/ 开始修订",
+                    "next_step": f"等待期刊审稿意见；若收到返修意见在 `{export_dir.name}/{active['journal']}/R1/` 开始修订",
                 }
             elif active["status_kind"] == "updated":
                 return {
@@ -564,7 +615,7 @@ def detect_status(project_root: Path) -> dict:
                     "next_step": f"确认投稿包完整性 → 打 git tag ({project_root.name}-v1.0-{active['journal']}-submitted) → 提交期刊系统",
                 }
         else:
-            evidence = ["write/export/ (incomplete)"]
+            evidence = [f"{export_dir.name}/ (incomplete)"]
             return {
                 "stage": "投稿期",
                 "substage": "incomplete",

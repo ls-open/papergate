@@ -268,12 +268,12 @@ def test_writes_inside_artifact_areas_accepted(tmp_path):
         name: demo
         description: "测试技能"
         writes:
-          - write/export/
+          - export/
           - references/notes/
         """)
     report = load_skills([(tmp_path, "framework")])
     assert report.errors == []
-    assert "write/export/" in report.skills[0].writes
+    assert "export/" in report.skills[0].writes
 
 
 def test_required_skill_missing_is_error(tmp_path):

@@ -228,7 +228,7 @@ class TestCheckEndToEnd(unittest.TestCase):
         try:
             shutil.copytree(FIXTURE, tmp, dirs_exist_ok=True)
             # 移除投稿包痕迹：自动检测命中写作期（--fix 修空行属写作期检查）
-            shutil.rmtree(tmp / "write" / "export", ignore_errors=True)
+            shutil.rmtree(tmp / "export", ignore_errors=True)
             paper = tmp / "write" / "paper.md"
             original = paper.read_text(encoding="utf-8")
             paper.write_text(original + "\n\n\n\n\nExtra paragraph for fix test.\n", encoding="utf-8")

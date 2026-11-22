@@ -24,7 +24,7 @@ from _support import copy_fixture as _copy_fixture, ctx_for as _ctx_for  # noqa:
 pytestmark = pytest.mark.stage_review
 
 def _ms(tmp: Path) -> Path:
-    return tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+    return tmp / "export" / "sage-open" / "submission_manuscript.md"
 
 def _err_msgs(cr):
     return [i["message"] for i in cr.error_items]

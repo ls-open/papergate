@@ -93,7 +93,7 @@ def test_single_source_package_without_copy_is_submission_stage():
     """
     root = _project("# 1. Introduction\n\n正文。\n")
     try:
-        pkg = root / "write" / "export" / "cur-psychol"
+        pkg = root / "export" / "cur-psychol"
         pkg.mkdir(parents=True)
         (pkg / "正文.docx").write_bytes(b"x")
         assert detect_status(root)["stage"] == "投稿期"
@@ -105,7 +105,7 @@ def test_empty_package_dir_is_incomplete_submission():
     """空包目录不算就绪：投稿期、但标 incomplete（沿用既有语义）。"""
     root = _project("# 1. Introduction\n\n正文。\n")
     try:
-        (root / "write" / "export" / "cur-psychol").mkdir(parents=True)
+        (root / "export" / "cur-psychol").mkdir(parents=True)
         st = detect_status(root)
         assert st["stage"] == "投稿期"
         assert st["substage"] == "incomplete"

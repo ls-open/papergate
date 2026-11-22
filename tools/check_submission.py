@@ -94,7 +94,7 @@ def check_submission_tag(ctx, ) -> CheckResult:
 
     for target in untagged:
         cr.add(False, {"target": target, "tags": tags, "tagged_targets": sorted(tagged)},
-               error=(f"投稿包 `write/export/{target}/` 已就绪但尚无对应标签，投稿动作未完成。"
+               error=(f"投稿包 `export/{target}/` 已就绪但尚无对应标签，投稿动作未完成。"
                       f"投稿动作 = 打标签：`git tag {ctx.root_dir.name}-v1.0-{target}-submitted`"
                       "（版本号按目标各自起算，每个目标首投均为 v1.0）"),
                severity="major",
@@ -106,28 +106,28 @@ def check_submission_tag(ctx, ) -> CheckResult:
     return cr
 
 def check_export_structure(ctx, ) -> CheckResult:
-    """write/export/ 目录与结构（合并自 export_dir + export_structure）：
+    """export/ 目录与结构（合并自 export_dir + export_structure）：
     投稿期目录缺失 → error + 自动创建；根目录只允许子目录（无 stray 文件）。"""
-    cr = CheckResult("write/export/ 目录与结构校验")
+    cr = CheckResult("export/ 目录与结构校验")
     if not ctx.export_dir.exists():
         if is_submission_period(ctx):
             cr.add(False, {"exists": False},
-                   error="write/export/ 不存在（投稿包未创建，投稿期必须存在）",
+                   error="export/ 不存在（投稿包未创建，投稿期必须存在）",
                    severity="major",
-                   action={"type": "auto", "target": "write/export/",
-                           "instruction": "创建 write/export/ 目录（mkdir -p write/export）"})
+                   action={"type": "auto", "target": "export/",
+                           "instruction": "创建 export/ 目录（mkdir -p export）"})
         else:
-            cr.add(True, detail={"note": "write/export/ 不存在"})
+            cr.add(True, detail={"note": "export/ 不存在"})
         return cr
 
     stray_files = [f for f in ctx.export_dir.iterdir() if f.is_file() and f.name not in (".gitkeep", ".DS_Store")]
     if stray_files:
         file_list = ", ".join(f.name for f in stray_files)
         cr.add(False, {"stray_files": [f.name for f in stray_files]},
-               error=f"write/export/ 根目录下不应直接放置文件（{file_list}）。文件应放在对应子目录下",
+               error=f"export/ 根目录下不应直接放置文件（{file_list}）。文件应放在对应子目录下",
                severity="major",
-               action={"type": "confirm", "target": "write/export/",
-                       "instruction": f"将 {'/'.join(f.name for f in stray_files)} 移出 write/export/ 根目录。投稿包放在 <目标>/ 下"})
+               action={"type": "confirm", "target": "export/",
+                       "instruction": f"将 {'/'.join(f.name for f in stray_files)} 移出 export/ 根目录。投稿包放在 <目标>/ 下"})
     else:
         cr.add(True, detail={"note": "无 stray 文件"})
     return cr
@@ -170,7 +170,7 @@ def check_export_freshness(ctx, ) -> CheckResult:
     """
     cr = CheckResult("投稿包产物新鲜度（docx 晚于内容源与格式要求）")
     if not ctx.export_dir.exists():
-        cr.add(True, detail={"note": "write/export/ 不存在，跳过产物新鲜度检查"})
+        cr.add(True, detail={"note": "export/ 不存在，跳过产物新鲜度检查"})
         return cr
 
     pkg = active_package(ctx)
@@ -269,7 +269,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     单源改造后 `write/paper.md` 是唯一内容源，交付稿不再另存一份
     `submission_manuscript.md`。因此本检查只确认「当前包可以导出/提交」：
 
-    1. `write/export/` 下有投稿包目录；
+    1. `export/` 下有投稿包目录；
     2. 能选出**唯一当前包**（`[submission] active` 指定，或未配置且只有一个包）；
        多包并存却未指定 active → error，并给出配置写法；
     3. `write/paper.md` 存在（导出与提交的唯一内容源）。
@@ -287,13 +287,13 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     packages = export_package_dirs(ctx)
     if not packages:
         cr.add(False, {"exists": False},
-               error=("投稿期要求当前投稿包就绪，但 write/export/ 下没有投稿包目录。"
-                      "导出交付稿到 `write/export/<目标>/` 后再提交"),
+               error=("投稿期要求当前投稿包就绪，但 export/ 下没有投稿包目录。"
+                      "导出交付稿到 `export/<目标>/` 后再提交"),
                severity="major",
-               action={"type": "confirm", "target": "write/export/",
+               action={"type": "confirm", "target": "export/",
                        "instruction": ("创建投稿包目录并导出："
                                        "papergate.py export write/paper.md "
-                                       "-f <格式要求.txt> -o write/export/<目标>/<名>.docx")})
+                                       "-f <格式要求.txt> -o export/<目标>/<名>.docx")})
         return cr
 
     configured = (ctx.project_config or {}).get("submission_active") or ""
@@ -303,7 +303,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
                        f"active = {packages[0].name}\n"
                        f"targets = {', '.join(p.name for p in packages)}")
         cr.add(False, {"packages": [p.name for p in packages], "active": ""},
-               error=(f"write/export/ 下有多个投稿包（{names}），无法确定当前投稿包。"
+               error=(f"export/ 下有多个投稿包（{names}），无法确定当前投稿包。"
                       "请在 .papergate_config 指定当前目标：\n" + config_hint),
                severity="major",
                action={"type": "confirm", "target": ".papergate_config",
@@ -314,7 +314,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     if pkg is None:
         cr.add(False, {"packages": [p.name for p in packages], "active": configured},
                error=(f"配置的当前投稿包 `[submission] active = {configured}` 在 "
-                      f"write/export/ 下不存在（现有：{names}）。修正配置或创建该目标包"),
+                      f"export/ 下不存在（现有：{names}）。修正配置或创建该目标包"),
                severity="major",
                action={"type": "confirm", "target": ".papergate_config",
                        "instruction": f"把 [submission] active 改为现有目标之一（{names}）"})
@@ -581,7 +581,7 @@ def check_submission_requirements_archive(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "非投稿期，跳过投稿要求存档检查"})
         return cr
     if not ctx.export_dir.exists():
-        cr.add(True, detail={"note": "write/export/ 不存在，跳过投稿要求存档检查"})
+        cr.add(True, detail={"note": "export/ 不存在，跳过投稿要求存档检查"})
         return cr
 
     pkg = active_package(ctx)
@@ -635,7 +635,7 @@ def check_generation_log(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "非投稿期，跳过投稿留痕检查"})
         return cr
     if not ctx.export_dir.exists():
-        cr.add(True, detail={"note": "write/export/ 不存在，跳过投稿留痕检查"})
+        cr.add(True, detail={"note": "export/ 不存在，跳过投稿留痕检查"})
         return cr
 
     pkg = active_package(ctx)

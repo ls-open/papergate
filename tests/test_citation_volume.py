@@ -186,7 +186,7 @@ class TestJournalVolume(unittest.TestCase):
         cfg = tmp / ".papergate_config"
         cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[citation]\ntotal_max = 60\n",
                        encoding="utf-8")
-        ms = tmp / "write" / "export" / "sage-open" / "submission_manuscript.md"
+        ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
         ms.write_text("# 1. Introduction\n\n" + " ".join(f"[@k{i}]" for i in range(60)) + "\n",
                       encoding="utf-8")
         ctx = _ctx_for(tmp)

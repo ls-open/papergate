@@ -1,8 +1,11 @@
-"""修订期检查：`review/revisions/` 轮次目录的完备性。
+"""修订期检查：投稿包内 `R<n>/` 轮次目录的完备性。
+
+修订轮次直接放在当前投稿包下（`export/<目标>/R<n>/`）——返修是跟着一次投稿
+走的，换刊改投时整包归档，轮次记录自然跟着走。
 
 修订期是核心状态机的一个阶段（ARCHITECTURE §3.2），流程写在
 `standards/submission/submission.md §三`。但在本检查项出现之前，`check` 对
-`review/revisions/` **零校验**（只有 `review/sessions/` 有检查，且由审查技能提供）：
+返修轮次目录**零校验**（只有 `review/sessions/` 有检查，且由审查技能提供）：
 核心负责判定的阶段，其唯一产物没有任何确定性兜底。
 
 这里只做四件确定性的事——件在不在、槽位填没填、登记自不自洽：
@@ -67,7 +70,7 @@ def _load_revision_manifest(round_dir: Path) -> dict | None:
 def check_revision_dirs(ctx, ) -> CheckResult:
     """修订目录完备性：回复信 / 期刊来信 / 占位是否填完 / 轮次登记是否自洽。
 
-    非修订期（`review/revisions/` 不存在或为空）→ 静默不适用，不给任何提示。
+    非修订期（定位不到投稿包，或包内无 `R<n>/`）→ 静默不适用，不给任何提示。
 
     severity 分档的理由是确定性不同：
     - **error**：`response_letter.md` 缺失、`revision.json` 轮次与目录名矛盾
@@ -75,24 +78,26 @@ def check_revision_dirs(ctx, ) -> CheckResult:
     - **warning**：缺期刊来信（可能只存在邮箱里）、占位未填（进度事实，不阻塞提交）、
       缺 `revision.json` 或其中 commit 解不开（可能来自浅克隆/手工目录）
     """
-    cr = CheckResult("修订目录完备性（review/revisions/）")
+    cr = CheckResult("修订目录完备性（export/<目标>/R<n>/）")
 
-    if not ctx.revisions_dir.exists():
-        cr.add(True, detail={"note": "无 review/revisions/，非修订期"})
+    if ctx.revision_root is None:
+        cr.add(True, detail={"note": "未定位到投稿包（无 export/ 或多包未指定 active），跳过"})
         return cr
 
-    rounds = revision_round_dirs(ctx.revisions_dir)
-    others = [d for d in ctx.revisions_dir.iterdir()
-              if d.is_dir() and not d.name.startswith(".") and d not in rounds]
+    rounds = revision_round_dirs(ctx.revision_root)
+    # 只挑「R 开头但格式不对」的目录：包内其他子目录（如 archive/、figures/）
+    # 与轮次无关，不该被这里当成命名错误。
+    others = [d for d in ctx.revision_root.iterdir()
+              if d.is_dir() and not d.name.startswith(".")
+              and d.name.upper().startswith("R") and d not in rounds]
     if not rounds and not others:
-        cr.add(True, detail={"note": "review/revisions/ 为空，非修订期"})
+        cr.add(True, detail={"note": "包内无 R<n>/ 轮次目录，非修订期"})
         return cr
     if others:
-        # 只报「这一轮没被核对」这一覆盖缺口；命名规范本身由审查技能的
-        # review_dir_naming 负责，不在这里重复判一遍。
+        rel_pkg = ctx.revision_root.relative_to(ctx.root_dir).as_posix()
         cr.add(True,
                {"unchecked_dirs": [str(d.relative_to(ctx.root_dir)) for d in others]},
-               warning=("review/revisions/ 下有目录不是 `R<n>` 开头，本轮未核对其内容："
+               warning=(f"{rel_pkg}/ 下有目录不是 `R<n>` 格式，本轮未核对其内容："
                         + "、".join(d.name for d in others)
                         + "（status 与 revision_dirs 都按 `R<n>` 认）"),
                severity="minor")

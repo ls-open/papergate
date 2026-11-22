@@ -421,7 +421,7 @@ def check_top_dirs(ctx, ) -> CheckResult:
         cr.add(True, {"dir": d.name, "exists": exists, "level": "expected"},
                warning=f"目录 {d.name}/ 不存在（项目推进后会创建）" if not exists else None,
                # target 必须是 autofix 认得的**规范目录记号**（_fix_mkdir 只按
-               # "results/" / "write/export/" 分派到 ctx 路径，故须走 ctx 而非裸 mkdir，
+               # "results/" / "export/" 分派到 ctx 路径，故须走 ctx 而非裸 mkdir，
                # 否则自定义 results_dir 的项目会被写错位置）。此处原写 "results/figures"
                # 不在分派表内 → 该自动修复恒不生效、被记成 skipped（静默失效）。
                action={"type": "auto", "target": "results/",
@@ -434,7 +434,7 @@ def check_top_dirs(ctx, ) -> CheckResult:
     if not is_framework_repo(ctx):
         allowed = {
             ctx.write_dir.name, ctx.scripts_dir.name, ctx.results_dir.name,
-            ctx.review_dir.name, "references", "data", "processed", "tmp",
+            ctx.review_dir.name, ctx.export_dir.name, "references", "data", "processed", "tmp",
             # 项目本地技能目录：技能系统扫描 `<项目>/skills/`（同名覆盖框架技能），
             # 不在这里放行的话，按文档装一个技能反而会被判成结构违规。
             "skills",
@@ -457,8 +457,8 @@ def _path_matches(rel: str, pattern: str) -> bool:
     """按**整段**匹配相对路径：`*` 只吃一段，不跨 `/`。
 
     直接用 `fnmatch(path, pattern)` 不行——它的 `*` 会跨目录分隔符，
-    于是 `write/export/*/submission_manuscript.md` 会连
-    `write/export/cur-psychol/backup/submission_manuscript.md` 一起放行，
+    于是 `export/*/R*/response_letter.md` 会连
+    `export/cur-psychol/R1/backup/response_letter.md` 一起放行，
     恰好漏掉"包内再嵌一层"这种最需要被发现的错位。
     """
     rel_parts = rel.split("/")
@@ -485,14 +485,15 @@ def check_artifact_contract(ctx, ) -> CheckResult:
         return cr
 
     write = ctx.write_dir.name
-    rev = ctx.revisions_dir.relative_to(ctx.root_dir).as_posix()
     exp = ctx.export_dir.relative_to(ctx.root_dir).as_posix()
+    # 返修轮次的契约位置写通用模式 `export/*/R*/`，不绑定当前 active 包：
+    # 契约是「文件只许出现在这类位置」，多包并存或尚未指定 active 时同样成立。
     contracts: list[tuple[str, tuple[str, ...]]] = [
         ("paper.md", (f"{write}/paper.md",)),
         ("research-plan.md", (f"{write}/research-plan.md",)),
-        ("response_letter.md", (f"{rev}/R*/response_letter.md",)),
-        ("revision.json", (f"{rev}/R*/revision.json",)),
-        ("journal_letter.*", (f"{rev}/R*/journal_letter.*",)),
+        ("response_letter.md", (f"{exp}/*/R*/response_letter.md",)),
+        ("revision.json", (f"{exp}/*/R*/revision.json",)),
+        ("journal_letter.*", (f"{exp}/*/R*/journal_letter.*",)),
         ("submission_manuscript.md", (f"{exp}/*/submission_manuscript.md",)),
         ("submission_requirements.md", (f"{exp}/*/submission_requirements.md",)),
         ("generation_log.md", (f"{exp}/*/generation_log.md",)),

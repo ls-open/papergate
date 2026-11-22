@@ -256,7 +256,7 @@ def _fix_config_py(ctx) -> bool:
 def _fix_mkdir(ctx, target: str) -> bool:
     """通用目录创建修复。
 
-    **target 契约**：只认下面列出的规范记号（"results/" / "write/export/"），
+    **target 契约**：只认下面列出的规范记号（"results/" / "export/"），
     因为创建走 ctx 路径属性而非裸路径——项目可在 .papergate_config 自定义
     results_dir / write_dir，写死相对路径会把目录建到错误位置。
     新增目录自动修复目标时，**检查侧发什么 target 与这里认什么必须同时改**：
@@ -264,20 +264,20 @@ def _fix_mkdir(ctx, target: str) -> bool:
     return False → 被 run_autofix 记成 skipped，自动修复永不生效。
 
     Args:
-        target: action_item 的 target 字段（如 "results/" 或 "write/export/"）
+        target: action_item 的 target 字段（如 "results/" 或 "export/"）
     Returns: True if created, False if already exists or creation failed.
     """
     try:
         if target == "results/":
             ctx.results_dir.mkdir(parents=True, exist_ok=True)
             ctx.figures_dir.mkdir(parents=True, exist_ok=True)
-        elif target == "write/export/":
+        elif target == "export/":
             ctx.export_dir.mkdir(parents=True, exist_ok=True)
         else:
             # 未知 target = 检查侧与修复侧的契约漂移（曾发生：top_dirs 发
             # "results/figures" 而本表只认 "results/"，自动修复静默失效）。
             # 静默 return False 会被读成"无需修复"，故显式打到 stderr 留下痕迹。
-            print(f" ⚠ _fix_mkdir 不认识的 target: {target!r}（仅支持 results/、write/export/）",
+            print(f" ⚠ _fix_mkdir 不认识的 target: {target!r}（仅支持 results/、export/）",
                   file=sys.stderr)
             return False
         return True
