@@ -703,6 +703,10 @@ CONFIG_SCHEMA = {
     "project": {
         "name", "has_data", "has_scripts", "primary_language",
         "write_dir", "scripts_dir", "results_dir", "notes_dir", "pdfs_dir", "bib_file",
+        # 项目自留路径：框架不读、不判、长期保留的文件/目录（见 standards/system.md
+        # 「文件的三类归属」）。仅在自留物**不得不**落在框架严格校验的位置（项目根、
+        # write/ 根）时需要登记；放在 review/、write/ 子目录、export/<目标>/ 内不必登记。
+        "extra_paths",
     },
     "document": {"kind"},
     "zotero": {"collection_key", "collection_name"},
@@ -776,5 +780,11 @@ def load_config(project_root: Path) -> dict:
             t.strip() for t in
             re.split(r"[,\s]+", config.get("submission", "targets", fallback=""))
             if t.strip()
+        ],
+        # 项目自留路径（相对项目根，逗号/换行分隔）。空列表 = 未声明。
+        "extra_paths": [
+            p.strip().strip("/") for p in
+            re.split(r"[,\n]+", config.get("project", "extra_paths", fallback=""))
+            if p.strip()
         ],
     }

@@ -247,10 +247,12 @@ class TestSubmissionManuscript(unittest.TestCase):
             self.assertEqual(cr.error_items, [], f"含 csl 且无图引用不应报错: {cr.error_items}")
             # 声明件无法自动判定 → 投稿期**单条**上位概念提醒：不列清单、不按文体分流。
             # 还原护栏：本条数上限锁死"最多一条"，防止再长出第二个分支／第二串清单。
-            msgs = [w["message"] for w in cr.warning_items]
-            self.assertEqual(len(msgs), 1, f"应只有一条声明件提醒: {msgs}")
-            self.assertIn("声明件", msgs[0])
-            self.assertNotIn("独创性声明 / 授权使用", msgs[0], "不该枚举声明件清单")
+            decl = [w["message"] for w in cr.warning_items if "声明件" in w["message"]]
+            self.assertEqual(len(decl), 1, f"应只有一条声明件提醒: {decl}")
+            self.assertNotIn("独创性声明 / 授权使用", decl[0], "不该枚举声明件清单")
+            # 另允许一条「包内仍有旧副本」的迁移提示（本用例手工建了副本）
+            self.assertTrue(any("submission_manuscript.md" in w["message"]
+                                for w in cr.warning_items))
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -265,7 +267,8 @@ class TestSubmissionManuscript(unittest.TestCase):
             ctx.stage = "submission"
             cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [])
-            self.assertEqual(cr.warning_items, [], "包含声明节时不应抛出声明件警告")
+            self.assertFalse(any("声明件" in w["message"] for w in cr.warning_items),
+                             "包含声明节时不应抛出声明件警告")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 

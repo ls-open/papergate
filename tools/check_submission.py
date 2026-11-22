@@ -331,9 +331,19 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
 
     cr.add(True, {"package": rel_pkg, "paper": "write/paper.md"})
 
+    # 兼容期遗留：单源之后包内不应再有投稿副本。它不是「多一个文件」，而是同一份内容
+    # 的第二个真相源——改了源稿没同步副本，两边就分叉（dissertation 曾整代相差）。
+    legacy_copy = pkg / "submission_manuscript.md"
+    if legacy_copy.is_file():
+        cr.add(True, {"legacy_copy": str(legacy_copy.relative_to(ctx.root_dir))},
+               warning=f"{rel_pkg}/ 内仍有 `submission_manuscript.md`（单源之前的投稿副本）。"
+                       f"单源后应删除它，直接由 `write/paper.md` 导出；保留会让同一份内容有两个真相源",
+               severity="minor",
+               action={"type": "confirm", "target": str(legacy_copy.relative_to(ctx.root_dir)),
+                       "instruction": "删除该副本，用 `papergate.py export write/paper.md` 直接生成交付稿"})
+
     # 声明件提醒：源稿 + 包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
     main_content = read_file(ctx.paper_md)
-    legacy_copy = pkg / "submission_manuscript.md"
     copy_content = read_file(legacy_copy) if legacy_copy.is_file() else ""
     has_decl = (bool(_DECLARATION_KEYWORD_RE.search(main_content))
                 or bool(_DECLARATION_KEYWORD_RE.search(copy_content)))

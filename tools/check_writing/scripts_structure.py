@@ -360,6 +360,10 @@ def check_write_dir_clean(ctx, ) -> CheckResult:
         return cr
     # 允许的 .md 文件（投稿包已移至项目根 export/，不在此目录）
     allowed_md = {"paper.md", "research-plan.md"}
+    # 项目自留的 write/ 根层 md（[project] extra_paths，如 `write/notes.md`）
+    allowed_md |= {p.split("/", 1)[1] for p in ctx.project_config.get("extra_paths", [])
+                   if p.startswith("write/") and p.endswith(".md")
+                   and p.count("/") == 1}
     stray = []
     for f in ctx.write_dir.glob("*.md"):
         if f.name in allowed_md:

@@ -738,6 +738,26 @@ class TestTopDirs(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(pk.parent, ignore_errors=True)
 
+    def test_extra_paths_allow_root_entries(self):
+        """项目自留路径：[project] extra_paths 声明的根层目录/文件放行。"""
+        tmp = _copy_fixture()
+        pk = _fake_papergate_tree()
+        try:
+            ctx = _ctx_for(tmp)
+            ctx.skill_dir = pk / "skills"
+            ctx.papergate_dir = tmp / ".." / "external_papergate"
+            (tmp / "notes").mkdir(parents=True, exist_ok=True)
+            (tmp / "NOTES.md").write_text("# 自留\n", encoding="utf-8")
+            ctx.project_config["extra_paths"] = ["notes/", "NOTES.md"]
+            cr = check.check_top_dirs(ctx)
+            self.assertFalse(
+                any("设计外目录" in e["message"] or "散落文件" in e["message"]
+                    for e in cr.error_items),
+                f"已声明的自留路径不应报结构违规: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.rmtree(pk.parent, ignore_errors=True)
+
     def test_good_root_project_files_allowed(self):
         """README / 依赖清单 / 构建文件是项目级文件，不是散落物。"""
         tmp = _copy_fixture()

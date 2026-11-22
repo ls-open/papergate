@@ -26,6 +26,31 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 四阶段（写作/审查/投稿/修订）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
 
+### 1.1 文件的三类归属
+
+框架对文件的校验强度，取决于它**是不是框架认识的**。三类：
+
+| 类别 | 判据 | 典型位置 | 校验强度 |
+|:--|:--|:--|:--|
+| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`references.bib`、`export/<目标>/` 的产物与要求存档、`results/`、`scripts/`、`review/sessions/`、`export/<目标>/R<n>/` | **强**：位置错即 error（`artifact_contract`），内容格式有专门检查 |
+| **项目自留** | 长期保留、框架不读不判 | 对标记录、答辩材料、方法论笔记、过程审计——放 `review/`、`write/` 的子目录、`export/<目标>/` 内 | **弱**：不校验内容与命名；不进项目根层与 `write/` 根层 |
+| **临时** | 阶段性产物，可清理 | `tmp/` | 不校验，git 忽略 |
+
+**为什么不要求登记自留文件**：不可能提前知道一个项目会长出什么（对标记录、答辩包、审稿问答、外部模板……）。要求登记等于逼人为每个新文件先设计一次归属，反过来限制使用。**自留物的默认答案是"放在已有目录的语义位置"**，不是"新建一个筐"。
+
+**默认不放行的只有两处**：项目根层（`top_dirs` 查设计外目录与散落文件）与 `write/` 根层的散落 `.md`（`write_dir_clean`）。这两处是"结构契约"的第一屏，散落物会让目录失去可读性。
+
+**逃生阀**：自留物确实必须放在这两处时，在 `.papergate_config` 声明：
+
+```ini
+[project]
+extra_paths = notes/, write/notes.md
+```
+
+框架按根层第一段放行（`notes/` 放行根层那个目录，`write/notes.md` 放行 write 根层那个文件）。**这是唯一为「未注册文件」开的配置，不当万能豁免用**——多数自留物放 `review/` 或 `write/` 子目录即可，无需声明。
+
+**注册物的反向约束不因自留区放松**：名为 `paper.md` / `research-plan.md` / `response_letter.md` / `revision.json` / `journal_letter.*` / `submission_requirements.md` / `generation_log.md` 的文件一旦存在，必须落在契约位置；放错地方不是「没检查到」，而是 `artifact_contract` 的 error。
+
 ---
 
 ## 二、跨模块共用的坐标系

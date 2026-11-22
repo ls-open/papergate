@@ -439,6 +439,12 @@ def check_top_dirs(ctx, ) -> CheckResult:
             # 不在这里放行的话，按文档装一个技能反而会被判成结构违规。
             "skills",
         }
+        # 项目自留路径（[project] extra_paths）：框架不认识、但项目长期保留的东西。
+        # 只按根层第一段匹配——声明 `notes/` 即允许根层那个目录，声明 `NOTES.md` 即
+        # 允许那个文件。这是「结构即契约」的唯一逃生阀，不鼓励滥用：review/、
+        # write/ 子目录、export/<目标>/ 内的自留物本来就无需登记。
+        extra_roots = {(p.split("/")[0]) for p in ctx.project_config.get("extra_paths", []) if p}
+        allowed |= {name for name in extra_roots if not Path(name).suffix}
         for d in sorted(ctx.root_dir.iterdir()) if ctx.root_dir.exists() else []:
             if d.is_dir() and not d.name.startswith(".") and d.name not in allowed:
                 cr.add(False, {"dir": d.name, "design_scope": sorted(allowed)},
@@ -452,6 +458,7 @@ def check_top_dirs(ctx, ) -> CheckResult:
         # 东西。隐藏文件（.papergate_config / .gitignore 等）是配置，不查。
         root_files = {"README.md", "AGENTS.md", "requirements.txt",
                       "pyproject.toml", "Makefile", "LICENSE", "CITATION.cff"}
+        root_files |= extra_roots
         for f in sorted(ctx.root_dir.iterdir()) if ctx.root_dir.exists() else []:
             if f.is_file() and not f.name.startswith(".") and f.name not in root_files:
                 cr.add(False, {"file": f.name, "design_scope": sorted(root_files)},

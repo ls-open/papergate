@@ -1683,6 +1683,15 @@ class TestWriteDirClean(unittest.TestCase):
         self.assertTrue(cr.warning_items, "write/ 下非预期 .md 应告警")
         self.assertTrue(any("非预期" in w["message"] for w in cr.warning_items))
 
+    def test_extra_paths_allows_declared_md(self):
+        """项目自留的 write/ 根层 md：[project] extra_paths 声明后放行。"""
+        tmp = _copy_fixture()
+        (tmp / "write" / "notes.md").write_text("# 方法论笔记", encoding="utf-8")
+        ctx = _ctx_for(tmp)
+        ctx.project_config["extra_paths"] = ["write/notes.md"]
+        cr = check.check_write_dir_clean(ctx)
+        self.assertEqual(cr.warning_items, [], f"已声明的自留文件不应告警: {cr.warning_items}")
+
 class TestConfigPy(unittest.TestCase):
     def test_good_config_py_present(self):
         tmp = _copy_fixture()
