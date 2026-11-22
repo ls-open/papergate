@@ -532,8 +532,10 @@ def check_header_wrap(ctx, ) -> CheckResult:
         need_kw = True if single_source else (yaml_keywords or src_has_keywords)
         need_abs = True if single_source else (yaml_abstract or src_has_abstract)
         if single_source:
-            # 单源后标题与参考文献标题也必须是样式行（YAML 写这两项会被预检挡下）
-            if not _has_style_line(content, "title"):
+            # 单源后标题与参考文献标题也必须是样式行（YAML 写这两项会被预检挡下）。
+            # 学位论文例外：题目在封面，正文从摘要起，不在正文里重复。
+            is_dissertation = (ctx.project_config.get("doc_kind") or "").strip().lower() == "dissertation"
+            if not _has_style_line(content, "title") and not is_dissertation:
                 _fail("title_missing", {"style_line": "论文标题"},
                       "缺少 `%% 论文标题` 样式行——单源模式下论文标题必须写在正文",
                       "在稿件开头补一行：\n%% 论文标题 <论文标题>")

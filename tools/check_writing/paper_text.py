@@ -259,12 +259,21 @@ def check_paper_md_frontmatter(ctx, ) -> CheckResult:
     # 单源之后标题也可以写成 `%% 论文标题`（引擎只认这一种；YAML title 会被预检挡下）
     has_style_title = bool(style_line_values(content, {"论文标题", "Title"}))
     has_title = has_yaml_title or has_style_title
-    cr.add(has_title, {"field": "title", "exists": has_title,
-                       "via": "yaml" if has_yaml_title else ("style" if has_style_title else None)},
-           error="paper.md 缺少论文标题：YAML `title:` 或 `%% 论文标题 <标题>` 二者其一" if not has_title else None,
-           severity="major" if not has_title else None,
-           action={"type": "confirm", "target": "paper.md:frontmatter",
-                   "instruction": "在 paper.md 顶部加一行 `%% 论文标题 <真实标题>`（AI 从论文内容/研究方案推断真实标题，禁止用占位符），并删除正文里的裸文本标题或 `# 标题`；YAML `title:` 是旧写法，md-to-word 只认样式行"} if not has_title else None)
+    is_dissertation = (ctx.project_config.get("doc_kind") or "").strip().lower() == "dissertation"
+    if has_title:
+        cr.add(True, {"field": "title", "exists": True,
+                      "via": "yaml" if has_yaml_title else "style"})
+    elif is_dissertation:
+        # 学位论文的题目在封面（学校模板另给），正文从摘要起，不在正文里重复题目。
+        # 强制要求 `%% 论文标题` 会把题目塞进摘要页，正是「削足适履」。
+        cr.add(True, {"field": "title", "exists": False,
+                      "note": "学位论文正文不写题目（题目在封面与摘要页页眉）"})
+    else:
+        cr.add(False, {"field": "title", "exists": False},
+               error="paper.md 缺少论文标题：YAML `title:` 或 `%% 论文标题 <标题>` 二者其一",
+               severity="major",
+               action={"type": "confirm", "target": "paper.md:frontmatter",
+                       "instruction": "在 paper.md 顶部加一行 `%% 论文标题 <真实标题>`（AI 从论文内容/研究方案推断真实标题，禁止用占位符），并删除正文里的裸文本标题或 `# 标题`；YAML `title:` 是旧写法，md-to-word 只认样式行"})
 
     # link-citations / reference-section-title 是 Quarto 时代字段：md-to-word 只认
     # bibliography 与 csl，前者缺失时预检会挡；这两项留着无害但不该强制。
@@ -376,7 +385,9 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         # 非空、非 # 开头、非表格/列表/引用 → 可能是裸文本标题
         # 容忍：表格行 |...|、列表 - / * / 编号 1. 、引用 >、注释 <!--、图片 ![、
         # 围栏 ```、YAML 残留 ---（架构图/摘要要点等合法前置内容）
-        if (stripped.startswith(("|", "-", "*", ">", "<!--", "![", "```", "~~~", "%%"))
+        # 块级短代码 `{{< pagebreak >}}` / `{{< toc >}}` / `{{< section … >}}`
+        # 在单源稿件里是合法的前置/分节指令，不是裸文本。
+        if (stripped.startswith(("|", "-", "*", ">", "<!--", "![", "```", "~~~", "%%", "{{<"))
                 or stripped == "---"
                 or re.match(r"^\d+[.)]\s", stripped)):
             continue

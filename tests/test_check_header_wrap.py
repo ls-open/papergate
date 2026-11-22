@@ -236,6 +236,28 @@ class TestHeaderStyleLines(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_dissertation_body_without_title_is_ok(self):
+        """学位论文题目在封面、正文从摘要起：缺 `%% 论文标题` 不构成错误。
+
+        强制要求会把论文题目塞进摘要页，与学校模板（摘要页只有「摘　要」）冲突。
+        """
+        tmp = _copy_fixture()
+        try:
+            for stale in (tmp / "export").glob("**/submission_manuscript.md"):
+                stale.unlink()
+            (tmp / "write" / "paper.md").write_text(
+                "---\nbibliography: references.bib\n---\n\n"
+                "%% 摘要标题 摘　要\n\n%% 摘要 摘要正文。\n\n"
+                "%% 关键词 关键词1；关键词2\n\n# 1 绪论\n\n正文。\n\n"
+                "%% 参考文献标题 参考文献\n",
+                encoding="utf-8")
+            ctx = _ctx_for(tmp)
+            ctx.project_config["doc_kind"] = "dissertation"
+            cr = check_submission.check_header_wrap(ctx)
+            self.assertEqual(cr.error_items, [], f"学位论文正文不写题目: {cr.error_items}")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

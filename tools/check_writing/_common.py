@@ -50,10 +50,20 @@ def caption_lines(body: str, word: str) -> list[tuple[int, str]]:
     for line in body.split("\n"):
         s = line.strip()
         if s and not s.startswith(("|", "!", "#", ">")):
+            content = s
+            # 单源题注写成 `%% 表格题注 表 3-1 …` / `%% 图片题注 图 1 …`：
+            # 去掉样式名后再按同一套「词表 + 编号开头」判定。`%% 表注 注：…`
+            # 不以编号开头，自然不算题注。
+            if s.startswith("%%"):
+                m_style = re.match(r"^%%\s*\S+\s+(.*)$", s)
+                if not m_style:
+                    offset += len(line) + 1
+                    continue
+                content = m_style.group(1).strip()
             lead = len(line) - len(line.lstrip())
-            if re.match(rf"^(?:{word})\s*\d+(?:[-.]\d+)?\.?\s*\S", s) \
-                    and not _looks_like_sentence(s):
-                out.append((offset + lead, s))
+            if re.match(rf"^(?:{word})\s*\d+(?:[-.]\d+)?\.?\s*\S", content) \
+                    and not _looks_like_sentence(content):
+                out.append((offset + lead, content))
         offset += len(line) + 1
     return out
 
@@ -253,6 +263,9 @@ def caption_defs_refs(body: str, word: str, *, chap_ref_re, plain_ref_re,
         line_start = 0 if line_start == -1 else line_start + 1
         line_end = body.find("\n", m.start())
         line = body[line_start:len(body) if line_end == -1 else line_end]
+        # `%%` 样式行是排版指令（题注/表注/摘要等），不是正文引用
+        if line.lstrip().startswith("%%"):
+            return True
         # 独立题注行（非加粗写法）
         if line_start in cap_offsets:
             return True

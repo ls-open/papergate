@@ -1006,6 +1006,17 @@ class TestTableReferences(unittest.TestCase):
         self.assertTrue(cr.warning_items, "中文论文引用未定义表应告警")
         self.assertTrue(any("表 2" in w["message"] for w in cr.warning_items))
 
+    def test_zh_style_line_caption_accepted(self):
+        """单源题注写 `%% 表格题注`：算定义，且样式行本身不算正文引用。"""
+        tmp = _copy_fixture_zh()
+        _write_paper(tmp, "# 3 研究设计\n\n如表 3-1 所示。\n\n"
+                         "%% 表格题注 表 3-1 研究假设汇总\n\n"
+                         "| 假设 | 内容 |\n|:--|:--|\n| H1 | x |\n\n"
+                         "%% 表注 注：N=100。\n")
+        cr = check.check_table_references(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"样式行题注应算定义: {cr.warning_items}")
+        self.assertEqual(cr.error_items, [])
+
     def test_good_zh_chapter_table_def_and_cite(self):
         # 章式编号：无表的章（1/2）不告警，有表的章内连续且引用闭环 → 零告警
         tmp = _copy_fixture_zh()
