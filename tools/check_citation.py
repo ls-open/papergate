@@ -1067,11 +1067,15 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
         # 与引用标准对齐（citation-standards.md：被引 none > 0 → 暂停审查交用户决策）：
         # 写作期给 warning 提醒；审查门禁（严格语境）升为 error，
         # 防带着证据缺口进审计。审查门禁运行时 ctx.stage 是含 "review" 的 list。
-        strict = isinstance(ctx.stage, list) and "review" in ctx.stage
         n_none = inventory["by_level"]["none"]
         n_pct = n_none / inventory["total_citekeys"] * 100
+        # 证据缺口是确定性事实，但"有缺口就不能进入审查"是政策，不是事实：
+        # 作者可能已按 PDF 逐句核过。审查期只加重提示，不阻塞——引文审计在
+        # none > 0 时暂停由审查协议自己判，不靠这条检查替它做决定。
+        strict = isinstance(ctx.stage, list) and "review" in ctx.stage
         if strict:
-            cr.add(False, error=f"被引条目存在 {n_none} 个证据缺口（none 级，占 {n_pct:.0f}%）——审查期要求补笔记或 abstract 后重跑（引文审计暂停条件）",
+            cr.add(True, warning=(f"被引条目存在 {n_none} 个证据缺口（none 级，占 {n_pct:.0f}%）"
+                                  "——进入引文审计前建议补齐笔记或 abstract，或确认已按 PDF 人工核过"),
                    severity="major")
         else:
             cr.add(True, warning=f"被引条目存在 {n_none} 个证据缺口（none 级，占 {n_pct:.0f}%）。AI 应提醒用户补齐笔记或 abstract，或删除无证据引用；引文审计会在 none > 0 时暂停")

@@ -658,16 +658,17 @@ class TestEvidenceLevel(unittest.TestCase):
         self.assertTrue(any("证据缺口" in m and "Smith2020" in m for m in messages), messages)
         self.assertFalse(any("Zeta2025" in m for m in messages), f"未引用条目不应计入证据缺口: {messages}")
 
-    def test_review_stage_none_errors(self):
-        # 修复 C：审查/投稿期（门禁语境）none>0 升为 error，与引文审计暂停条件对齐
+    def test_review_stage_none_warns_not_errors(self):
+        # 证据缺口是事实，但「有缺口不能进审查」是政策——作者可能已按 PDF 人工核过。
+        # 审查期只加重提示，不阻塞（引文审计暂停由审查协议自己判）。
         tmp = _copy_fixture()
         (tmp / "write" / "references.bib").write_text(_BIB_NO_ABSTRACT, encoding="utf-8")
         _clear_notes(tmp)
         ctx = _ctx_for(tmp)
         ctx.stage = ["review"]
         cr = check.check_evidence_level(ctx)
-        self.assertTrue(cr.error_items, "审查期存在 none 级证据缺口必须报错（审计暂停条件）")
-        self.assertTrue(any("证据缺口" in e["message"] for e in cr.error_items))
+        self.assertEqual(cr.error_items, [], f"审查期证据缺口不应阻塞: {cr.error_items}")
+        self.assertTrue(any("证据缺口" in w["message"] for w in cr.warning_items))
 
     def test_writing_stage_none_stays_warning(self):
         # 修复 C 回退：写作期 none>0 仍是 warning（不阻塞写作）
