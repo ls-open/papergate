@@ -1407,14 +1407,29 @@ def main():
     # 不自动搬动——挪走技能运行必需的文件会制造更难查的问题。
     project_root = find_project_root(Path.cwd())
     is_skill_cmd = cmd not in COMMANDS
+    skill_spec = _skill_for_command(cmd) if is_skill_cmd else None
+    # 声明区与默认落点都按**提供命令的技能**取名：命令名（export）与技能名
+    # （md-to-word-academic）不一定相同，按命令名查会漏掉 writes 声明。
+    skill_name = skill_spec.name if skill_spec is not None else cmd
     if project_root is not None:
         env["PAPERGATE_PROJECT_ROOT"] = str(project_root)
-        env["PAPERGATE_SKILL_OUT"] = str(project_root / "tmp" / "skills" / cmd)
+        env["PAPERGATE_SKILL_OUT"] = str(project_root / "tmp" / "skills" / skill_name)
     before = _git_changed_paths(project_root) if (is_skill_cmd and project_root) else set()
     proc = subprocess.run([sys.executable, str(target)] + sys.argv[2:], env=env)
     if is_skill_cmd and project_root is not None:
         _report_undeclared_skill_output(project_root, cmd, before)
     sys.exit(proc.returncode)
+
+
+def _skill_for_command(cmd: str):
+    """执行某命令的技能（按 manifest.commands 反查，不假定命令名 == 技能名）。"""
+    try:
+        for spec in _skill_report().skills:
+            if any(c.name == cmd for c in getattr(spec, "commands", ())):
+                return spec
+    except Exception:
+        return None
+    return None
 
 
 def _git_changed_paths(project_root: Path) -> set[str]:
@@ -1440,14 +1455,9 @@ def _report_undeclared_skill_output(project_root: Path, cmd: str, before: set[st
     changed = after - before
     if not changed:
         return
-    writes: tuple[str, ...] = ()
-    try:
-        for spec in _skill_report().skills:
-            if spec.name == cmd:
-                writes = spec.writes
-                break
-    except Exception:
-        writes = ()
+    spec = _skill_for_command(cmd)
+    writes: tuple[str, ...] = spec.writes if spec is not None else ()
+    skill_name = spec.name if spec is not None else cmd
     undeclared = [p for p in sorted(changed)
                   if not any(p == w.rstrip("/") or p.startswith(w) for w in writes)]
     if not undeclared:
@@ -1455,7 +1465,7 @@ def _report_undeclared_skill_output(project_root: Path, cmd: str, before: set[st
     print("提示：以下文件由技能写出，但不在其声明的产物区内：", file=sys.stderr)
     for p in undeclared:
         print(f"  - {p}", file=sys.stderr)
-    print(f"  技能的默认落点是 tmp/skills/{cmd}/；属项目物证请显式提升到契约目录，"
+    print(f"  技能的默认落点是 tmp/skills/{skill_name}/；属项目物证请显式提升到契约目录，"
           f"属中间物请移入该目录或删除。", file=sys.stderr)
 
 

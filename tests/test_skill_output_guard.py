@@ -15,7 +15,8 @@ def test_undeclared_output_reported(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(
         papergate, "_skill_report",
         lambda: SimpleNamespace(skills=[
-            SimpleNamespace(name="demo", writes=("tmp/skills/demo/", "write/references.bib")),
+            SimpleNamespace(name="demo", writes=("tmp/skills/demo/", "write/references.bib"),
+                            commands=(SimpleNamespace(name="demo"),)),
         ]),
     )
     papergate._report_undeclared_skill_output(tmp_path, "demo", set())
@@ -37,7 +38,8 @@ def test_declared_output_not_reported(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(
         papergate, "_skill_report",
         lambda: SimpleNamespace(skills=[
-            SimpleNamespace(name="demo", writes=("tmp/skills/demo/",)),
+            SimpleNamespace(name="demo", writes=("tmp/skills/demo/",),
+                            commands=(SimpleNamespace(name="demo"),)),
         ]),
     )
     papergate._report_undeclared_skill_output(tmp_path, "demo", set())
