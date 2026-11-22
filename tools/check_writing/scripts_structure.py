@@ -16,8 +16,8 @@ def check_results_manifest(ctx, ) -> CheckResult:
     规范（data-flow.md §1.3）：管线脚本结尾调用 scripts/pipe_meta.py 的
     finalize_manifest()，自动在 results/manifest.json 登记产出、脚本、输入依赖、
     与生成时间。任一依赖在登记后内容变更 → warning（管线过期，
-    需重跑）。git_head 仅作溯源信息，不参与过期判定——脚本自身也在 deps 中登记
-    （size+mtime 快判 + sha256 权威确认），提交/换分支触碰 mtime 不误报。
+    需重跑）。脚本自身也在 deps 中登记（size+mtime 快判 + sha256 权威确认），
+    提交/换分支触碰 mtime 不误报。
     `papergate record` 留档过的条目视为定稿，不做过期检测。
 
     旧 manifest（无 kind 或 无 env 字段）按 analysis / 静默跳过处理。脚本计数只统计

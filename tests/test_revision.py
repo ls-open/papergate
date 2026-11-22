@@ -274,13 +274,12 @@ class TestCheckRevisionDirs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d), git=True)
             import subprocess
-            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(root),
-                                  capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "tag", "base-tag"], cwd=str(root), check=True)
             r = _round(root)
             (r / "response_letter.md").write_text(FILLED, encoding="utf-8")
             (r / "journal_letter.pdf").write_bytes(b"%PDF-1.4\n")
             (r / "revision.json").write_text(
-                json.dumps({"round": 1, "journal": "cur-psychol", "base_commit": head}),
+                json.dumps({"round": 1, "journal": "cur-psychol", "base_tag": "base-tag"}),
                 encoding="utf-8")
             cr = self._cr(root)
             self.assertEqual(cr.errors, [], cr.errors)
@@ -314,7 +313,20 @@ class TestCheckRevisionDirs(unittest.TestCase):
             cr = self._cr(root)
             self.assertTrue(any("轮次" in e and "不一致" in e for e in cr.errors), cr.errors)
 
-    def test_unresolvable_base_commit_warns(self):
+    def test_unresolvable_base_tag_warns(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = _project(Path(d), git=True)
+            r = _round(root)
+            (r / "response_letter.md").write_text(FILLED, encoding="utf-8")
+            (r / "journal_letter.eml").write_bytes(b"Subject: decision\n")
+            (r / "revision.json").write_text(
+                json.dumps({"round": 1, "base_tag": "deadbeef"}), encoding="utf-8")
+            cr = self._cr(root)
+            self.assertEqual(cr.errors, [], cr.errors)
+            self.assertIn("解不开", "\n".join(cr.warnings))
+
+    def test_legacy_base_commit_only_warns_and_skips(self):
+        """旧登记只有 base_commit、没有 base_tag：warning 后跳过，不按新格式校验。"""
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d), git=True)
             r = _round(root)
@@ -324,7 +336,9 @@ class TestCheckRevisionDirs(unittest.TestCase):
                 json.dumps({"round": 1, "base_commit": "deadbeef"}), encoding="utf-8")
             cr = self._cr(root)
             self.assertEqual(cr.errors, [], cr.errors)
-            self.assertIn("解不开", "\n".join(cr.warnings))
+            joined = "\n".join(cr.warnings)
+            self.assertIn("旧格式", joined)
+            self.assertNotIn("解不开", joined, "旧格式应跳过起点校验，而不是当作坏 tag 报错")
 
 
 class TestRevisionNew(unittest.TestCase):
@@ -350,21 +364,21 @@ class TestRevisionNew(unittest.TestCase):
             self.assertTrue(state["exists"])
             self.assertFalse(state["written"], "生成的骨架本来就不该算已写")
 
-    def test_journal_and_base_commit_from_submitted_tag(self):
+    def test_journal_and_base_tag_from_submitted_tag(self):
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d), git=True)
             import subprocess
             subprocess.run(["git", "tag", "demo-proj-v1.0-cur-psychol-submitted"],
                            cwd=str(root), check=True)
-            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(root),
-                                  capture_output=True, text=True).stdout.strip()
             self.assertEqual(self._run(root, "new", "R1"), 0)
-            manifest = json.loads(
-                (root / "export" / "cur-psychol" / "R1" / "revision.json")
-                .read_text(encoding="utf-8"))
+            round_dir = root / "export" / "cur-psychol" / "R1"
+            manifest = json.loads((round_dir / "revision.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["journal"], "cur-psychol")
             self.assertEqual(manifest["base_tag"], "demo-proj-v1.0-cur-psychol-submitted")
-            self.assertEqual(manifest["base_commit"], head)
+            self.assertNotIn("base_commit", manifest)
+            self.assertIn(
+                "demo-proj-v1.0-cur-psychol-submitted",
+                (round_dir / "response_letter.md").read_text(encoding="utf-8"))
 
     def test_never_overwrites_existing_content(self):
         with tempfile.TemporaryDirectory() as d:

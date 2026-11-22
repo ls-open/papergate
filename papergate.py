@@ -1144,7 +1144,6 @@ def record_cmd(args: list[str]):
 
     count = 0
     matched = set()
-    now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     for rel_out, entry in entries.items():
         if not all_targets:
@@ -1173,7 +1172,6 @@ def record_cmd(args: list[str]):
             entry["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(out_mtime))
         except OSError:
             pass
-        entry["confirmed_at"] = now_iso
         # 废止的旧标记：frozen/recorded 曾是"永久豁免"，一次确认即让该产物此后
         # 脚本再改也不再告警；确认只应对齐指纹，不该静音后续变更。
         for legacy in ("frozen", "frozen_at", "recorded", "recorded_at"):

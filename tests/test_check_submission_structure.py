@@ -199,6 +199,7 @@ class TestCslPath(unittest.TestCase):
                 "## 适配项\n…\n", encoding="utf-8")
             cr = check_submission.check_generation_log(ctx)
             self.assertEqual(cr.errors, [], "缺小节不应阻断")
+            self.assertEqual(cr.ok, cr.total, "缺小节应计入通过（仅 warning）")
             self.assertTrue(any("缺小节" in w["message"] for w in cr.warning_items))
 
     def test_generation_log_skipped_outside_submission(self):

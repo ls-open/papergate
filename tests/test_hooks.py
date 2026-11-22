@@ -599,12 +599,11 @@ class TestRecordCommand(unittest.TestCase):
             out = buf.getvalue()
             self.assertIn("已留档 1 项", out)
 
-            # 留档只对齐指纹：不写 frozen/recorded（永久豁免已废止），记 confirmed_at
+            # 留档只对齐指纹：不写 frozen/recorded（永久豁免已废止）
             updated = json.loads(manifest_path.read_text(encoding="utf-8"))
             entry = updated["entries"]["results/table1.csv"]
             self.assertNotIn("frozen", entry)
             self.assertNotIn("recorded", entry)
-            self.assertIn("confirmed_at", entry)
             # generated_at 校正为产物自身 mtime，而非本次确认时刻
             self.assertNotEqual(entry["generated_at"], "2026-08-01T00:00:00Z")
             self.assertEqual(
@@ -679,8 +678,8 @@ class TestRecordCommand(unittest.TestCase):
                 self.assertIn("已留档 1 项", buf.getvalue())
 
                 data = json.loads(manifest_path.read_text(encoding="utf-8"))
-                self.assertIn("confirmed_at", data["entries"]["results/summary.csv"])
-                self.assertNotIn("confirmed_at", data["entries"]["results/model_summary.csv"])
+                # 只动指定条目：未指定的 model_summary 保持原样（deps 仍为 None）
+                self.assertIsNone(data["entries"]["results/model_summary.csv"]["deps"])
                 # 验证写入末尾有换行符（原子写入契约）
                 self.assertTrue(manifest_path.read_text(encoding="utf-8").endswith("\n"))
 
@@ -690,7 +689,6 @@ class TestRecordCommand(unittest.TestCase):
                     pk.record_cmd(["./results/model_summary.csv"])
                 self.assertIn("已留档 1 项", buf2.getvalue())
                 data2 = json.loads(manifest_path.read_text(encoding="utf-8"))
-                self.assertIn("confirmed_at", data2["entries"]["results/model_summary.csv"])
                 self.assertIsInstance(data2["entries"]["results/model_summary.csv"]["deps"], dict)
 
                 # 3. 一次指定多个产物：两个都要登记（旧版只取 args[0]，第二个被静默丢弃）

@@ -6,7 +6,7 @@
 
 替代 submission.md §三 第 1 步里手工的 `mkdir -p` + `touch`：
 
-- `revision.json` 登记轮次 / 目标期刊 / 投稿版 tag 与 commit——增量复审的
+- `revision.json` 登记轮次 / 目标期刊 / 投稿版 tag——增量复审的
   `--since` 起点、后续标签命名都从这里取，不必再从回复信正文里抄
 - `response_letter.md` 按 submission.md §三 的格式生成骨架，占位写成 `<待填>`
   这类 `lib_config.revision_letter_state` 认得出的槽位（槽位还在 = 没写完，
@@ -32,7 +32,6 @@ from lib_config import (
     export_dir_of,
     find_project_root,
     project_tags,
-    run_git,
 )
 
 ROUND_ARG_RE = re.compile(r"^R?(\d+)$", re.I)
@@ -52,7 +51,7 @@ LETTER_SKELETON = """\
 |:---|:---|
 | 目标期刊 | {journal} |
 | 投稿包 | `export/{journal_dir}/` |
-| 投稿版 commit | `{base_commit}`（tag `{base_tag}`） |
+| 投稿版 tag | `{base_tag}` |
 | 收到意见日期 | `{letter_received}` |
 | 决定类型 | `<待填：Major / Minor Revision>` |
 | 修订后标签 | `<项目名>-v<主>.<次>-{journal_dir}-revised-R{round}` |
@@ -100,7 +99,7 @@ LETTER_SKELETON = """\
 | 每条意见都有对应回复 | ⬜ |
 | 每条「已修改」都能在 diff 中找到位置 | ⬜ |
 | 数据类改动已重跑产物（`record` 留档） | ⬜ |
-| 受影响的审计模块已增量复审（`audit-diff --since {short_commit}`） | ⬜ |
+| 受影响的审计模块已增量复审（`audit-diff --since {base_tag}`） | ⬜ |
 | 投稿包已重新导出（submission.md §五 全流程） | ⬜ |
 | `generation_log.md` 适配项 / 抽查结论已重写 | ⬜ |
 """
@@ -155,8 +154,6 @@ def revision_new(args: list[str]) -> int:
         print("错误：无法确定投稿目标包。用 --journal <目标> 指定，"
               "或在 .papergate_config 写 [submission] active", file=sys.stderr)
         return 1
-    base_commit = run_git(project_root, ["rev-list", "-n", "1", base_tag]) if base_tag else None
-    base_commit = base_commit or None
     received = opts.date or date.today().isoformat()
 
     package_dir = export_dir_of(project_root) / journal
@@ -174,7 +171,6 @@ def revision_new(args: list[str]) -> int:
         "round": round_no,
         "journal": journal,
         "base_tag": base_tag,
-        "base_commit": base_commit,
         "letter_received": received,
         "created": date.today().isoformat(),
     }
@@ -188,8 +184,6 @@ def revision_new(args: list[str]) -> int:
                           journal=journal or "<目标期刊>",
                           journal_dir=journal or "<目标>",
                           base_tag=base_tag or "<未找到投稿标签>",
-                          base_commit=base_commit or "<未知>",
-                          short_commit=(base_commit or "<commit>")[:8],
                           letter_received=received,
                       ),
                       created, skipped)
@@ -210,7 +204,7 @@ def revision_new(args: list[str]) -> int:
     print(f"  1. 把期刊来信原件重命名为 `journal_letter.pdf`（或 .eml/.docx）后放进 {rel}/")
     print(f"  2. 填 {rel}/{REVISION_LETTER}：清空所有 `<…>` 占位，每条意见一个 ### 小节")
     print(f"  3. 按 submission.md §三 改稿，增量复审以 "
-          f"`audit-diff --since {(base_commit or '<投稿版commit>')[:8]}` 定范围")
+          f"`audit-diff --since {base_tag or '<投稿版tag>'}` 定范围")
     return 0
 
 

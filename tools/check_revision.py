@@ -14,7 +14,7 @@
 2. 期刊来信原件必须在本轮目录内（pdf / 邮件导出 / docx / txt / md；意见原文的唯一物证）
 3. 回复信的模板槽位必须填完（判据与 status 子阶段共用
    `lib_config.revision_letter_state`，同一份事实不做两套解读）
-4. `revision.json` 的轮次号必须与目录名一致，登记的投稿版 commit 必须解得开
+4. `revision.json` 的轮次号必须与目录名一致，登记的投稿版 tag 必须解得开
 
 **不查什么**：回复是否切题、意见是否漏答、改法是否成立——那是审查与人的活，
 超出确定性边界（framework/philosophy.md §五「确定性做硬门禁，模糊性给弱提醒」）。
@@ -171,11 +171,11 @@ def _check_round(ctx, cr: CheckResult, round_dir: Path) -> None:
                        "instruction": f"把决定信 PDF 或邮件原件重命名为 "
                                       f"`{REVISION_JOURNAL_LETTER}.pdf` 后放进本轮目录"})
 
-    # ⑤ 轮次登记：目录名 ↔ revision.json 的轮次号、投稿版 commit
+    # ⑤ 轮次登记：目录名 ↔ revision.json 的轮次号、投稿版 tag
     manifest = _load_revision_manifest(round_dir)
     if manifest is None:
         cr.add(True, {"round_dir": rel_dir, "revision_json": False},
-               warning=(f"{rel_dir}/ 缺 `{REVISION_MANIFEST}`（轮次/期刊/投稿版 commit 未登记）。"
+               warning=(f"{rel_dir}/ 缺 `{REVISION_MANIFEST}`（轮次/期刊/投稿版 tag 未登记）。"
                         "没有它，增量复审的起点只能靠人工从回复信里抄"),
                severity="minor",
                action={"type": "confirm", "target": f"{rel_dir}/{REVISION_MANIFEST}",
@@ -191,14 +191,21 @@ def _check_round(ctx, cr: CheckResult, round_dir: Path) -> None:
                action={"type": "confirm", "target": f"{rel_dir}/{REVISION_MANIFEST}",
                        "instruction": "改登记的 round 或改目录名，使两边一致（以实际轮次为准）"})
 
-    base = manifest.get("base_commit")
-    if not base:
-        cr.add(True, {"round_dir": rel_dir, "base_commit": None},
-               warning=(f"{rel_dir}/{REVISION_MANIFEST} 未登记 base_commit，"
-                        "增量复审无法定位投稿版起点"),
-               severity="minor")
-    elif not run_git(ctx, ["rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"]):
-        cr.add(True, {"round_dir": rel_dir, "base_commit": base},
-               warning=(f"{rel_dir}/{REVISION_MANIFEST} 的 base_commit `{base}` 在本仓库解不开"
+    base_tag = manifest.get("base_tag")
+    if not base_tag:
+        legacy = manifest.get("base_commit")
+        if legacy:
+            cr.add(True, {"round_dir": rel_dir, "base_commit": legacy},
+                   warning=(f"{rel_dir}/{REVISION_MANIFEST} 是旧格式（只有 base_commit，"
+                            "没有 base_tag），本轮跳过起点校验；请手工补登 base_tag"),
+                   severity="minor")
+        else:
+            cr.add(True, {"round_dir": rel_dir, "base_tag": None},
+                   warning=(f"{rel_dir}/{REVISION_MANIFEST} 未登记 base_tag，"
+                            "增量复审无法定位投稿版起点"),
+                   severity="minor")
+    elif not run_git(ctx, ["rev-parse", "--verify", "--quiet", f"{base_tag}^{{commit}}"]):
+        cr.add(True, {"round_dir": rel_dir, "base_tag": base_tag},
+               warning=(f"{rel_dir}/{REVISION_MANIFEST} 的 base_tag `{base_tag}` 在本仓库解不开"
                         "（浅克隆或抄错？），`audit-diff --since` 会失败"),
                severity="minor")

@@ -84,7 +84,7 @@ main                                      ← 唯一分支：单一源稿 + 各�
 
 ```
 export/<目标>/R<轮次>/
-├── revision.json          ← 轮次 / 目标期刊 / 投稿版 tag 与 commit（增量复审的起点）
+├── revision.json          ← 轮次 / 目标期刊 / 投稿版 tag（增量复审的起点）
 ├── response_letter.md     ← 逐条回复，每条意见一个 `### ` 小节
 └── journal_letter.<扩展名> ← 期刊来信原件：决定信 PDF、邮件导出（eml/msg）或 docx/txt/md 摘录
 ```
@@ -99,7 +99,7 @@ export/<目标>/R<轮次>/
 cd <项目> && python3 ../papergate/papergate.py revision new R1
 ```
 
-生成上面两个文件的骨架：`revision.json` 从最新的 `-submitted` 标签取目标期刊与投稿版 commit，`response_letter.md` 的待填位置一律写成 `<待填>` 这类尖括号槽位。**只补缺失文件，不覆盖已有内容**——重跑是安全的。随后把期刊来信原件重命名为 `journal_letter.pdf`（或对应扩展名）放进该目录。
+生成上面两个文件的骨架：`revision.json` 从最新的 `-submitted` 标签取目标期刊与投稿版 tag，`response_letter.md` 的待填位置一律写成 `<待填>` 这类尖括号槽位。**只补缺失文件，不覆盖已有内容**——重跑是安全的。随后把期刊来信原件重命名为 `journal_letter.pdf`（或对应扩展名）放进该目录。
 
 > 槽位还在 = 没写完。`status` 与 `check` 都按这条认：空骨架不会被报成「回复信已写」，落盘当天就能看出这一轮还没动。
 
@@ -119,8 +119,8 @@ AI 主动归纳审稿意见，分类并建议策略：
 ```bash
 # 3a. 按审稿意见修改 write/paper.md
 
-# 3b. 复核改动范围：起点是投稿版 commit（revision.json 的 base_commit）
-git diff --stat <base_commit>..HEAD -- write/paper.md results/ scripts/
+# 3b. 复核改动范围：起点是投稿版 tag（revision.json 的 base_tag）
+git diff --stat <base_tag>..HEAD -- write/paper.md results/ scripts/
 ```
 
 **复审范围由意见类型决定，不整轮重跑**——修订期的复审对象是「相对投稿版改了什么」，
@@ -130,14 +130,14 @@ git diff --stat <base_commit>..HEAD -- write/paper.md results/ scripts/
 |:---------|:-----------|:-----------|
 | 内容修改（补 limitations、改表述、修笔误） | 叙事；改动了引文支撑句再加引文 | 按 diff 逐条对：改到哪些句子，哪些引用挂在那些句子上 |
 | 数据重分析（新 robustness、补统计） | 数值（必）+ 叙事（新数字进正文的说法） | 先重跑管线 → 数值审计按新产物重做受影响条目 |
-| 引用增删 / 换文献 | 引文 | `audit-diff --since <base_commit>` 直接列出支撑句变动的 citekey，只重审这些 |
+| 引用增删 / 换文献 | 引文 | `audit-diff --since <base_tag>` 直接列出支撑句变动的 citekey，只重审这些 |
 | 格式调整（表格 / 参考文献样式） | 格式 | 按 §五 重新导出后核对，不必进四模块 |
 | 大段新增 / 重写（新增一节、重构方法） | 叙事 + 引文（新引用）+ 数值（含新数字时） | 新增节按全新内容审，存量部分按 diff |
 
 装了审查技能时，引文模块的增量范围由工具算：
 
 ```bash
-cd <项目> && python3 ../papergate/papergate.py audit-diff --since <base_commit>
+cd <项目> && python3 ../papergate/papergate.py audit-diff --since <base_tag>
 ```
 
 审查侧怎么登记这一轮、`round.json` 填什么、哪些模块可以沿用上一轮结论，见

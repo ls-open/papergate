@@ -6,7 +6,6 @@
 import pytest
 import json
 import os
-import subprocess
 import unittest
 from pathlib import Path
 
@@ -39,7 +38,6 @@ def _manifest(script: Path, deps: dict | None = None) -> dict:
             "output": "results/out.csv",
             "script": "scripts/analyze_test.py",
             "generated_at": "2026-08-07T00:00:00+00:00",
-            "git_head": None,
             "deps": deps,
             "params": {},
         }
@@ -163,7 +161,6 @@ class TestResultsManifest(unittest.TestCase):
                 "output": "results/missing.csv",
                 "script": "scripts/analyze_test.py",
                 "generated_at": "2026-08-07T00:00:00+00:00",
-                "git_head": None,
                 "deps": {"scripts/analyze_test.py": {"mtime": 0.0, "size": 0}},
                 "params": {},
             }
@@ -192,27 +189,6 @@ class TestResultsManifest(unittest.TestCase):
         self.assertTrue(
             any("过期管线" in w["message"] for w in cr.warning_items),
             f"旧格式条目应按 analysis 检测过期: {[w['message'] for w in cr.warning_items]}",
-        )
-
-    def test_git_head_change_no_warning(self):
-        # git_head 仅作溯源（登记时的代码版本），不参与过期判定：
-        # HEAD 变了但脚本 deps 未变（如只提交了笔记/文档）→ 不应告警
-        tmp = _copy_fixture()
-        script = _setup_with_script(tmp)
-        subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
-        subprocess.run(["git", "add", "-A"], cwd=tmp, check=True)
-        subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
-                        "commit", "-qm", "init"], cwd=tmp, check=True)
-        m = _manifest(script)
-        m["entries"]["results/out.csv"]["git_head"] = "0" * 40  # 模拟登记时的旧 commit
-        (tmp / "results" / "manifest.json").write_text(
-            json.dumps(m, ensure_ascii=False), encoding="utf-8"
-        )
-        ctx = _ctx_for(tmp)
-        cr = check.check_results_manifest(ctx)
-        self.assertEqual(
-            cr.warning_items, [],
-            f"git_head 不一致但脚本未变不应告警: {[w['message'] for w in cr.warning_items]}",
         )
 
     def test_unregistered_result_warns(self):

@@ -635,7 +635,7 @@ def check_generation_log(ctx, ) -> CheckResult:
                 if ln.lstrip().startswith("#")]
     missing = [name for name, alts in GENERATION_LOG_SECTIONS.items()
                if not any(alt in h for h in headings for alt in alts)]
-    cr.add(not missing, {"package_dir": rel_pkg, "missing_sections": missing},
+    cr.add(True, {"package_dir": rel_pkg, "missing_sections": missing},
            warning=(f"{rel_pkg}/generation_log.md 缺小节：{'、'.join(missing)}"
                     "（若用了别的标题写法可忽略）") if missing else None,
            severity="minor")

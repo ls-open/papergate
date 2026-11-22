@@ -14,7 +14,7 @@
 自动登记内容（无需手动填写）：
   - 脚本路径与依赖指纹（管线脚本本身）
   - 输入依赖的指纹（inputs 声明一次，之后每次运行自动刷新）
-  - 运行时间（UTC ISO）、项目 git commit
+  - 运行时间（UTC ISO）
   - 参数（params 原样写入）
 
 检查项 results_manifest 据此检测"管线过期"：任一依赖在登记后发生**内容**变更，
@@ -31,7 +31,6 @@ R 等非 Python 管线脚本可在结尾调用同一登记的 CLI 入口：
 
 import json
 import os
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -63,21 +62,6 @@ def _stat_sig(path: Path) -> dict:
     """
     st = path.stat()
     return {"mtime": st.st_mtime, "size": st.st_size, "hash": _file_digest(path)}
-
-
-def _git_head(project_root: Path):
-    """取项目当前 commit（失败时返回 None，不阻断登记）。"""
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
-            cwd=str(project_root),
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        return out.stdout.strip() or None
-    except Exception:
-        return None
 
 
 def _resolve(project_root: Path, p) -> Path:
@@ -134,7 +118,6 @@ def finalize_manifest(outputs, inputs=None, params=None, project_root=None, scri
     manifest.setdefault("project", project_root.name)
     entries = manifest.setdefault("entries", {})
 
-    git_head = _git_head(project_root)
     for out in outputs:
         op = _resolve(project_root, out)
         if not op.exists():
@@ -146,7 +129,6 @@ def finalize_manifest(outputs, inputs=None, params=None, project_root=None, scri
             "output": rel,
             "script": script_rel,
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "git_head": git_head,
             "deps": deps,
             "params": params or {},
         }
