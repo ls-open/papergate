@@ -704,8 +704,11 @@ def check_paper_forbidden_syntax(ctx, ) -> CheckResult:
                    "instruction": "将 ![[xxx]] 改为 ![描述](../results/figures/xxx.png)（描述需人工确认）；将 [[文献名]] 改为 @citekey（citekey 无法从文献名自动推断，需 AI 查 bib 后人工确认正确 citekey，避免错误引用静默注入）"} if total_wikilinks else None)
     return cr
 
-# ── 外观类检测 helper（check_paper_polish 专用）──
-# 三项合并前各自的检测逻辑原样保留，只是把结果汇总到同一个检查项里报。
+# ── 符号卫生 helper（check_paper_symbols 专用）──
+# 判据只有一条：**不看上下文就能判定是错的**。出现即说明稿源被污染或排版失误，
+# 不需要判断意图。明确排除「AI 偏好的合法写法」——em dash、直角引号、列表密度、
+# 中英间空格：人都这么写、期刊也这么排，按符号抓只会误伤（2026-11 检索结论：
+# 出版方不把任何排版符号作为 AI 判定信号）。
 
 _HR_PATTERN = re.compile(r"^[-*_]{3,}\s*$")
 
@@ -717,15 +720,15 @@ def _strip_frontmatter_block(content: str) -> str:
     收尾 `---` 在 EOF）。裸 `content.find("---", 3)` 不行：遇 BOM 时
     `startswith("---")` 不成立 → frontmatter 被当成正文扫（其中的 `---` 边界会被
     报成分隔线）；遇 frontmatter 内含内联 `---`（如 `title: a --- b`）则切在错误位置。
-    这里仍只做字符串切分，不进 YAML 解析——外观类检查不需要理解 frontmatter 语义，
+    这里仍只做字符串切分，不进 YAML 解析——符号类检查不需要理解 frontmatter 语义，
     只需不把 frontmatter 的 `---` 边界当成正文分隔线。
 
     返回的正文从收尾分隔符后的换行算起（split_frontmatter 把那一个换行吞掉，此处补回
-    一个 \\n）：调用方按此计行号，少一个换行会让报出的 `L<n>` 整体差 1。
-    CRLF 文件补 \\n 而非 \\r\\n 不影响结果——调用方都只按 \\n 分行。
+    一个 \n）：调用方按此计行号，少一个换行会让报出的 `L<n>` 整体差 1。
+    CRLF 文件补 \n 而非 \r\n 不影响结果——调用方都只按 \n 分行。
 
     已知边界（来自 split_frontmatter 本身的定义，全系统一致）：空 frontmatter
-    （`---\\n---\\n`，分隔符之间没有任何内容）不被识别为 frontmatter，那两个 `---`
+    （`---\n---\n`，分隔符之间没有任何内容）不被识别为 frontmatter，那两个 `---`
     会被报成分隔线。这是该输入在全系统其它消费者处的同口径行为，不在此另开特例。
     """
     _, body = split_frontmatter(content)
@@ -739,21 +742,6 @@ def _horizontal_rule_lines(content: str) -> list[int]:
     body = mask_code_fences(mask_comments(_strip_frontmatter_block(content)))  # 排除代码块内的 --- 示例
     return [i for i, line in enumerate(body.split("\n"), 1)
             if _HR_PATTERN.match(line.strip())]
-
-
-def _excessive_blank_gaps(content: str) -> tuple[list[dict], int]:
-    """连续空行（3+ 换行 = 2+ 空行）→ (gaps, 额外空行总数)。
-
-    归一化 CRLF：Windows 编辑过的文件 \\r\\n 会让 \\n{3,} 恒不匹配（\\r 夹在中间）。
-    """
-    content = content.replace("\r\n", "\n")
-    content = mask_comments(content)  # 注释里的空行不算版面问题
-    content = mask_code_fences(content)  # 排除代码块内的连续空行（掩码行非空）
-    gaps = []
-    for m in re.compile(r"\n{3,}").finditer(content):
-        gaps.append({"line": content[:m.start()].count("\n") + 1,
-                     "extra_lines": len(m.group()) - 2})
-    return gaps, sum(g["extra_lines"] for g in gaps)
 
 
 def _punctuation_mix_lines(content: str) -> list[str]:
@@ -784,56 +772,69 @@ def _punctuation_mix_lines(content: str) -> list[str]:
     return issues
 
 
-def check_paper_polish(ctx, ) -> CheckResult:
-    """paper.md 版面整饰（分隔线 / 连续空行 / 中英标点混合）——三项外观类合并
+# (key, 说明, 正则, 修复建议) — 每条都是「出现即缺陷」，不做密度阈值。
+_SYMBOL_RULES = (
+    ("model_marker", "模型内部标记残留",
+     re.compile(r"oaicite|【citation|<\|[^|]*\|>|turn\d+search", re.I),
+     "删除模型输出残留标记"),
+    ("invisible", "不可见字符（零宽/不换行空格/BOM）",
+     re.compile("[\u200b-\u200f\u2060\ufeff\u00a0]"),
+     "删除；词间需要留白时用普通空格"),
+    ("fullwidth_alnum", "全角字母/数字",
+     re.compile(r"[Ａ-Ｚａ-ｚ０-９]"),
+     "改为半角"),
+    ("emoji", "emoji / 装饰符号",
+     re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]"),
+     "删除；正文不用表情符号与装饰符"),
+    ("cjk_halfwidth_punct", "中文后紧跟半角标点",
+     re.compile(r"[\u4e00-\u9fff][,;:?!]"),
+     "改为全角 ，；：？！"),
+    ("cjk_dots", "省略号写成英文点号",
+     re.compile(r"(?<=[\u4e00-\u9fff])\.{3,}|。{3,}"),
+     "改为 ……"),
+)
 
-    合并理由：三者同属「只影响版面观感、不影响 docx 正确性」的外观类——同为
-    非阻塞 warning、同扫同一份稿子、同属逐行地毯式扫描；分列三项只是让报告与
-    action_items 多两条噪音，判定逻辑彼此独立、无共享成本。
 
-    分界线（为什么其余格式类**不**并入本项）：标题层级 / 禁用语法 / 手动
-    References 会直接毁掉导出产物，多引用合并 / p 值写法是审稿人真会挑的学术
-    惯例——那几项按「必须改对」处理（error 级），本项按「观感」处理（warning 级）。
-    即：一条检查是否进本项，看的是**性质**（改不改都不影响评审），不是**文件**
-    （都写在 paper.md 里）。
+def check_paper_symbols(ctx, ) -> CheckResult:
+    """paper.md 符号卫生（分隔线 / 模型标记 / 不可见字符 / 全角字母数字 /
+    emoji / 半角标点 / 省略号 / 行尾标点混合）。
 
-    严重性沿用合并前各自的口径，不因合并收紧：
-      - 分隔线 `---`/`***`/`___`  → minor
-      - 连续空行（2+ 行空行）     → info（唯一可机械修复项，type=auto）
-      - 中英文标点混合            → minor（启发式，需 AI 现场确认）
+    与 `paper_forbidden_syntax`（会毁导出产物的语法）分界：本项只影响稿件洁净度，
+    一律 warning、不阻塞。但与「审美可忽略」不同，这些是**确定性缺陷**——出现即
+    说明有东西混进了稿源（模型标记、复制粘贴污染、输入法没切到中文），不需要判断
+    上下文，因此适合机械扫描。
+
+    不并入本项：连续空行（纯审美，无缺陷信号）；em dash 密度、直角引号、列表
+    密度（人类合法写法，按符号抓必误伤）。
     """
-    cr = CheckResult("paper.md 版面整饰（分隔线 / 连续空行 / 中英标点混合）")
+    cr = CheckResult("paper.md 符号卫生（符号与标点）")
     content = read_file(ctx.paper_md)
     if not content:
-        cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
+        cr.add(True, {"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
-    # `%%` 样式行与注释都是排版指令，不参与版面观感判定
-    content = mask_style_lines(mask_comments(content))
+    # 注释与 `%%` 样式行是排版指令，不参与符号判定；代码块内的示例符号同理
+    masked_no_fence = mask_style_lines(mask_comments(content))
+    masked = mask_code_fences(masked_no_fence)
 
-    # ── 1) 分隔线 ──
+    for key, label, pattern, fix in _SYMBOL_RULES:
+        lines = sorted({masked[:m.start()].count("\n") + 1 for m in pattern.finditer(masked)})
+        where = "、".join(f"L{x}" for x in lines[:8])
+        cr.add(not lines, {key: len(lines), "lines": lines[:5]},
+               warning=f"paper.md 中发现 {len(lines)} 行{label}（{where}）。{fix}" if lines else None,
+               severity="minor" if lines else None,
+               action={"type": "confirm", "target": "paper.md",
+                       "instruction": f"{fix}；涉及 {where}"} if lines else None)
+
+    # ── 分隔线 ──
     hr_lines = _horizontal_rule_lines(content)
     cr.add(len(hr_lines) == 0, {"hr_count": len(hr_lines), "hr_lines": hr_lines},
-           warning=f"paper.md 中发现 {len(hr_lines)} 处分隔线（--- / *** / ___）: L{', '.join(str(x) for x in hr_lines)}。分隔线在学术论文中通常非必要，建议删除" if hr_lines else None,
+           warning=f"paper.md 中发现 {len(hr_lines)} 处分隔线（--- / *** / ___）: L{', '.join(str(x) for x in hr_lines)}。分隔线在学术论文中通常非必要，且紧接段落后会被 Markdown 解析成标题，建议删除" if hr_lines else None,
            severity="minor" if hr_lines else None,
            action={"type": "confirm", "target": "paper.md",
                    "instruction": "删除分隔线行（--- / *** / ___）"} if hr_lines else None)
 
-    # ── 2) 连续空行 ──
-    gaps, total_extra = _excessive_blank_gaps(content)
-    blank_detail: dict = {"excessive_gaps": len(gaps), "total_extra_lines": total_extra}
-    if gaps:
-        blank_detail["gap_lines"] = [g["line"] for g in gaps[:5]]
-    cr.add(len(gaps) == 0, blank_detail,
-           warning=f"paper.md 中发现 {len(gaps)} 处连续空行（共 {total_extra} 行额外空白）。建议整理为单空行保持版面整洁" if gaps else None,
-           severity="info" if gaps else None,
-           action={"type": "auto", "target": "paper.md",
-                   "fix": {"op": "condense_blank_lines"},
-                   "instruction": "将连续空行缩减为 1 行空行"} if gaps else None)
-
-    # ── 3) 中英文标点混合 ──
-    # 收敛边界（存在性审计）：行尾启发式无法 100% 排除代码块/表格/URL 等特殊行，
-    # error(major) 超出确定性边界 → 交 AI 现场确认；禁止加排除词表补丁。
-    punct_lines = _punctuation_mix_lines(content)
+    # ── 行尾中英标点混合 ──
+    punct_lines = _punctuation_mix_lines(masked_no_fence)
     cr.add(len(punct_lines) == 0, {"suspected_lines": punct_lines},
            warning=f"paper.md 中发现可能存在中英文标点混合（{len(punct_lines)} 行，供 AI 现场确认）。中文内容句尾应用 `。` 而非 `.`；英文内容句尾应用 `.` 而非 `。`；代码块/表格/URL 行可能误报，请逐行判断" if punct_lines else None,
            severity="minor" if punct_lines else None,
@@ -841,6 +842,7 @@ def check_paper_polish(ctx, ) -> CheckResult:
                    "instruction": "逐行检查疑似标点混合的行，确认后更正：中文句号用 `。`，英文句号用 `.`；代码块/表格/URL 行确认无误则忽略"} if punct_lines else None)
 
     return cr
+
 
 #: 字面编号引用：`[1]` / `[1,2]` / `[1-3]`（含全角逗号与短横/破折号分隔）。
 #: 每个编号要求 **≥ 1**（`[1-9]\d*`）：文献编号从 1 起，`[0, 1]` 这类数学区间

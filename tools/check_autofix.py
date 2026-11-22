@@ -99,29 +99,6 @@ def run_autofix(ctx, results: dict) -> dict:
           f"{autofix_result['failed']} 失败", file=sys.stderr)
     return autofix_result
 
-def _fix_blank_lines(content: str, item: dict) -> tuple:
-    """将连续空行（3+ 行）缩减为段落间的 1 行空行。
-
-    Returns: (fixed: bool, new_content: str)
-    """
-    original = content
-    content = re.sub(r"\n{4,}", "\n\n", content)
-    return (content != original, content)
-
-def _fix_paper_polish(content: str, item: dict) -> tuple:
-    """paper_polish（外观类合并项）的自动修复：按结构化 `fix.op` 分流。
-
-    本检查含三类子问题，只有连续空行可机械修复——分隔线该不该留、行尾标点
-    该用哪个，都要看句子语义，故只出 type=confirm 项。分流走 fix.op 而不是
-    "check_key 命中就跑固定修复"：否则将来往本检查加第二类可自动修复项时，
-    会静默跑错修复函数。
-
-    Returns: (fixed: bool, new_content: str)
-    """
-    if (item.get("fix") or {}).get("op") == "condense_blank_lines":
-        return _fix_blank_lines(content, item)
-    return (False, content)
-
 def _fix_image_path(content: str, item: dict) -> tuple:
     """修复图片路径不规范（非 ../results/figures/ 前缀）。
 
@@ -291,7 +268,6 @@ def _fix_mkdir(ctx, target: str) -> bool:
 # 必须定义在所有 _fix_* 函数之后（dict 在模块级立即求值）
 _FIX_HANDLERS = {
     "paper_md_frontmatter": ("paper", _fix_frontmatter),
-    "paper_polish": ("paper", _fix_paper_polish),
     "paper_image_files": ("paper", _fix_image_path),
     "paper_references_heading": ("paper", _fix_references_heading),
     "gitattributes": ("file", lambda ctx, item, target: _fix_gitattributes(ctx, item)),

@@ -185,43 +185,6 @@ def test_autofix_unimplemented_key_skipped():
 
 # === paper 类修复（改稿写回：唯一会改动源稿 paper.md 的路径，必须锁死） ===
 
-def test_autofix_blank_lines_condenses():
-    with tempfile.TemporaryDirectory() as td:
-        ctx = _ctx_for(Path(td))
-        ctx.paper_md.parent.mkdir(parents=True)
-        ctx.paper_md.write_text("# T\n\ntext\n\n\n\nmore\n", encoding="utf-8")
-        items = [{
-            "type": "auto", "check_key": "paper_polish",
-            "check_name": "连续空行", "target": "paper.md",
-            "fix": {"op": "condense_blank_lines"},
-            "instruction": "缩减连续空行",
-        }]
-        result = _run_autofix(ctx, items)
-        assert result["fixed"] == 1
-        content = ctx.paper_md.read_text(encoding="utf-8")
-        assert "\n\n\n" not in content  # 3+ 空行被压缩为单空行
-
-
-def test_autofix_paper_polish_unknown_op_skipped():
-    """paper_polish 含多类子问题，只有 fix.op 明确指定才动手。
-
-    回归防线：若改成"check_key 命中就跑固定修复"，将来往本检查加第二类可自动
-    修复项时会静默跑错修复函数——本用例锁死"无 op 不动稿"。
-    """
-    with tempfile.TemporaryDirectory() as td:
-        ctx = _ctx_for(Path(td))
-        ctx.paper_md.parent.mkdir(parents=True)
-        ctx.paper_md.write_text("# T\n\ntext\n\n\n\nmore\n", encoding="utf-8")
-        items = [{
-            "type": "auto", "check_key": "paper_polish",
-            "check_name": "分隔线", "target": "paper.md",
-            "instruction": "删除分隔线",
-        }]
-        result = _run_autofix(ctx, items)
-        assert result["fixed"] == 0
-        assert "\n\n\n" in ctx.paper_md.read_text(encoding="utf-8")  # 稿子未被改动
-
-
 def test_autofix_image_path_rewrites():
     with tempfile.TemporaryDirectory() as td:
         ctx = _ctx_for(Path(td))

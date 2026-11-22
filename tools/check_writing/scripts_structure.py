@@ -376,12 +376,10 @@ def check_write_dir_clean(ctx, ) -> CheckResult:
     for f in ctx.write_dir.glob("*.md"):
         if f.name in allowed_md:
             continue
-        if f.name.startswith("paper-") and f.name.endswith(".md"):
-            continue
         stray.append(f.name)
     if stray:
         cr.add(True, {"stray_files": stray},
-               warning=f"write/ 下有非预期 .md 文件: {', '.join(stray)}（标准文件为 paper.md、paper-{{语言}}.md 翻译版和 research-plan.md，AI 应确认是否为旧版本并归档或删除）",
+               warning=f"write/ 下有非预期 .md 文件: {', '.join(stray)}（根目录只放 paper.md 稿源与 research-plan.md 研究方案；AI 应确认是否为旧版本并归档或删除）",
                severity="minor",
                action={"type": "confirm", "target": f"write/{stray[0]}",
                        "instruction": f"检查 {', '.join(stray)} 是否为旧版本。若是旧版 paper.md，内容应迁移到 paper.md 后删除；若是临时笔记，移到 write/notes/ 或删除。需用户确认"})

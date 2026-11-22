@@ -227,11 +227,12 @@ class TestCheckEndToEnd(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_fixjson_"))
         try:
             shutil.copytree(FIXTURE, tmp, dirs_exist_ok=True)
-            # 移除投稿包痕迹：自动检测命中写作期（--fix 修空行属写作期检查）
+            # 移除投稿包痕迹：自动检测命中写作期（--fix 属写作期检查）
             shutil.rmtree(tmp / "export", ignore_errors=True)
             paper = tmp / "write" / "paper.md"
             original = paper.read_text(encoding="utf-8")
-            paper.write_text(original + "\n\n\n\n\nExtra paragraph for fix test.\n", encoding="utf-8")
+            paper.write_text(original + "\n\n## References\n\nExtra paragraph for fix test.\n",
+                             encoding="utf-8")
             before = paper.read_text(encoding="utf-8")
             res = subprocess.run(
                 [sys.executable, str(CHECK_PY), "--json", "--fix"],
@@ -242,8 +243,7 @@ class TestCheckEndToEnd(unittest.TestCase):
             self.assertIsInstance(data.get("checks"), list)
             after = paper.read_text(encoding="utf-8")
             self.assertNotEqual(after, before, "--fix --json 必须实际执行修复")
-            self.assertLess(after.count("\n\n\n"), before.count("\n\n\n"),
-                            "连续空行应被压缩")
+            self.assertNotIn("## References", after, "正文手动 References 标题应被删除")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

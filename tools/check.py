@@ -100,7 +100,7 @@ from check_writing import (
     check_paper_forbidden_syntax,
     check_paper_image_files,
     check_paper_md_frontmatter,
-    check_paper_polish,
+    check_paper_symbols,
     check_paper_references_heading,
     check_paper_stat_format,
     check_paper_title_hierarchy,
@@ -180,10 +180,10 @@ CHECK_REGISTRY = {
     "paper_forbidden_syntax": (check_paper_forbidden_syntax, "writing"),
     "citation_format": (check_citation_format, "writing"),
     "paper_stat_format": (check_paper_stat_format, "writing"),
-    # 外观类三项（分隔线 / 连续空行 / 中英标点混合）合并为一项：同属"改不改都不
-    # 影响评审"的观感类，均为非阻塞 warning、同扫 paper.md——分列三项只让报告多噪音。
-    # 分界线见 check_paper_polish docstring（性质而非文件决定归属）。
-    "paper_polish": (check_paper_polish, "writing"),
+    # 符号卫生合并为一项：分隔线 / 模型标记 / 不可见字符 / 全角字母数字 / emoji /
+    # 半角标点 / 省略号 / 行尾标点混合——都是"出现即缺陷"的确定性项，均 warning、
+    # 同扫 paper.md。分界线见 check_paper_symbols docstring（性质而非文件决定归属）。
+    "paper_symbols": (check_paper_symbols, "writing"),
     "template_placeholder": (check_template_placeholder, "writing"),
     "research_plan_sections": (check_research_plan_sections, "writing"),
     "write_dir_clean": (check_write_dir_clean, "writing"),

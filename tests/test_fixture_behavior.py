@@ -128,7 +128,7 @@ class TestWritingFormatBehavior(unittest.TestCase):
     """写作期格式类检查 fixture 级样本对（Part 1 覆盖度深化）。
 
     把此前仅"合成仅测"的纯文本/标记检查
-    （paper_polish / paper_forbidden_syntax /
+    （paper_symbols / paper_forbidden_syntax /
      citation_format / paper_title_hierarchy）以及图片相关
     （paper_image_files / figures_naming / figure_dpi）提升到 fixture 级：
       - 好样本：真实 demo_project 当前 paper.md 已是合规写法（路径修复后），断言 0 error
@@ -145,9 +145,9 @@ class TestWritingFormatBehavior(unittest.TestCase):
         cr = check.check_paper_forbidden_syntax(_ctx_for(FIXTURE))
         self.assertEqual(cr.error_items, [], f"fixture 无 :::/wikilink 不应报错: {cr.error_items}")
 
-    def test_good_paper_polish_passes(self):
-        # fixture 是好样本：无分隔线、无连续空行、纯英文标点 → 外观类三项均不得触发
-        cr = check.check_paper_polish(_ctx_for(FIXTURE))
+    def test_good_paper_symbols_passes(self):
+        # fixture 是好样本：无分隔线、无模型标记/不可见字符 → 符号卫生不得触发
+        cr = check.check_paper_symbols(_ctx_for(FIXTURE))
         self.assertEqual(cr.error_items, [], f"fixture 外观类不应报错: {cr.error_items}")
         self.assertEqual(cr.warning_items, [], f"fixture 外观类不应有提示: {cr.warning_items}")
 
@@ -192,8 +192,8 @@ class TestWritingFormatBehavior(unittest.TestCase):
     def test_bad_horizontal_rules_detected(self):
         tmp = _copy_fixture()
         _write_paper(tmp, "# 1. Introduction\n\n正文。\n\n---\n\n## Method\n\n正文。\n\n## References\n")
-        cr = check.check_paper_polish(_ctx_for(tmp))
-        self.assertEqual(cr.error_items, [], "分隔线属外观类，不进 error")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], "分隔线属符号类，不进 error")
         self.assertTrue(any("分隔线" in w["message"] for w in cr.warning_items), "应提示正文分隔线")
 
     def test_bad_citation_adjacent_standalone(self):
@@ -206,18 +206,10 @@ class TestWritingFormatBehavior(unittest.TestCase):
     def test_bad_punctuation_mix_cjk_ending_dot(self):
         tmp = _copy_fixture()
         _write_paper(tmp, "# 1. Introduction\n\n这是一段中文测试句子.\n\n## References\n")
-        cr = check.check_paper_polish(_ctx_for(tmp))
+        cr = check.check_paper_symbols(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [], "标点混合属外观类，不进 error")
         self.assertTrue(any("标点混合" in w["message"] for w in cr.warning_items),
                         "中文句尾用英文句号应提示（AI 现场确认）")
-
-    def test_bad_blank_lines_triple(self):
-        tmp = _copy_fixture()
-        _write_paper(tmp, "# 1. Introduction\n\n正文。\n\n\n\n## Method\n\n正文。\n\n## References\n")
-        cr = check.check_paper_polish(_ctx_for(tmp))
-        self.assertEqual(cr.error_items, [], "连续空行属外观类，不进 error")
-        self.assertTrue(any("连续空行" in w["message"] for w in cr.warning_items),
-                        "应提示连续 3+ 空行")
 
     def test_bad_figure_exists_missing(self):
         # 文件层缺图由 figure_exists 独家报出（契约层不再重复一份存在性判定）

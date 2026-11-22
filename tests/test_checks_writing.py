@@ -2,7 +2,7 @@
 
 每个目标检查给一对（或一组）用例，断言 error_items 空(GOOD)/非空含特征文案(BAD)。
 原先散落在 round2/3/5/6/7/8/9/10/11/13 与 test_checks_correctness_more.py 的写作期检查
-在此集中，已去重（例如 paper_polish / title_hierarchy /
+在此集中，已去重（例如 paper_symbols / title_hierarchy /
 forbidden_syntax / citation_format 曾跨多个 round 重复）。
 """
 import pytest
@@ -91,22 +91,6 @@ We propose a unified framework.
 ## References
 """
 
-# 段落间有 3 个连续空行（4 个换行）
-_PAPER_BLANK = """# Sample Paper
-
-## Introduction
-
-Recent work shows strong results [@Smith2020].
-
-
-
-## Method
-
-We propose a unified framework.
-
-## References
-"""
-
 # 中文句尾用英文句号 → 标点混合
 _PAPER_PUNCT_BAD = """# Sample Paper
 
@@ -139,60 +123,106 @@ Recent work shows strong results [@Smith2020] [@Jones2021].
 ## References
 """
 
-class TestPaperPolish(unittest.TestCase):
-    """外观类三项合并后的检查（分隔线 / 连续空行 / 中英标点混合）。
+class TestPaperSymbols(unittest.TestCase):
+    """符号卫生（确定性缺陷，一律 warning、不阻塞）。
 
-    三项合并为单一注册项 `paper_polish`：合并只改报告的聚合粒度，不改各类判定
-    逻辑，故仍逐类用 message 关键词分流断言——覆盖不因合并而减少。
-    另锁一条合并前就成立的契约：三者一律不进 error（外观问题不阻塞流程）。
+    判据是「不看上下文就能判定是错的」：分隔线会被 Markdown 解析成标题、模型
+    标记是输出残留、不可见字符是复制粘贴污染、全角字母是输入法没切、中文后跟
+    半角标点是标点没切。不抓 em dash / 直角引号 / 列表密度——人类合法写法。
     """
 
     @staticmethod
     def _hits(cr, keyword):
         return [w for w in cr.warning_items if keyword in w["message"]]
 
-    def test_good_clean_paper_no_polish_warning(self):
+    def test_good_clean_paper_no_symbol_warning(self):
         tmp = _copy_fixture()
         _write_paper(tmp, _PAPER_GOOD)
-        cr = check.check_paper_polish(_ctx_for(tmp))
+        cr = check.check_paper_symbols(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [], f"干净稿不应报错: {cr.error_items}")
-        self.assertEqual(cr.warning_items, [], f"干净稿不应有外观提示: {cr.warning_items}")
+        self.assertEqual(cr.warning_items, [], f"干净稿不应有符号提示: {cr.warning_items}")
 
     def test_bad_hr_detected(self):
         tmp = _copy_fixture()
         _write_paper(tmp, _PAPER_HR)
-        cr = check.check_paper_polish(_ctx_for(tmp))
-        self.assertEqual(cr.error_items, [], "分隔线属外观类，不进 error")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], "分隔线属符号类，不进 error")
         hits = self._hits(cr, "分隔线")
         self.assertTrue(hits, f"应提示正文分隔线: {cr.warning_items}")
         self.assertTrue(all(h["severity"] == "minor" for h in hits), "分隔线 severity 应为 minor")
 
-    def test_bad_triple_blank_lines_detected(self):
+    def test_model_marker_detected(self):
         tmp = _copy_fixture()
-        _write_paper(tmp, _PAPER_BLANK)
-        cr = check.check_paper_polish(_ctx_for(tmp))
-        self.assertEqual(cr.error_items, [], "连续空行属外观类，不进 error")
-        hits = self._hits(cr, "连续空行")
-        self.assertTrue(hits, f"应提示连续 3+ 空行: {cr.warning_items}")
-        self.assertTrue(all(h["severity"] == "info" for h in hits), "连续空行 severity 应为 info")
+        _write_paper(tmp, "# T\n\n## Introduction\n\nText [contentReference[oaicite:1]] here.\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "模型内部标记"), f"应提示模型标记残留: {cr.warning_items}")
+
+    def test_invisible_char_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n中文​文本。\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "不可见字符"), f"应提示零宽字符: {cr.warning_items}")
+
+    def test_fullwidth_alnum_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n样本 ＡＢＣ１２３ 条。\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "全角字母"), f"应提示全角字母数字: {cr.warning_items}")
+
+    def test_emoji_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n结论 ✅ 成立。\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "emoji"), f"应提示 emoji: {cr.warning_items}")
+
+    def test_cjk_halfwidth_punct_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n研究表明,该效应显著。\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "半角标点"), f"应提示中文后半角标点: {cr.warning_items}")
+
+    def test_cjk_ellipsis_dots_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n其余细节从略...\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "省略号"), f"应提示英文点号省略号: {cr.warning_items}")
 
     def test_bad_cjk_ending_with_dot(self):
         tmp = _copy_fixture()
         _write_paper(tmp, _PAPER_PUNCT_BAD)
-        cr = check.check_paper_polish(_ctx_for(tmp))
-        self.assertEqual(cr.error_items, [], "标点混合属外观类，不进 error")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], "标点混合属符号类，不进 error")
         hits = self._hits(cr, "标点混合")
         self.assertTrue(hits, f"中文句尾用英文句号应提示: {cr.warning_items}")
         self.assertTrue(all(h["severity"] == "minor" for h in hits),
                         "标点混合 severity 应为 minor（非阻塞提示）")
 
-    def test_three_classes_reported_in_one_run(self):
-        """三类问题同时存在时一次报全（合并的直接收益：一份稿一次扫完）。"""
+    def test_ruleless_style_choices_not_flagged(self):
+        """em dash / 直角引号 / 列表不属本项：人类合法写法，按符号抓必误伤。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n甲—乙与「丙」并列。\n\n- 要点一\n- 要点二\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], f"合法写法不应报错: {cr.error_items}")
+        self.assertEqual(cr.warning_items, [], f"合法写法不应提示: {cr.warning_items}")
+
+    def test_style_line_and_comment_ignored(self):
+        """`%%` 样式行与注释是排版指令，其中的符号不参与判定。
+
+        回归：曾对未掩码的原文做行尾标点判定，把 `%% 摘要 … .` 报成中英标点混合。
+        """
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n%% 摘要 Abstract text ends with a period.\n\n"
+                          "<!-- 注释里的中文句子. -->\n\n## Introduction\n\nText.\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"样式行/注释不应触发: {cr.warning_items}")
+
+    def test_multiple_classes_reported_in_one_run(self):
+        """多类问题同时存在时一次报全。"""
         tmp = _copy_fixture()
         _write_paper(tmp, "# Sample Paper\n\n## Introduction\n\n这是一段中文句子.\n\n\n\n---\n\n## References\n")
-        cr = check.check_paper_polish(_ctx_for(tmp))
-        for keyword in ("分隔线", "连续空行", "标点混合"):
-            self.assertTrue(self._hits(cr, keyword), f"三类应同时报出，缺 {keyword}: {cr.warning_items}")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        for keyword in ("分隔线", "标点混合"):
+            self.assertTrue(self._hits(cr, keyword), f"应同时报出，缺 {keyword}: {cr.warning_items}")
 
 class TestPaperStatFormat(unittest.TestCase):
     def test_good_p_value_formats_pass(self):
@@ -2508,7 +2538,7 @@ class TestNoPaperMd(unittest.TestCase):
         "check_paper_title_hierarchy",
         "check_paper_image_files",
         "check_paper_forbidden_syntax",
-        "check_paper_polish",
+        "check_paper_symbols",
         "check_citation_format",
         "check_paper_stat_format",
         "check_citation_bidirectional",
