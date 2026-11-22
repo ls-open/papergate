@@ -21,11 +21,11 @@
 | standards/writing/data-flow.md | §三 表的产出约定 | 每张表的数据源必须经 table_map.json 显式声明；映射文件缺失报 warning 提示补充 | table_data_closure | — |
 | standards/writing/citation-standards.md | §2.1 键数基准 | 各章引用键数达标，投稿期硬门禁（不达标阻塞投稿） | citation_volume | submission_error |
 | standards/writing/citation-standards.md | §八 文献库防篡改与单向同步 | references.bib 必须纳入 Git 跟踪（未跟踪即报错） | bib_git_tracked | — |
-| standards/submission/submission.md | §五 投稿包生成步骤 | 投稿稿件 submission_manuscript.md 必须存在（存在性 + CSL 路径检查） | submission_manuscript | submission_error |
+| standards/submission/submission.md | §五 投稿包生成步骤 | 单源后不得出现投稿副本 `submission_manuscript.md`（第二真相源）；投稿包与稿件位置由契约检查 | submission_manuscript | submission_error |
 | standards/submission/submission.md | §一 标签策略 | 投稿动作必须有 `<项目名>-vX.Y-<目标>-submitted` 标签（硬闸门） | submission_tag | submission_error |
 | standards/submission/submission.md | §一 标签策略 | 论文标签命名规范（带项目名前缀防冲突） | git_tag_naming | — |
-| papergate/ARCHITECTURE.md | §3.4 投稿分文件架构 | `:::` 等 L2 导出语法只允许在投稿副本（源稿出现即拦截） | paper_forbidden_syntax | — |
-| standards/submission/submission.md | §二 投稿包文件组织与易错点 | 投稿包导出文件过期（源稿更新后未重导）即提示 | export_freshness | — |
+| papergate/ARCHITECTURE.md | §3.4 投稿分文件架构 | 源稿禁止 `:::` 等 L2 导出语法与 wikilink；排版一律用 `%%` 样式行 | paper_forbidden_syntax | — |
+| standards/submission/submission.md | §二 投稿包文件组织与易错点 | 投稿包导出文件过期（源稿更新后未重导）：投稿期阻塞、写作期提示 | export_freshness | submission_error |
 | standards/submission/submission.md | §五 投稿包生成步骤 | 投稿稿件挂载 CSL 的路径必须真实存在 | csl_path | — |
 | standards/submission/submission.md | §五 投稿包生成步骤 | 留痕文件 generation_log.md 存在，且四节齐全 | generation_log | submission_error |
 | standards/writing/citation-standards.md | §一 文献准入分级 | 笔记与 bib 双向闭合（有笔记无 bib 条目等缺口提示） | notes_bib_closure | — |

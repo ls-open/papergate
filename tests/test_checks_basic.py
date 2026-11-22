@@ -246,12 +246,12 @@ def _fake_papergate_tree() -> Path:
     # template（清单须与 check_template_completeness 保持同步，否则"齐全也不通过"）
     template = pk / "template"
     for sub in ("data", "processed", "references/notes", "references/pdfs",
-                "results/figures", "scripts", "write"):
+                "results/figures", "review", "scripts", "write"):
         (template / sub).mkdir(parents=True, exist_ok=True)
     for rel in (".papergate_config", ".gitignore", ".gitattributes", "AGENTS.md",
                 "data/.gitkeep", "processed/.gitkeep",
                 "references/notes/.gitkeep", "references/pdfs/.gitkeep",
-                "results/figures/.gitkeep",
+                "results/figures/.gitkeep", "review/.gitkeep",
                 "write/research-plan.md", "write/paper.md", "write/references.bib",
                 "scripts/__init__.py", "scripts/config.py", "scripts/config.R",
                 "scripts/lib_chart_style.py", "scripts/pipe_meta.py"):

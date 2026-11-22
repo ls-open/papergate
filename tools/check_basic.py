@@ -330,6 +330,7 @@ def check_template_completeness(ctx, ) -> CheckResult:
         "references/notes/.gitkeep",
         "references/pdfs/.gitkeep",
         "results/figures/.gitkeep",
+        "review/.gitkeep",
         "write/research-plan.md",
         "write/paper.md",
         "write/references.bib",
@@ -340,7 +341,7 @@ def check_template_completeness(ctx, ) -> CheckResult:
         "scripts/pipe_meta.py",
     ]
     # 目录单独核：上面的文件都可能在、而某个目录整体丢失（如 results/ 本身）
-    required_dirs = ["data", "processed", "references", "results", "scripts", "write"]
+    required_dirs = ["data", "processed", "references", "results", "review", "scripts", "write"]
 
     for rel in required_files:
         path = template_dir / rel

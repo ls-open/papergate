@@ -902,14 +902,20 @@ def check_template_placeholder(ctx, ) -> CheckResult:
     """检测从模板复制的 placeholder 内容是否已被替换"""
     cr = CheckResult("模板占位符检测（paper.md / research-plan.md 是否仍为模板状态）")
 
-    # paper.md: 检查是否包含模板占位标记
+    # paper.md: 检查是否包含模板占位标记。单源后标题写在 `%% 论文标题` 样式行，
+    # 旧式 `# 论文标题` 也要认——否则新建项目把占位标题直接导出也无人提示。
     if ctx.paper_md.exists():
         content = read_file(ctx.paper_md)
         if content:
-            has_placeholder_title = "# 论文标题" in content
+            style_title = " ".join(style_line_values(content, {"论文标题", "Title"})).strip()
+            has_placeholder_title = (
+                "# 论文标题" in content
+                or (style_title in {"论文标题", "Title"})
+            )
             cr.add(not has_placeholder_title,
                    {"file": "paper.md", "placeholder_title": has_placeholder_title},
-                   error="paper.md 仍包含模板标题 `# 论文标题`，请替换为论文实际标题" if has_placeholder_title else None,
+                   error=("paper.md 仍是模板占位标题（`%% 论文标题 论文标题` 或 `# 论文标题`），"
+                          "请替换为论文实际标题") if has_placeholder_title else None,
                    severity="major" if has_placeholder_title else None)
         else:
             cr.add(False, {"file": "paper.md", "placeholder_title": True},

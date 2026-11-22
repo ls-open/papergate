@@ -467,6 +467,39 @@ def detect_status(project_root: Path) -> dict:
         # 修订期是一个阶段键，它按 STAGE_INHERITS 自带 writing + citation 的检查域
         checks = ["--stage revision"]
         if letter_state["written"]:
+            # 回复信之后的进度投影：paper 是否已改、包内 docx 是否已重导。
+            # 只用 mtime 判先后——status 是投影，不做门禁；投稿包新鲜度另有
+            # git 提交顺序优先的判据（check_submission._is_newer_git）。
+            paper_revised = (paper_md.exists()
+                             and letter.stat().st_mtime < paper_md.stat().st_mtime)
+            newest_docx = None
+            if paper_md.exists():
+                docxs = [p for p in revisions_dir.glob("*.docx")
+                         if not p.name.startswith("~$")]
+                if docxs:
+                    candidate = max(docxs, key=lambda p: p.stat().st_mtime)
+                    if paper_md.stat().st_mtime < candidate.stat().st_mtime:
+                        newest_docx = candidate
+            if newest_docx is not None:
+                evidence.append(rel(newest_docx))
+                return {
+                    "stage": "修订期",
+                    "substage": "revision_exported",
+                    "substage_label": "修订稿已导出，待复核并打 revised 标签",
+                    "evidence": evidence,
+                    "checks": checks + ["--stage review"],
+                    "next_step": ("复核导出件与回复信逐条对应后，打 "
+                                  "`<项目名>-v<主>.<次>-<目标>-revised-R<n>` 标签"),
+                }
+            if paper_revised:
+                return {
+                    "stage": "修订期",
+                    "substage": "revision_drafted",
+                    "substage_label": "回复信已写、正稿已改，待导出",
+                    "evidence": evidence,
+                    "checks": checks + ["--stage review"],
+                    "next_step": "按回复信逐条核对改动，重新导出投稿包",
+                }
             return {
                 "stage": "修订期",
                 "substage": "response_done",
@@ -573,7 +606,7 @@ def detect_status(project_root: Path) -> dict:
             if not active:
                 active = max(parsed, key=lambda x: x["mtime"])
 
-            evidence = [active["manuscript"] or active["journal"] + "/"]
+            evidence = [active["manuscript"] or f"{export_dir.name}/{active['journal']}/"]
             if active["tag"]:
                 evidence.append("tag:" + active["tag"])
 
