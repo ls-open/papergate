@@ -42,7 +42,6 @@ def get_version() -> str:
 sys.path.insert(0, str(TOOLS_DIR))
 from lib_common import (  # noqa: E402
     count_paper_body_words,
-    file_digest,
     parse_bib_entries,
 )
 from lib_config import (  # noqa: E402
@@ -1154,28 +1153,8 @@ def record_cmd(args: list[str]):
                 matched.add(base)
             else:
                 continue
-        if not isinstance(entry.get("deps"), dict):
-            entry["deps"] = {}
-        # 对齐脚本指纹：留档的语义是"确认本产物与当前脚本一致"，不重跑
-        script = entry.get("script")
-        if script:
-            sp = project_root / script
-            if sp.exists():
-                entry["deps"][script] = {
-                    "mtime": sp.stat().st_mtime,
-                    "size": sp.stat().st_size,
-                    "hash": file_digest(sp),
-                }
-        # 生成时间只能由产出方决定：留档不重跑，故取产物自身 mtime 而非本次确认时刻
-        try:
-            out_mtime = (project_root / rel_out).stat().st_mtime
-            entry["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(out_mtime))
-        except OSError:
-            pass
-        # 废止的旧标记：frozen/recorded 曾是"永久豁免"，一次确认即让该产物此后
-        # 脚本再改也不再告警；确认只应对齐指纹，不该静音后续变更。
-        for legacy in ("frozen", "frozen_at", "recorded", "recorded_at"):
-            entry.pop(legacy, None)
+        # 写动作收敛到 lib_manifest：与 pipe_meta 的条目结构同源
+        lib_manifest.realign_entry(entry, project_root, rel_out)
         count += 1
 
     missing = sorted(norm_targets - matched)

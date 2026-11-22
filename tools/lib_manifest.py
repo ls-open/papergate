@@ -13,11 +13,45 @@
 快照豁免由调用侧控制（只对 kind=analysis 条目调用 stale_deps_for）。
 """
 import json
+import time
 from pathlib import Path
 
 from lib_common import file_digest
 
 _MTIME_TOLERANCE = 1e-6
+
+
+def stat_sig(path: Path) -> dict:
+    """依赖指纹：mtime + size + 内容 sha256（与 template/scripts/pipe_meta.py 同构）。"""
+    st = path.stat()
+    return {"mtime": st.st_mtime, "size": st.st_size, "hash": file_digest(path)}
+
+
+def realign_entry(entry: dict, project_root: Path, rel_out: str) -> None:
+    """留档：把条目的脚本依赖与 generated_at 对齐到当前状态。
+
+    `record` 与 `pipe_meta.finalize_manifest` 是 manifest 的两个写者；字段结构
+    必须同构，否则 `stale_deps_for` 会在两边读到不同的形状。这里集中「对齐」
+    这一个写动作，CLI 不再自己拼 deps。
+
+    语义是「确认本产物与当前脚本一致」，不是静音：脚本之后再改，过期检测照常
+    告警。generated_at 只能由产出方决定，故取产物自身 mtime 而非确认时刻。
+    """
+    if not isinstance(entry.get("deps"), dict):
+        entry["deps"] = {}
+    script = entry.get("script")
+    if script:
+        script_path = project_root / script
+        if script_path.exists():
+            entry["deps"][script] = stat_sig(script_path)
+    try:
+        out_mtime = (project_root / rel_out).stat().st_mtime
+        entry["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(out_mtime))
+    except OSError:
+        pass
+    # 废止的旧标记：曾用于「永久豁免」，确认只应对齐指纹，不该静音后续变更。
+    for legacy in ("frozen", "frozen_at", "recorded", "recorded_at"):
+        entry.pop(legacy, None)
 
 def load_manifest(results_dir: Path) -> dict | None:
     """读取 results/manifest.json；缺失、非法 JSON 或顶层非对象一律返回 None。

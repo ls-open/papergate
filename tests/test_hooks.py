@@ -608,7 +608,7 @@ class TestRecordCommand(unittest.TestCase):
             self.assertNotEqual(entry["generated_at"], "2026-08-01T00:00:00Z")
             self.assertEqual(
                 entry["deps"]["scripts/analyze.py"]["hash"],
-                pk.file_digest(sc),
+                lib_manifest.stat_sig(sc)["hash"],
             )
             # 指纹对齐后不再判过期
             self.assertEqual(lib_manifest.stale_deps_for(proj, entry), [])
@@ -630,7 +630,7 @@ class TestRecordCommand(unittest.TestCase):
             re_entry = json.loads(manifest_path.read_text(encoding="utf-8"))["entries"]["results/table1.csv"]
             self.assertEqual(
                 re_entry["deps"]["scripts/analyze.py"]["hash"],
-                pk.file_digest(sc),
+                lib_manifest.stat_sig(sc)["hash"],
             )
             self.assertEqual(lib_manifest.stale_deps_for(proj, re_entry), [])
         finally:

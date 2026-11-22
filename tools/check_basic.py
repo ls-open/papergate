@@ -305,6 +305,35 @@ def check_papergate_config(ctx, ) -> CheckResult:
     return cr
 
 
+# 模板完整性清单。**新增 template/ 文件时必须同步这里**——漏加不会报错，只会让
+# 该文件被删/漏提交时无人发现（.gitkeep 尤其隐蔽：一丢，空目录就不进 git，
+# `papergate new` 出来的项目少一个目录，而框架侧毫无提示）。
+# `tests/test_checks_basic.py` 锁「template/ 下每个文件都在清单里」，防清单漂移。
+TEMPLATE_REQUIRED_FILES = (
+    ".papergate_config",
+    ".gitignore",
+    ".gitattributes",
+    "AGENTS.md",  # 工作区级导航入口（init 生成；项目内不留第二份）
+    # 空目录靠 .gitkeep 留在 git 里，缺一个 = 项目少一个目录
+    "data/.gitkeep",
+    "processed/.gitkeep",
+    "references/notes/.gitkeep",
+    "references/pdfs/.gitkeep",
+    "results/figures/.gitkeep",
+    "review/.gitkeep",
+    "write/research-plan.md",
+    "write/paper.md",
+    "write/references.bib",
+    "scripts/__init__.py",
+    "scripts/config.py",
+    "scripts/config.R",
+    "scripts/lib_chart_style.py",
+    "scripts/pipe_meta.py",
+)
+TEMPLATE_REQUIRED_DIRS = ("data", "processed", "references", "results", "review", "scripts", "write")
+# 目录单独核：上面的文件都可能在、而某个目录整体丢失（如 results/ 本身）
+
+
 def check_template_completeness(ctx, ) -> CheckResult:
     """template/ 目录完整性（papergate new 依赖）"""
     cr = CheckResult("papergate/template/ 模板完整性")
@@ -316,32 +345,8 @@ def check_template_completeness(ctx, ) -> CheckResult:
         cr.add(False, error="papergate/template/ 目录不存在（papergate new 无法工作）")
         return cr
 
-    # 模板的完整清单。**新增模板文件时这里要同步加**——漏加不会报错，只会让
-    # 该文件被删/漏提交时无人发现（.gitkeep 尤其隐蔽：它一丢，空目录就不进 git，
-    # `papergate new` 出来的项目少一个目录，而框架侧毫无提示）。
-    required_files = [
-        ".papergate_config",
-        ".gitignore",
-        ".gitattributes",
-        "AGENTS.md",  # 工作区级导航入口（init 生成；项目内不留第二份）
-        # 空目录靠 .gitkeep 留在 git 里，缺一个 = 项目少一个目录
-        "data/.gitkeep",
-        "processed/.gitkeep",
-        "references/notes/.gitkeep",
-        "references/pdfs/.gitkeep",
-        "results/figures/.gitkeep",
-        "review/.gitkeep",
-        "write/research-plan.md",
-        "write/paper.md",
-        "write/references.bib",
-        "scripts/__init__.py",
-        "scripts/config.py",
-        "scripts/config.R",
-        "scripts/lib_chart_style.py",
-        "scripts/pipe_meta.py",
-    ]
-    # 目录单独核：上面的文件都可能在、而某个目录整体丢失（如 results/ 本身）
-    required_dirs = ["data", "processed", "references", "results", "review", "scripts", "write"]
+    required_files = TEMPLATE_REQUIRED_FILES
+    required_dirs = TEMPLATE_REQUIRED_DIRS
 
     for rel in required_files:
         path = template_dir / rel

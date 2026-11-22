@@ -18,6 +18,7 @@ from unittest import mock
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 import check # noqa: E402
+import check_basic  # noqa: E402
 
 from _support import DEMO_FIXTURE as FIXTURE, copy_fixture as _copy_fixture, ctx_for as _ctx_for, git_init as _git_init  # noqa: E402
 
@@ -565,6 +566,15 @@ class TestStandardsCodeRefs(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 class TestTemplateCompleteness(unittest.TestCase):
+    def test_real_template_manifest_covers_every_file(self):
+        """真实模板下每个文件都必须在清单里——新增文件不登记，删除时无人发现。"""
+        real_template = _PAPERGATE / "template"
+        actual = {p.relative_to(real_template).as_posix()
+                  for p in real_template.rglob("*") if p.is_file()}
+        missing = actual - set(check_basic.TEMPLATE_REQUIRED_FILES)
+        self.assertEqual(missing, set(),
+                         f"模板文件未登记到 TEMPLATE_REQUIRED_FILES: {sorted(missing)}")
+
     def test_good_template_complete(self):
         tmp = _copy_fixture()
         pk = _fake_papergate_tree()
