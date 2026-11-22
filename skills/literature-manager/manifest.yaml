@@ -1,19 +1,20 @@
 name: literature-manager
-version: 0.1.0
-description: "文献管理：Zotero 同步、文献笔记、bib 条目操作、PDF 文本提取。"
+version: 0.2.0
+description: "文献管理：Zotero 同步、文献笔记、bib 条目操作、PDF 文本提取、OpenAlex 元数据检索。"
 commands:
   - name: lit
     entry: lit.py
-    help: "文献管理统一入口（list / zotero / pdf2text / related）"
+    help: "文献管理统一入口（list / zotero / openalex / pdf2text / related）"
   - name: literature
     entry: lit.py
     help: "lit 的别名"
 requires:
   - requests
   - pypinyin
-  - yaml
   - fitz   # PyMuPDF：PDF 文本层提取（pdf2text / zotero 附件）
 writes:
   - write/references.bib
   - references/notes/
   - references/pdfs/
+  - tmp/pdf_text/          # pdf2text 的逐页文本层（可重建）
+  - tmp/cache/openalex/    # OpenAlex 查询缓存（TTL 7 天，可重建）

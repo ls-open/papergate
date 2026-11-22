@@ -1,7 +1,7 @@
 ---
 name: literature-manager
-description: "Academic literature management: Zotero sync, bibliography (.bib) maintenance, and multi-modal PDF-to-Markdown note extraction (pdf2text text layer + AI direct PDF reading for figures, formulas and abnormal pages). Use when user asks to manage literature, sync Zotero, Zotero同步, 文献笔记, PDF转笔记, 提取PDF, 导入PDF, 删除文献, or organize .bib references."
-compatibility: "全平台（无 macOS 专属依赖）。Zotero 同步需在技能目录配置 .env（模板见 .env.example）。"
+description: "Academic literature management: Zotero sync, bibliography (.bib) maintenance, OpenAlex metadata lookup (title/year/DOI/citations/OA status), and multi-modal PDF-to-Markdown note extraction (pdf2text text layer + AI direct PDF reading for figures, formulas and abnormal pages). Use when user asks to manage literature, sync Zotero, Zotero同步, 查文献, 查DOI, 查被引, OpenAlex, 文献笔记, PDF转笔记, 提取PDF, 导入PDF, 删除文献, or organize .bib references."
+compatibility: "全平台（无 macOS 专属依赖）。Zotero 同步与 OpenAlex 查询的凭据放在用户级配置（模板见 .env.example），不必放进技能目录。"
 ---
 
 # Literature Manager（文献管理技能）
@@ -96,7 +96,37 @@ python3 ../papergate/papergate.py lit zotero import-pdf
 
 ---
 
-## 三、 常用命令速查
+## 三、 OpenAlex 外部元数据检索（补充来源）
+
+OpenAlex 是**查元数据与年份**的外部补充来源，不替代 Zotero/CNKI：
+
+| 能做什么 | 不能做什么 |
+|:---|:---|
+| 按关键词查英文文献、核对标题/作者/年份/期刊/卷期页 | **不是文献事实源**——结果不自动进 `.bib`，引用前必须经 Zotero 入库并核验原文 |
+| 按 DOI 或 Work ID 查单篇元数据、被引数、OA 状态 | **不提供全文**；`PDF` 只是开放获取副本链接，可能失效或需机构权限 |
+| 补全 DOI、确认英文文献是否存在 | 中文文献覆盖弱（大量中文期刊元数据缺失），中文检索请用 CNKI/Zotero |
+| 看摘要（OpenAlex `abstract_inverted_index` 已还原） | 摘要可能缺失（输出「OpenAlex 未提供」），缺失不等于没有摘要 |
+
+```bash
+# 关键词检索（默认 10 条；--year 支持 2023 / 2020-2026 / 2020- / -2026）
+python3 ../papergate/papergate.py lit openalex search "reproducibility data sharing" --max 5 --year 2020-2026
+# 只看开放获取
+python3 ../papergate/papergate.py lit openalex search "platform rating" --oa
+# 按 DOI / OpenAlex Work ID 查单篇
+python3 ../papergate/papergate.py lit openalex work 10.1234/abc
+python3 ../papergate/papergate.py lit openalex work W2741809807
+# 机器读取
+python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
+```
+
+- **凭据**：`OPENALEX_API_KEY` 可选。没配也能查，但公共额度约 **100 次/天**，命令会显式提示；配置方法见 `.env.example`。
+- **缓存**：结果缓存在项目 `tmp/cache/openalex/`，TTL **7 天**，同一请求不重复打 API；`--refresh` 强制重取。
+- **错误**：401/403 = key 无效；429 = 限流（按提示等待或配置 key）；404 = DOI/ID 不存在或未被收录；网络错误会提示检查代理。
+- **引用边界**：OpenAlex 只用于元数据核对与发现线索。引用标准要求候选**回库核验**（`note-sec --search`），不得把 OpenAlex 的摘要当作已读证据。
+
+---
+
+## 四、 常用命令速查
 
 | 场景 | 命令 |
 |:---|:---|
@@ -111,6 +141,8 @@ python3 ../papergate/papergate.py lit zotero import-pdf
 | 列出重复文献 | `python3 ../papergate/papergate.py lit zotero duplicates`（**只报告**；清理请到 Zotero 客户端的「重复条目」面板合并——客户端会保留字段并转移子条目） |
 | 导入 PDF 附件 | `python3 ../papergate/papergate.py lit zotero import-pdf` |
 | **库内找相关文献** | `python3 ../papergate/papergate.py lit related --terms "可复现性\|reproducibility, 数据共享\|data sharing" [--exclude k1,k2]`<br>`\|`＝同一概念的中英/同义写法（任一命中即算）；`,`＝两个概念（要求同段都出现） |
+| **外部查文献元数据** | `python3 ../papergate/papergate.py lit openalex search "<query>" [--max N] [--year 2020-2026] [--oa] [--json]`（英文/有 DOI 文献为主；结果须回 Zotero 核验） |
+| **按 DOI/ID 查单篇** | `python3 ../papergate/papergate.py lit openalex work <10.xxxx/xxx \| W...> [--json]` |
 | 搜索文献库 | `python3 ../papergate/papergate.py lit zotero search --query "<关键词>"`（`--all` 含回收站） |
 | 条目详情 | `python3 ../papergate/papergate.py lit zotero item --key <KEY>` |
 | 修改条目字段 | `python3 ../papergate/papergate.py lit zotero update --key <KEY> --language en` |

@@ -62,6 +62,11 @@ def cmd_related(args):
     _passthrough(args, "related.py")
 
 
+def cmd_openalex(args):
+    """委托给 openalex.py"""
+    _passthrough(args, "openalex.py")
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -89,10 +94,21 @@ if __name__ == "__main__":
                                help="库内同段共现检索：这个说法，库里还有哪几篇讲过")
     p_related.set_defaults(func=cmd_related)
 
+    p_openalex = sub.add_parser("openalex", add_help=False,
+                                help="OpenAlex 元数据检索（search / work）")
+    p_openalex.set_defaults(func=cmd_openalex)
+
     # 用 parse_known_args 把 subcommand 后的 --option 形式参数作为 remaining 透传给底层脚本
     args, remaining = parser.parse_known_args()
     args.remaining_args = remaining
     if hasattr(args, "func"):
+        # list 在本地消费参数，不经过透传：剩余参数说明拼错或用了不存在的选项，
+        # 静默忽略会让调用方以为参数生效（如 `lit list --bib x` 少写路径值）。
+        if args.cmd == "list" and remaining:
+            parser.error(f"list 无法识别的参数: {' '.join(remaining)}")
         # 子命令返回非 0 要如实上抛——否则调用方（含 AI）看到退出码 0 会当成成功
         sys.exit(args.func(args) or 0)
+    # 没有子命令但带了参数：拼错的命令/选项不能打印帮助后以 0 退出，那会被读成成功
+    if remaining:
+        parser.error(f"无法识别的参数: {' '.join(remaining)}")
     parser.print_help()
