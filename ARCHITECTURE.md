@@ -53,7 +53,7 @@
 
 | 块 | 档位 | 保证什么 | 删除之后 |
 |:--|:--|:--|:--|
-| ⑤ 导出 | **必备** | 学术 Markdown → 期刊/学校格式 Word，产出 `write/export/` 投稿包 | 投稿期检查读不到产物且无法重生成，`required_skills` 报 error |
+| ⑤ 导出 | **必备** | 学术 Markdown → 期刊/学校格式 Word，产出 `export/` 投稿包 | 投稿期检查读不到产物且无法重生成，`required_skills` 报 error |
 | ⑥ 文献管理 | **必备** | Zotero→`references.bib`、PDF→`references/notes/` | 引用闭合/笔记结构没对象可查，`required_skills` 报 error |
 | ⑦ 审查 | 可选 | 技能自带审计协议，贡献 `review` 阶段检查项与子状态判读 | 该阶段检查项消失，`check --stage review` 显示「未启用」 |
 | ⑧ 任意技能 | 可选 | 任何带 `SKILL.md` 的技能目录 | 不出现在 `skills` 列表 |
@@ -95,7 +95,7 @@ papergate/
 │   │                        scripts_structure 脚本结构 / figures_dataflow 图与数据流）
 │   ├── check_citation.py  ← citation 阶段（bib 质量、引用双向、证据等级、NOTE_GUIDE 规范）
 │   ├── check_submission.py← submission 阶段（投稿包、CSL、分支卫生）
-│   ├── check_revision.py  ← 修订期（review/revisions/ 轮次目录完备性：回复信/来信/占位/登记）
+│   ├── check_revision.py  ← 修订期（export/<目标>/R<n>/ 轮次目录完备性：回复信/来信/占位/登记）
 │   ├── check_shared.py    ← ProjectContext / CheckResult / 阶段判定
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
@@ -146,8 +146,8 @@ writing → citation → review → submission → revision
 
 - 阶段判定：`lib_config.detect_status`，按优先级从上到下取第一个命中的分支：
   1. **准备期**——正文区一字未写，且没有审查会话、修订目录、投稿包、投稿标签；
-  2. **修订期**——有 `review/revisions/` 且曾投过稿（任一 tag 含 `-submitted`）；
-  3. **投稿期**——投稿包就绪（`write/export/` 下有非隐藏子目录）；
+  2. **修订期**——投稿包内有 `R<n>/` 且曾投过稿（任一 tag 含 `-submitted`）；
+  3. **投稿期**——投稿包就绪（`export/` 下有非隐藏子目录）；
   4. **退稿重投**（阶段仍报写作期，substage 为 `resubmit`）——曾投过稿、无活跃修订、无审查会话；
   5. **审查期**——`review/sessions/` 非空；
   6. **写作期**——以上都不匹配。
@@ -172,7 +172,8 @@ action_items: [{error, severity, priority, instruction, action:{type, target}}]
 
 ```
 唯一源稿:  write/paper.md（正文 + `%%` 样式行 + `<!-- -->` 注释）
-投稿包:    write/export/<目标>/（docx/pdf + 题页 + 格式要求 + 留痕；可多目标并存）
+投稿包:    export/<目标>/（docx/pdf + 题页 + 格式要求 + 留痕；可多目标并存）
+返修轮次:  export/<目标>/R<n>/（回复信 + 来信原件 + revision.json；无 revisions/ 中间层）
 ```
 
 - 单仓库形态：无 submit/ 分支，投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签
@@ -199,7 +200,7 @@ paper.md ───────────────→ check_writing（格式
 references.bib ────────→ check_citation（质量/双向/证据）
 results/*.json|csv ────→ check_writing（表格→数据源 table_map 精确核对）
 review/sessions/ ──────→ 阶段状态机（= 审查期；审查由技能执行）
-write/export/ ─────────→ check_submission（投稿包）
+export/ ─────────→ check_submission（投稿包）
 ```
 
 ---

@@ -56,7 +56,7 @@ md-to-word --guide                                               # 引擎的技�
 ```bash
 cd <项目> && python3 ../papergate/papergate.py export \
   write/paper.md \
-  --base-template write/export/thesis/学校模板.docx \
+  --base-template export/thesis/学校模板.docx \
   --keep-until 版权使用授权书 \
   -o 正文.docx
 ```
@@ -82,7 +82,7 @@ cd <项目> && python3 ../papergate/papergate.py export \
 ## 二、标准导出工作流
 
 ```
-[0 收集需求] → [1 建投稿副本] → [2 补样式标记] → [3 写格式要求] → [4 导出] → [5 校验]
+[0 收集需求] → [1 建投稿包目录] → [2 补样式标记] → [3 写格式要求] → [4 导出] → [5 校验]
 ```
 
 **第 0 步 收集需求**：确认目标期刊/学校、语言、CSL 样式。**先查模板库有没有现成的**——
@@ -98,8 +98,9 @@ curl -s https://raw.githubusercontent.com/ls-open/md-to-word-templates/main/inde
 md-to-word-template 参考.docx -o 草稿.txt      # 末尾会列「需人工确认」清单，逐条核对
 ```
 
-**第 1 步 建投稿副本**：从源稿复制到 `write/export/<目标>/`，YAML 挂 `csl:`（写文件名用内置库，
-或写路径指向自己的 CSL），图片路径改成相对稿件所在目录或绝对路径。
+**第 1 步 建投稿包目录**：只建 `export/<目标>/`，放格式要求与导出产物。**不要再复制一份稿件**——
+`write/paper.md` 是唯一源稿，`csl:` 与 `%%` 样式行直接写在源稿上（§1.1）。图片路径相对源稿
+所在目录（通常是 `write/`）或写绝对路径；引擎按源稿位置解析。
 
 **第 2 步 补样式标记**：见下表。`:::` 包裹会被引擎判为「不是本工具的语法」而阻断导出。
 
@@ -118,7 +119,7 @@ md-to-word-template 参考.docx -o 草稿.txt      # 末尾会列「需人工确
 **第 4 步 导出**：
 
 ```bash
-cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f write/export/<目标>/<目标>_requirements.txt -o write/export/<目标>/正文.docx --pdf
+cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_requirements.txt -o export/<目标>/正文.docx --pdf
 ```
 
 学位论文带底模导出见 §1.3。目标方**没有**给格式要求、只是要一份可读副本时，才用引擎内置预设

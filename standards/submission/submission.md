@@ -16,7 +16,7 @@
 |:-----|:---------------|:----------|
 | 用户说"准备投稿" | 前置不满足时，是否仍要进入投稿流程 | 三项前置的实测结果：审查技能是否闭环（`review/sessions/` 最新一轮；未装技能则显示未启用）、工作区是否干净、字数是否在目标期刊范围内 |
 | 生成投稿包过程中 | ① 论文内容的实质性修改（删段／补段／改结论）② 声明项的具体内容（资助、CRediT 等只有作者知道）③ 投稿信内容 | 可对比的方案或骨架，而不是问"你想怎么写" |
-| **打投稿标签前** | 是否打 tag；确认目标期刊 | 该期刊的引用风格／字数限制／Abstract 结构／声明项要求（**自行查阅官方投稿指南，不依赖预设**，结论写入 `write/export/<目标>/submission_requirements.md`）。标签命名与版本号规则见 `AGENTS.md §四 提交规范`（唯一权威，本文不重复） |
+| **打投稿标签前** | 是否打 tag；确认目标期刊 | 该期刊的引用风格／字数限制／Abstract 结构／声明项要求（**自行查阅官方投稿指南，不依赖预设**，结论写入 `export/<目标>/submission_requirements.md`）。标签命名与版本号规则见 `AGENTS.md §四 提交规范`（唯一权威，本文不重复） |
 | 收到审稿意见／被拒后 | 修订策略（是否需重跑数据）；被拒后是否修订再投、投哪家 | 意见分类（内容／数据／格式）+ 归纳摘要；该刊标签指向的投稿包是否完整可用；新旧目标的格式差异清单 |
 
 ---
@@ -27,14 +27,15 @@
 
 ```
 main                                      ← 唯一分支：单一源稿 + 各期刊投稿包并存
-  └── write/paper.md                      ← 源稿（唯一内容源，含 %% 样式行与注释）
-  └── write/export/<目标>/                ← 该目标的投稿包（docx/pdf + 题页 + 格式要求 + 留痕）
-  └── tag: <项目名>-v<主版本>.<次版本>-<目标>-<动作> ← 投稿动作标记
+  ├── write/paper.md                      ← 源稿（唯一内容源，含 %% 样式行与注释）
+  └── export/<目标>/                      ← 该目标的投稿包（docx/pdf + 题页 + 格式要求 + 留痕）
+      └── R<n>/                           ← 该包的返修轮次（回复信 + 来信原件 + revision.json）
+  tag: <项目名>-v<主版本>.<次版本>-<目标>-<动作>   ← 投稿动作标记（不是目录）
 ```
 
 **两条常驻规则**：
 
-1. **`write/export/` 下可以并存多个目标包**，由 `.papergate_config` 的 `[submission] active` 指定当前包；未配置且只有一个包时自动取它。多包并存而未指定 → 投稿期检查报 error 并给出配置写法。换刊只需改这一行并把源稿的 `csl:` 换成目标样式，不必删目录。
+1. **`export/` 下可以并存多个目标包**，由 `.papergate_config` 的 `[submission] active` 指定当前包；未配置且只有一个包时自动取它。多包并存而未指定 → 投稿期检查报 error 并给出配置写法。换刊只需改这一行并把源稿的 `csl:` 换成目标样式，不必删目录。
 2. **状态由 `detect_status` 判定，不手工推断**：已打 tag 且包无改动 → "已投稿至该期刊，审稿中（Under Review）"；包有更新或出现新目标目录 → "待打新 tag 后提交"。
 
 ---
@@ -56,7 +57,7 @@ main                                      ← 唯一分支：单一源稿 + 各�
 | 块级标记（公式／短代码／表格／图片行）与正文黏连 | `check_block_separation`（投稿期 error） | 按要求留空行，哪一侧要空行见 `md-to-word --guide` |
 | **版式走形**（列宽被压成逐字母断行、版心溢出、跨页断行） | **无 check**——字符串层看不到版式 | 投稿前必跑 `--pdf` 渲染 + 4 点拓扑抽查（§五），**结论写进 `generation_log.md`**（四节写法见 §五） |
 
-### 投稿包文件组织（`write/export/<目标>/`）
+### 投稿包文件组织（`export/<目标>/`）
 
 主流国际期刊（如 Emerald、Springer、Elsevier 等）多用双盲评审，并要求材料分立提交。**按目标期刊指南决定取"单文件内嵌模式"还是"双盲分立模式"**，文件统一收拢在本目录：
 
@@ -82,7 +83,7 @@ main                                      ← 唯一分支：单一源稿 + 各�
 **目录契约**（`check` 的 `revision_dirs` 按此核对；只核「件在不在、槽位填没填、轮次登记自不自洽」，**不判回复质量**）：
 
 ```
-review/revisions/R<轮次>/
+export/<目标>/R<轮次>/
 ├── revision.json          ← 轮次 / 目标期刊 / 投稿版 tag 与 commit（增量复审的起点）
 ├── response_letter.md     ← 逐条回复，每条意见一个 `### ` 小节
 └── journal_letter.<扩展名> ← 期刊来信原件：决定信 PDF、邮件导出（eml/msg）或 docx/txt/md 摘录
@@ -152,13 +153,13 @@ git commit -m "[<应用标识>] 写作/修正：第R<轮次>轮审稿意见修�
 **这一轮是重跑 §五**：直接重导 `write/paper.md`（单源，无副本可覆盖），按 §五 执行要点 1–4 走一遍（模板/CSL/图表处理沿用该目标已有的配置，无需重选），并重写 `generation_log.md` 的适配项与抽查结论两节。
 
 ```bash
-git add write/export/<目标>/
+git add export/<目标>/
 git commit -m "[<应用标识>] 投稿/修正：第R<轮次>轮投稿包重新导出"
 ```
 
 ### 5. 写回复信
 
-填充 `review/revisions/R<轮次>/response_letter.md`，逐条回复：
+填充 `export/<目标>/R<轮次>/response_letter.md`，逐条回复：
 - **每条意见一个 `### ` 小节**（`revision new` 的骨架已按此排好，`check` 按小节数核「有没有逐条回复」）
 - 审稿意见原文 + 你的回复 + 对应修改位置
 - 确保每条意见都有回应，不跳过
@@ -171,7 +172,7 @@ git commit -m "[<应用标识>] 投稿/修正：第R<轮次>轮投稿包重新�
 ### 6. 打修订标签 + 归档
 
 ```bash
-git add review/revisions/R<轮次>/
+git add export/<目标>/R<轮次>/
 git commit -m "[<应用标识>] 审查/新增：第R<轮次>轮审稿意见回复"
 git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
 ```
@@ -190,7 +191,7 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
 
 1. 修复审稿人提出的问题（如有）或保持原样（源稿在 main 上，无需切换）
 2. 修订后按所安装审查技能的协议重跑受影响模块
-3. 按 §二 适配新期刊要求（新建 `write/export/<新目标>/`），旧目标目录按 §一 常驻规则 1 清理
+3. 按 §二 适配新期刊要求（新建 `export/<新目标>/`），旧目标目录按 §一 常驻规则 1 清理
 4. `git tag <项目名>-v1.0-<新目标>-submitted`（**新目标从头起算**——版本号按期刊独立，换刊重新从 `v1.0` 开始）
 
 ---
@@ -210,7 +211,7 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
 
 **执行要点**：
 
-1. 先检查 `write/export/<目标>/submission_requirements.md` 是否存在。若存在则以该文件为期刊要求主要来源；若不存在则联网查阅目标期刊投稿指南，整理后写入该文件。格式标准以 `check --stage submission` 实际执行的规则为准；导出技术流程按 md-to-word-academic 技能 §一 完整执行（本文不重复）
+1. 先检查 `export/<目标>/submission_requirements.md` 是否存在。若存在则以该文件为期刊要求主要来源；若不存在则联网查阅目标期刊投稿指南，整理后写入该文件。格式标准以 `check --stage submission` 实际执行的规则为准；导出技术流程按 md-to-word-academic 技能 §一 完整执行（本文不重复）
 2. 在 `write/paper.md` 上逐项适配（单源：没有副本）：
    - YAML：`csl:` 改为目标期刊 CSL（单源后它只能挂在源稿上），`bibliography:` 保持相对 `write/` 的路径
    - 盲审脱敏：若为双盲评审，移除 YAML 及正文中的作者名、单位、致谢、资助信息；将这些信息统一归入独立 `title_page.md`
@@ -220,8 +221,8 @@ git tag <项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>
    - Abstract 结构：按期刊要求调整子标题
    - 声明项：按目标方要求补齐，并决定归属（独立题页 / 正文后置小节）——见 §二 文件组织表「独立标题页」行
 3. 按技能 §一 导出 docx：
-   - 导出主正文：`python3 ../papergate/papergate.py export write/paper.md -f write/export/<目标>/<目标>_requirements.txt -o write/export/<目标>/输出.docx --pdf`
-   - 若有独立表格：`python3 ../papergate/papergate.py export write/export/<目标>/tables.md -o write/export/<目标>/Tables.docx`
+   - 导出主正文：`python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_requirements.txt -o export/<目标>/输出.docx --pdf`
+   - 若有独立表格：`python3 ../papergate/papergate.py export export/<目标>/tables.md -o export/<目标>/Tables.docx`
    - 模板不必预先准备也不入库：导出时按同目录唯一的 `<目标>_requirements.txt` 实时生成、用完即删
 4. 输出 `generation_log.md`，按上文四节写全
 5. 全部完成后打投稿标签（命名与版本号见 `AGENTS.md §四 提交规范`），并跑 `python3 ../papergate/papergate.py check --stage submission` 确认 0 error

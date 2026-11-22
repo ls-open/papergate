@@ -27,7 +27,7 @@
 - **§6 发现日志**：只记**分析发现与待办**，一条一行。这是本文件唯一会逐日增长的章节，
   所以必须守住边界——里程碑压成一行一条（过程在 `review/sessions/` 与 `git log`）；
   一次性校订、治理、排查的明细交 git 历史；导出与学校模板事项进
-  `write/export/<目标>/submission_requirements.md`；答辩与外审问答单独成文（`write/defense/`）。
+  `export/<目标>/submission_requirements.md`；答辩与外审问答单独成文（`write/defense/`）。
   **判据**：本文件只写「怎么做、发现了什么、为什么这么定」，写不进去的说明它不属于这里。
 
 ## 更新时机

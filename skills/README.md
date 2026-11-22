@@ -187,7 +187,7 @@ def describe(project_root, status):
 | 技能 | 生产的物证 | 缺了会怎样 |
 | :-- | :-- | :-- |
 | `literature-manager` | `write/references.bib`、`references/notes/`、`references/pdfs/` | 引用闭合、笔记结构这些检查没有对象可查 |
-| `md-to-word-academic` | `write/export/<目标>/` 投稿包 | 投稿期检查读不到产物，且无法重新生成 |
+| `md-to-word-academic` | `export/<目标>/` 投稿包 | 投稿期检查读不到产物，且无法重新生成 |
 
 缺失时 `check` 报 **error**（不是「未启用」）：能力缺失必须说成「缺」。「未启用」留给
 审查、检索这类真正的可选能力（见 4.1）。
