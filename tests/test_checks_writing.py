@@ -306,6 +306,16 @@ class TestPaperTitleHierarchy(unittest.TestCase):
         cr = check.check_paper_title_hierarchy(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [], f"无编号标题不应被编号格式检查误伤: {cr.error_items}")
 
+    def test_comment_before_first_heading_not_bare_text(self):
+        # 注释经 mask_comments 变成点线（保行号）；不能把模板写作提示当成裸文本标题，
+        # 否则新建项目第一次自检就报假错。
+        tmp = _copy_fixture()
+        _write_paper(tmp, "---\nbibliography: references.bib\n---\n\n"
+                          "<!-- 写作提示：替换下面的占位 -->\n\n"
+                          "%% 论文标题 Sample Title\n\n# 1. Introduction\n\n正文。\n")
+        cr = check.check_paper_title_hierarchy(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], f"注释不应被当成裸文本: {cr.error_items}")
+
     def test_zh_heading_without_dot_allowed(self):
         # 中文论文（GB 风格 `# 1 引言`）不强制编号后句点
         tmp = _copy_fixture_zh()

@@ -197,6 +197,31 @@ class TestBibQuality(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_empty_bib_without_citations_warns_not_errors(self):
+        # 新建项目：文献库还没接入，正文也还没引用——不能一出生就红
+        tmp = _copy_fixture()
+        try:
+            (tmp / "write" / "references.bib").write_text("% 空库\n", encoding="utf-8")
+            _write_paper(tmp, "# 1. Introduction\n\n正文尚无引用。\n")
+            cr = check.check_bib_quality(_ctx_for(tmp))
+            self.assertEqual(cr.error_items, [], f"空 bib 且无引用不应报错: {cr.error_items}")
+            self.assertTrue(any("尚无条目" in w["message"] for w in cr.warning_items),
+                            f"应提示文献库未接入: {cr.warning_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_empty_bib_with_citations_errors(self):
+        # 正文已有引用而 bib 为空：每条引用都悬空，仍须阻塞
+        tmp = _copy_fixture()
+        try:
+            (tmp / "write" / "references.bib").write_text("% 空库\n", encoding="utf-8")
+            _write_paper(tmp, "# 1. Introduction\n\n见 [@Smith2020]。\n")
+            cr = check.check_bib_quality(_ctx_for(tmp))
+            self.assertTrue(any("悬空" in e["message"] for e in cr.error_items),
+                            f"空 bib + 正文引用必须报错: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_good_portuguese_text_no_mojibake_warning(self):
         # 裸 "Ã" 误报回归锁：正常葡萄牙语（SÃO/AVALIAÇÃO）不得被标 mojibake
         tmp = _copy_fixture()

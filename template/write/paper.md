@@ -1,20 +1,19 @@
 ---
 bibliography: references.bib
-link-citations: true
-reference-section-title: References
-title: "论文标题"
-abstract: |
-  **Purpose**: 说明研究目标和要解决的问题。
-
-  **Design/methodology/approach**: 概述研究方法、数据来源和分析框架。
-
-  **Findings**: 总结核心发现和关键结果。
-
-  **Originality/value**: 指出理论或实践贡献。
-
-  （简约摘要无需子标题，连续段落即可。两种格式检查都通过。）
-keywords: 关键词1, 关键词2, 关键词3
+keywords: 关键词1; 关键词2; 关键词3
 ---
 
-<!-- 论文正文从这里开始。修改上方 title: 后的论文标题。正文前不需要 # 标题（frontmatter title 已控制）。
-写作格式标准由 `check --stage writing` 的检查项执行（规则见 standards/writing/）。 -->
+<!-- 写作前把下面三处占位替换成真实内容：
+     `%% 论文标题` 控制大标题，`%% 摘要标题` / `%% 摘要` 控制摘要页。
+     这三行是 md-to-word 的样式行，导出时按学位/期刊模板排版；YAML title/abstract 引擎不读。
+     写作格式由 `check --stage writing` 校验，规则见 standards/writing/。 -->
+
+%% 论文标题 论文标题
+
+%% 摘要标题 Abstract
+
+%% 摘要 说明研究目标和要解决的问题；概述研究方法、数据来源与分析框架；总结核心发现与关键结果；指出理论与实践贡献。简约摘要连续段落即可，无需子标题。
+
+# 1. Introduction
+
+<!-- 论文正文从这里开始。不要再写 # 标题——大标题由 `%% 论文标题` 控制。 -->

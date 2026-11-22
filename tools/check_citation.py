@@ -163,7 +163,19 @@ def check_bib_quality(ctx, bib_entries: dict | None = None) -> CheckResult:
         bib_entries = parse_bib_full(bib_content)
 
     if not bib_entries:
-        cr.add(False, error="bib 文件中无有效条目")
+        # 空 bib 的严重性取决于正文有没有引用：还没有 @citekey 说明文献库尚未接入
+        # （研究方案阶段正常），给 warning 让新项目一出生不必为这件事红；正文已经有
+        # 引用而 bib 为空，则每条引用都悬空，仍是 error。
+        paper_cites = parse_paper_citations(read_file(ctx.paper_md))
+        if paper_cites:
+            cr.add(False, {"paper_citations": len(paper_cites)},
+                   error=(f"bib 文件中无有效条目，但正文已有 {len(paper_cites)} 个 @citekey 引用"
+                          "——引用全部悬空，先用文献技能同步 references.bib"))
+            return cr
+        cr.add(True, {"entries": 0},
+               warning=("references.bib 尚无条目，正文也还没有 @citekey——文献库未接入。"
+                        "开始写作引用前，先按 literature-manager 的说明同步 bib"),
+               severity="minor")
         return cr
 
     # 构建 citekey → bib 文件行号映射

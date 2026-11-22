@@ -379,6 +379,10 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         stripped = line.strip()
         if not stripped:
             continue
+        # 注释已被 mask_comments 换成点线（保行号），不是正文；不跳过会把
+        # 模板里的写作提示当成裸文本标题，新建项目第一次自检就报假错。
+        if not stripped.strip("."):
+            continue
         if stripped.startswith("#"):
             first_heading_line = i
             break
