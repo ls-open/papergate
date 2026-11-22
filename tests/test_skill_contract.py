@@ -16,6 +16,8 @@ import check
 
 from _support import DEMO_FIXTURE, ctx_for
 
+_PAPERGATE = Path(__file__).resolve().parent.parent
+
 pytestmark = pytest.mark.smoke
 
 
@@ -35,9 +37,14 @@ def _skill(root: Path, name: str, manifest: str | None = None,
 
 
 def _framework_ctx():
-    """框架仓库形态的 ctx（is_framework_repo 守卫放行）。"""
+    """框架仓库形态的 ctx（is_framework_repo 守卫放行）。
+
+    判据是 root 同时含 VERSION 与 tools/check.py；直接借用真实框架根即可
+    （技能扫描根由 `PAPERGATE_SKILLS_DIR` 指向测试临时目录，不读真实 skills/）。
+    """
     ctx = ctx_for(DEMO_FIXTURE)
-    ctx.papergate_dir = ctx.root_dir
+    ctx.root_dir = _PAPERGATE
+    ctx.papergate_dir = _PAPERGATE
     return ctx
 
 

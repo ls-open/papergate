@@ -131,16 +131,6 @@ def caption_mix_issue(body: str, word: str, label: str,
     return detail, warning, action
 
 
-def caption_cross_style_issue(body: str, zh: bool,
-                              line_offset: int = 0) -> tuple[dict, str, dict] | None:
-    """检查同一篇论文中表格题注与图片题注的前缀风格是否跨类统一（加粗 vs 平铺）。
-
-    已取消强制要求 Markdown 图片 alt 跨类加粗绑定：图题和表题在 Word / 期刊排版中
-    本就是独立样式体系，不干涉作者排版习惯。始终返回 None。
-    """
-    return None
-
-
 #: Markdown 图片语法 `![alt](path)`：整行不计入图编号引用（alt 文本与路径里的编号
 #: 是图片元信息，不是正文对图的引用）。
 _MD_IMAGE_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")

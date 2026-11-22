@@ -712,5 +712,43 @@ class TestRecordCommand(unittest.TestCase):
             _rmtree_force(ws)
 
 
+    def test_record_matches_path_suffix(self):
+        """用户写 `diag/summary.csv` 命中条目 `results/diag/summary.csv`。
+
+        回归：原实现只认「全路径」或「纯文件名」，`diag/summary.csv` 两条都不中，
+        产物明明已登记却被报成未找到。
+        """
+        ws = _make_workspace()
+        try:
+            proj = ws / "proj_record_suffix"
+            proj.mkdir()
+            (proj / ".papergate_config").write_text(
+                "[project]\nname = proj_record_suffix\n", encoding="utf-8")
+            results = proj / "results"
+            results.mkdir(parents=True)
+            (results / "manifest.json").write_text(json.dumps({
+                "format": 1,
+                "entries": {
+                    "results/diag/summary.csv": {"output": "results/diag/summary.csv",
+                                                 "deps": {}},
+                },
+            }), encoding="utf-8")
+            sys_path_save = list(sys.path)
+            sys.path.insert(0, str(_PAPERGATE))
+            import papergate as pk
+            old_cwd = os.getcwd()
+            os.chdir(proj)
+            try:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pk.record_cmd(["diag/summary.csv"])
+                self.assertIn("已留档 1 项", buf.getvalue())
+            finally:
+                os.chdir(old_cwd)
+                sys.path = sys_path_save
+        finally:
+            _rmtree_force(ws)
+
+
 if __name__ == "__main__":
     unittest.main()

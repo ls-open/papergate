@@ -6,10 +6,11 @@
 接线后的行为：
 
   1. 学位论文：三项按档位门禁（写作期 warning / 投稿期 error）
-  2. 期刊论文：**与学位论文同一套判定**，差异只在档位数值上；项目可用
-     `.papergate_config [citation]` 覆盖任一项（阈值解析：项目配置 > 文体档位默认）。
+  2. 期刊论文：**与学位论文同一套判定**，差异只在档位数值上。**只有上限**
+     （`[citation] total_max`）可由项目配置覆盖——下限 / 时效 / 外文三项目前
+     只取框架档位默认值，提示文案不得声称可配置。
      期刊档时效默认取实证值 40%（原 0.70 会让正常论文恒报不达标）；上限默认不设
-     （各刊自定，需门禁时显式配置），且上限是目标刊属性——投稿期对着**投稿副本**判
+     （各刊自定，需门禁时显式配置），且上限是目标刊属性——单源后直接对源稿判
   3. bib 缺 year / language 字段到无法判定时走 unverifiable，**不虚报达标也不虚报不达标**
 """
 import unittest
@@ -133,6 +134,24 @@ class TestDissertationVolume(unittest.TestCase):
         cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("文献总量不足" in m for m in _msgs(cr)),
                         f"15 篇 < 50 应提示: {_msgs(cr)}")
+
+    def test_min_messages_do_not_claim_project_config_override(self):
+        """下限/时效/外文三项 lib_config 未映射，文案不得说「项目配置可覆盖」。
+
+        回归：三条消息都写 `'项目配置' if ... is not None`，但对应配置键根本
+        读不到（lib_config 只映射 total_max），等于承诺一个不存在的覆盖方式。
+        """
+        tmp = _project(doc_kind="dissertation", lang="zh", n_zh=10, n_foreign=5,
+                       years=[2024] * 15)
+        ctx = _ctx_for(tmp)
+        ctx.stage = "writing"
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
+        msgs = _msgs(cr)
+        self.assertTrue(msgs, "低体量应产生提示")
+        self.assertFalse(any("下限来源：项目配置" in m for m in msgs),
+                         f"不应声称下限可来自项目配置: {msgs}")
+        self.assertTrue(any("框架默认档位" in m for m in msgs),
+                        f"应明确来源为框架档位默认: {msgs}")
 
     def test_missing_language_field_is_unverifiable_not_guessed(self):
         """bib 缺 language 字段 → 无法判定外文数，走未判定，不虚报不达标。

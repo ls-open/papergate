@@ -50,6 +50,20 @@ def test_comment_body_at_not_parsed_as_entry():
     assert lib_common.parse_bib_keys(bib) == ["real_key_2024"]
     assert list(lib_common.parse_bib_full(bib)) == ["real_key_2024"]
 
+def test_percent_commented_entry_is_not_a_real_entry():
+    """行首 `%` 注释掉的条目不是条目（也不参与缺字段检查）。
+
+    回归：_iter_bib_entries 全文搜 `@\\w+{`，把 `% @article{ghost,...}` 当成
+    真实条目；而 bib_citekey_lines 按行首匹配跳过它——两处口径不一致。
+    """
+    bib = """% @article{ghost, title = {Not real}}
+@article{real_key, title = {Real}, author = {A}, year = {2024}, journal = {J}}"""
+    assert lib_common.parse_bib_entries(bib) == {"real_key"}
+    assert lib_common.parse_bib_keys(bib) == ["real_key"]
+    assert "ghost" not in lib_common.parse_bib_full(bib)
+    assert "ghost" not in lib_common.bib_citekey_lines(bib)
+
+
 def test_duplicate_citekeys_preserved():
     """parse_bib_keys 保留重复定义（供重复 citekey 检测）；parse_bib_full 后覆盖。"""
     bib = """@article{dup, title = {One}, year = {2020}}

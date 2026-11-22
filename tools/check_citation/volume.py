@@ -12,6 +12,7 @@ from lib_config import DOC_KIND_PROFILES
 from lib_common import (
     count_citations_by_key,
     cite_sentences,
+    mask_comments,
     normalize_title,
     extract_chapter_citations,
     parse_paper_citations,
@@ -37,8 +38,9 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
     """文献体量：总引用数 / 近五年占比 / 外文文献数。
 
     **四项对所有文体一致判定**——文体差异只体现在档位数值（`DOC_KIND_PROFILES`），
-    不按文体在代码里分叉出两套行为；项目可用 `.papergate_config [citation]` 覆盖任一项
-    （阈值解析：**项目配置 > 文体档位默认**，见 `load_config`）。配置驱动 = 通用性。
+    不按文体在代码里分叉出两套行为。**只有总量上限**可由项目配置
+    `[citation] total_max` 覆盖（它是目标刊属性）；下限 / 时效 / 外文三项目前
+    只取框架档位默认值，文案不得声称可配置。
 
     各轴判什么：
     - **下限 / 时效 / 外文**：论文本身的体量，对着**源稿**判。
@@ -52,7 +54,8 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
     doc_kind = (ctx.project_config.get("doc_kind") or "journal").strip().lower()
     profile = DOC_KIND_PROFILES.get(doc_kind, DOC_KIND_PROFILES["journal"])
 
-    # 阈值来源：文体档位给基准；只有总量上限允许项目覆盖（它是目标刊属性）
+    # 阈值来源：文体档位给基准；只有总量上限允许项目覆盖（它是目标刊属性）。
+    # 下限 / 时效 / 外文三项 lib_config 尚未映射项目配置，不能写成"项目配置可覆盖"。
     min_total = profile["citation_total_min"]
     max_total = ctx.project_config.get("citation_volume_total_max", profile["citation_total_max"])
     min_ratio = profile["citation_recent_ratio_min"]
@@ -100,7 +103,7 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
     if min_total:
         _gate(total >= min_total,
               f"文献总量不足：正文引用去重 {total} 篇 < 下限 {min_total} 篇"
-              f"（下线来源：{'项目配置' if ctx.project_config.get('citation_volume_total_min') is not None else f'档位 {doc_kind}'}）",
+              f"（下限来源：框架默认档位 {doc_kind}）",
               {"total_cited": total, "min": min_total})
 
     if max_total:
@@ -109,7 +112,7 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
         _gate(total <= max_total,
               f"文献总量超上限：正文引用去重 {total} 篇 > 上限 {max_total} 篇"
               f"（上限来源："
-              f"{'项目配置' if ctx.project_config.get('citation_volume_total_max') is not None else f'档位 {doc_kind}'}）",
+              f"{'项目配置 [citation] total_max' if ctx.project_config.get('citation_volume_total_max') is not None else f'框架默认档位 {doc_kind}'}）",
               {"total_cited": total, "max": max_total})
 
     if min_foreign:
@@ -121,8 +124,8 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
                        "请用 文献技能同步补全条目语言字段后重跑")
         else:
             _gate(foreign >= min_foreign,
-                  f"外文文献不足：{foreign} 篇 < 下限 {min_foreign} 篇（下限来源："
-                  f"{'项目配置' if ctx.project_config.get('citation_volume_foreign_min') is not None else f'档位 {doc_kind}'}）",
+                  f"外文文献不足：{foreign} 篇 < 下限 {min_foreign} 篇"
+                  f"（下限来源：框架默认档位 {doc_kind}）",
                   {"foreign": foreign, "min": min_foreign})
 
     if min_ratio:
@@ -135,8 +138,7 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
             need = int(min_ratio * total) + (1 if min_ratio * total % 1 else 0)
             _gate(recent >= need,
                   f"近五年文献占比不足：{recent}/{total} = {recent_pct} < 下限 "
-                  f"{int(min_ratio * 100)}%（{need} 篇；下限来源："
-                  f"{'项目配置' if ctx.project_config.get('citation_volume_recent_ratio_min') is not None else f'档位 {doc_kind}'}）",
+                  f"{int(min_ratio * 100)}%（{need} 篇；下限来源：框架默认档位 {doc_kind}）",
                   {"recent5": recent, "total": total, "recent5_pct": recent_pct,
                    "min_pct": int(min_ratio * 100)})
 
@@ -155,14 +157,16 @@ def check_citation_volume(ctx, bib_entries: dict | None = None) -> CheckResult:
         return cr
 
     # 剥离 frontmatter 与 References 后再统计（与其他检查的输入清洗约定一致）：
-    # frontmatter 中的 citekey 或嵌入的原始 bibtex 会虚增章节引用密度
+    # frontmatter 中的 citekey 或嵌入的原始 bibtex 会虚增章节引用密度。
+    # 先掩注释再切 References——注释里独占一行的 `# References` 不能腰斩正文。
     _, _body = split_frontmatter(paper_content)
+    _body = mask_comments(_body)
     _body, _ = split_at_references(_body, paper_reference_titles(paper_content))
     chapters = extract_chapter_citations(_body)
     all_paper_citekeys = set(parse_paper_citations(_body))
     if not chapters:
         # 解析失败保护：不能静默通过，否则引用密度检查形同虚设
-        cr.add(False, detail={"note": "未检测到章节"},
+        cr.add(True, detail={"note": "未检测到章节"},
                warning="paper.md 中未检测到章节标题（格式应为 '# N. 标题' 或 '# 第N章 标题'，支持 1-3 级标题）。章节引用密度检查无法执行，请检查标题格式。")
         # 核心解耦：即使未分出章节，仍需核验全文总引用量与时效性门禁，不能静默跳过
         _check_citation_volume(cr, ctx, all_paper_citekeys, bib_entries)
@@ -212,7 +216,7 @@ def check_citation_volume(ctx, bib_entries: dict | None = None) -> CheckResult:
         }
         if not meets:
             if stage_severity(ctx, "minor", "major") == "major":
-                cr.add(True, detail,
+                cr.add(False, detail,
                        error=f"{ch_label} 引用键数不足: {actual_keys} < {threshold_desc}（投稿期硬门禁，必须达标后再投稿）",
                        severity="major")
             else:
@@ -296,6 +300,8 @@ def check_citation_repetition(ctx, ) -> CheckResult:
 
     content = read_file(ctx.paper_md)
     _, body = split_frontmatter(content)
+    # 先掩注释再切 References（与 check_word_count / count_paper_body_words 同序）
+    body = mask_comments(body)
     body, _ = split_at_references(body, paper_reference_titles(content))
     hits = _dup_pairs(cite_sentences(body))
 
@@ -306,7 +312,7 @@ def check_citation_repetition(ctx, ) -> CheckResult:
     total = sum(len(h["pairs"]) for h in hits)
     names = "、".join(h["citekey"] for h in hits[:5])
     more = f" 等 {len(hits)} 个键" if len(hits) > 5 else ""
-    cr.add(False, {"groups": hits}, severity="info",
+    cr.add(True, {"groups": hits}, severity="info",
            warning=f"疑似重复表述 {total} 组（{len(hits)} 个 citekey：{names}{more}）"
                    f"——同一句话在两处各引一次，读起来像凑数；详见 JSON")
     return cr

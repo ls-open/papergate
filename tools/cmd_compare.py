@@ -13,10 +13,7 @@ import sys
 from pathlib import Path
 
 from cmd_project import _resolve_workspace_project
-from lib_config import load_config
-
-#: 契约目录（`template/` 的根层目录）。缺一个就是骨架没铺全。
-_CONTRACT_DIRS = ("data", "processed", "references", "results", "review", "scripts", "write")
+from lib_config import CONTRACT_DIRS, load_config
 
 
 def _count(pattern_dir: Path, pattern: str) -> int:
@@ -38,7 +35,7 @@ def _probe(root: Path) -> dict:
         if (root / "write").is_dir() else []
     fmt = sorted(p.name for d in packages for p in d.glob("*.txt"))
     return {
-        "缺失契约目录": [d for d in _CONTRACT_DIRS if not (root / d).is_dir()],
+        "缺失契约目录": [d for d in CONTRACT_DIRS if not (root / d).is_dir()],
         "根层散落文件": root_files,
         "write/paper.md": (root / "write" / "paper.md").exists(),
         "write/research-plan.md": (root / "write" / "research-plan.md").exists(),

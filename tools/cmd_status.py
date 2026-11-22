@@ -12,13 +12,14 @@ from cmd_common import (
     _STATUS_PROTECTED_KEYS,
     _skill_report,
 )
-from lib_common import parse_bib_entries, count_paper_body_words
+from lib_common import parse_bib_entries, count_paper_body_words, read_file
 from lib_config import (
     detect_status,
     find_project_root,
     load_config,
     project_tags,
     run_git,
+    run_git_result,
 )
 
 
@@ -63,8 +64,10 @@ def show_status(json_output: bool = False):
     stage = status_info.get("stage", "?")
 
     # git 状态（统一 run_git；非 git 仓库返回 None）
-    branch = run_git(project_root, ["branch", "--show-current"])
-    if branch is None:
+    # 非 git 目录下 git 仍会执行，只是以 128 退出、stdout 为空——必须看返回码，
+    # 否则「git 不可用」会被显示成「(无分支)」。
+    rc, branch = run_git_result(project_root, ["branch", "--show-current"])
+    if rc != 0:
         branch = "(git 不可用)"
     elif not branch:
         branch = "(无分支)"
@@ -389,7 +392,8 @@ def wordcount(project_root: Path, json_output: bool = False):
         print("错误：未找到 write/paper.md")
         sys.exit(1)
 
-    text = paper_md.read_text(encoding="utf-8")
+    # 与 status 同口径：非 UTF-8 稿件降级读取，不因编码问题崩溃。
+    text = read_file(paper_md)
     words = count_paper_body_words(text)
 
     if json_output:

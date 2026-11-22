@@ -59,6 +59,19 @@ def test_template_only_paper_is_prepare_stage():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_bom_frontmatter_only_paper_is_prepare_stage():
+    """BOM 开头 + 只有 frontmatter/注释 → 仍是准备期（判空不能漏掉 BOM）。
+
+    回归：手写的 `startswith("---")` 遇到 UTF-8 BOM 不认 frontmatter，把整块 YAML
+    当正文，空项目被判成写作期。
+    """
+    root = _project("﻿---\nbibliography: references.bib\n---\n\n<!-- 待写 -->\n")
+    try:
+        assert detect_status(root)["stage"] == "准备期"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_one_written_char_leaves_prepare_stage():
     """写了一个字就不再是准备期。判空必须窄，否则真错误会被藏进「未就绪」。"""
     root = _project(_TEMPLATE_STYLE + "\n本文研究数字金融对居民消费的影响。\n")

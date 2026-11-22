@@ -66,17 +66,15 @@ def test_known_config_has_no_unknown_warnings():
 
 
 def test_submission_section_is_known_and_loaded():
-    """[submission] active/targets 是合法配置，且 load_config 真的读出它们。"""
+    """[submission] active 是合法配置，且 load_config 真的读出它。"""
     root = Path(tempfile.mkdtemp(prefix="pk_subcfg_"))
     try:
         (root / ".papergate_config").write_text(
             _CONFIG_HEAD.format(name=root.name)
-            + "\n[submission]\nactive = sage-open\n"
-              "targets = sage-open, apjml\n",
+            + "\n[submission]\nactive = sage-open\n",
             encoding="utf-8")
         cfg = load_config(root)
         assert cfg["submission_active"] == "sage-open"
-        assert cfg["submission_targets"] == ["sage-open", "apjml"]
         msgs = _warnings_of((root / ".papergate_config").read_text(encoding="utf-8"))
         assert not any("未知" in m for m in msgs), msgs
     finally:
@@ -90,9 +88,19 @@ def test_submission_config_defaults_empty():
             _CONFIG_HEAD.format(name=root.name), encoding="utf-8")
         cfg = load_config(root)
         assert cfg["submission_active"] == ""
-        assert cfg["submission_targets"] == []
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def test_submission_targets_key_is_rejected():
+    """[submission] targets 已删除：没人消费的配置项不能继续当合法字段。
+
+    留着它，用户会以为「登记了用过的目标」会影响检查，实际什么都不发生。
+    现在写它应当被当成未知键报出来（去 `[submission] active` 指当前包）。
+    """
+    msgs = _warnings_of(
+        _CONFIG_HEAD.format(name="p") + "\n[submission]\ntargets = a, b\n")
+    assert any("未知字段 'targets'" in m for m in msgs), msgs
 
 
 def test_overuse_max_actually_takes_effect():

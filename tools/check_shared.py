@@ -7,11 +7,13 @@ from typing import Any, Optional
 
 from lib_common import count_paper_body_words
 from lib_config import (
-    current_package,
     export_dir_of,
     has_submission_evidence,
+    is_framework_root,
     load_config,
+    revision_package_of,
     run_git as _run_git,
+    run_git_result as _run_git_result,
 )
 
 # 检查可归属的阶段（单一真相源）：check.py 的 --stage 取值、技能 manifest 的
@@ -89,7 +91,7 @@ def build_context(config: dict) -> "ProjectContext":
         scripts_dir=config["scripts_dir"],
         review_dir=root / "review",
         sessions_dir=root / "review" / "sessions",
-        revision_root=current_package(root, config.get("submission_active", "")),
+        revision_root=revision_package_of(root, config.get("submission_active", "")),
         bib_file=config["bib_file"],
         paper_md=write_dir / "paper.md",
         research_plan=write_dir / "research-plan.md",
@@ -168,19 +170,23 @@ def is_framework_repo(ctx) -> bool:
     框架仓库专属检查（skills/standards 完整性等）只在框架仓库内才有意义；
     用户的论文项目（[papergate] path 指向外部框架）不应被这些检查误判为 error。
 
-    判定：[papergate] path 解析后等于项目根（即框架仓库自己），或仓库根存在检查引擎
-    tools/check.py。论文项目 path 指向外部框架、且根目录无引擎，故判定为 False。
+    判据与 `cmd_common.is_framework_root` / `check.detect_framework_root` 同源：
+    项目根同时含 `VERSION` 与 `tools/check.py`（见 lib_config.is_framework_root）。
     """
-    try:
-        if (ctx.root_dir / "tools" / "check.py").exists():
-            return True
-        return ctx.papergate_dir.resolve() == ctx.root_dir.resolve()
-    except Exception:
-        return False
+    return is_framework_root(ctx.root_dir)
 
 def run_git(ctx, args: list):
     """运行 git 命令，返回输出（统一实现见 lib_config.run_git；失败返回 None）。"""
     return _run_git(ctx.root_dir, args)
+
+
+def run_git_result(ctx, args: list) -> tuple[Optional[int], str]:
+    """运行 git，返回 `(returncode, stdout)`；执行异常返回 `(None, "")`。
+
+    需要区分「命令成功但无输出」与「不在 git 仓库 / git 不可用」时用这个
+    （`run_git` 丢弃返回码，两者都是空串）。
+    """
+    return _run_git_result(ctx.root_dir, args)
 
 
 def export_package_dirs(ctx) -> list:

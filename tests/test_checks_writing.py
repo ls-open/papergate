@@ -814,6 +814,19 @@ class TestPaperReferencesHeading(unittest.TestCase):
         self.assertTrue(cr.error_items, "正文手写 ## References 必须报错（会导出双标题、docx 损坏）")
         self.assertTrue(any("References" in e["message"] for e in cr.error_items))
 
+    def test_bad_chinese_manual_references_heading_errors(self):
+        """正文手写 `# 参考文献` 同样必须报错（默认标题集合含中文）。
+
+        回归：默认只返回 ("References",)，中文标题假通过，导出后双标题。
+        """
+        tmp = _copy_fixture_zh()
+        _write_paper(tmp, "# 1 引言\n\n正文引用 [@Smith2020]。\n\n# 参考文献\n")
+        cr = check.check_paper_references_heading(_ctx_for(tmp))
+        self.assertTrue(cr.error_items, "正文手写 # 参考文献 必须报错（会导出双标题）")
+        self.assertTrue(any(d.get("issue") == "body_has_references_heading"
+                            for d in cr.details),
+                        f"应由 References 标题分支命中: {cr.details}")
+
 # ── P1 补充：写作期其余检查（含写作期 warning 级） ──
 
 _PAPER_ABSTRACT_GOOD = """---
@@ -1154,6 +1167,44 @@ class TestTableReferencesSameSectionRule(unittest.TestCase):
                         f"题注所在小节内无引用应告警: {cr.warning_items}")
         self.assertFalse(any("未引用" in w["message"] for w in cr.warning_items),
                          f"别节有引用时不应再报'未引用'（同因重复）: {cr.warning_items}")
+
+    def test_bad_ref_only_in_other_section_errors_in_submission(self):
+        """投稿期同一缺口升 error（同小节引用是投稿硬门禁，不能永远只是 warning）。
+
+        回归：_check_def_cited_in_section 收了 issue_fn 却没用，投稿期只出 warning。
+        """
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 4. Results\n\n## 4.1 Overview\n\n"
+                         "As shown in Table 1, the effect is robust.\n\n"
+                         "## 4.2 Analysis\n\n"
+                         "**Table 1. Summary of Main Results**\n\n## References\n")
+        ctx = _ctx_for(tmp)
+        ctx.stage = "submission"
+        cr = check.check_table_references(ctx)
+        self.assertTrue(any("所在小节内没有引用" in e["message"] for e in cr.error_items),
+                        f"投稿期同小节缺口应为 error: {[e['message'] for e in cr.error_items]}")
+
+    def test_comment_references_heading_does_not_truncate_table_check(self):
+        """注释里独占一行的 `# References` 不能把正文截断（先掩码再切分）。
+
+        回归：先 split_at_references 再 mask_comments 时，正文在注释处腰斩，
+        注释之后的真实题注全部看不见，产生"引用未定义"假报。
+        """
+        tmp = _copy_fixture()
+        # 题注在注释前、引用在注释后：先切 References 会让后半篇消失，
+        # 题注变成"已定义但未引用"；先掩码则两者都保留、闭环通过。
+        _write_paper(tmp, "# 4. Results\n\n## 4.1 Overview\n\n"
+                         "**Table 1. Summary of Main Results**\n\n"
+                         "<!--\n# References\n-->\n\n"
+                         "## 4.2 Analysis\n\n"
+                         "As shown in Table 1, the effect is robust.\n\n"
+                         "## References\n")
+        cr = check.check_table_references(_ctx_for(tmp))
+        self.assertFalse(any("未引用" in w["message"] for w in cr.warning_items),
+                         f"注释后的引用应被看见: {cr.warning_items}")
+        self.assertFalse(any("未找到定义" in w["message"] for w in cr.warning_items),
+                         f"题注应被看见: {cr.warning_items}")
+        self.assertEqual(cr.error_items, [])
 
     def test_unreferenced_table_not_double_reported(self):
         # 全篇零引用 → 只报"未引用"一条，同小节规则不重复报（一处问题只报一次）
@@ -2049,6 +2100,33 @@ class TestFigureDpi(unittest.TestCase):
         self.assertEqual(cr.warning_items, [], f"脚本 dpi 值不再是判据: {cr.warning_items}")
         self.assertEqual(cr.unverifiable, [], f"不该有未判定: {cr.unverifiable}")
 
+    def test_absolute_path_outside_root_does_not_raise(self):
+        """根外绝对路径（`![x](/tmp/x.png)`）不能让检查抛 ValueError。
+
+        回归：`full.relative_to(ctx.root_dir)` 对根外路径抛异常，整项检查被记成
+        critical 执行异常；这不属于本检查的判定范围，应跳过。
+        """
+        tmp = _copy_fixture()
+        outside = tmp.parent / f"{tmp.name}_outside.png"
+        _write_png(outside, dpi=300, px=(10, 10))  # 真实存在，确保会走到 relative_to
+        self.addCleanup(outside.unlink, missing_ok=True)
+        _write_paper(tmp, f"# 4. Results\n\n![外部图]({outside})\n")
+        try:
+            cr = self._dpi(tmp)
+        except ValueError as e:  # pragma: no cover - 失败时给出明确信息
+            self.fail(f"根外绝对路径不应抛 ValueError: {e}")
+        self.assertEqual(cr.error_items, [], f"根外路径不该报错: {cr.error_items}")
+
+    def test_non_utf8_paper_is_read_without_crashing(self):
+        """非 UTF-8 历史稿件走 read_file 的容错解码，不应让图引用解析崩掉。"""
+        tmp = _copy_fixture()
+        paper = tmp / "write" / "paper.md"
+        paper.write_bytes(
+            b"# 4. Results\n\n<!-- caf\xe9 -->\n\n"
+            b"![Figure 1. Overview](../results/figures/overview.png)\n")
+        cr = self._dpi(tmp)
+        self.assertEqual(cr.error_items, [], f"非 UTF-8 稿件不应报错: {cr.error_items}")
+
 
 class TestWordCount(unittest.TestCase):
     _WORDS_OK = " ".join(["word"] * 6500)
@@ -2120,6 +2198,69 @@ class TestWordCount(unittest.TestCase):
         cr = check.check_word_count(ctx)
         self.assertTrue(cr.error_items, "低于自定义下限必须报错")
         self.assertTrue(any("严重不足" in e["message"] for e in cr.error_items))
+
+    def test_warning_only_counts_as_ok(self):
+        """warning-only 是「已核查、不阻塞」：ok 必须计入通过数。
+
+        回归：曾用 add(False, warning=...)，check_report 把它算成"未通过"。
+        """
+        tmp = _copy_fixture()
+        body = " ".join(["word"] * 5500)  # standard 6000-7500 的 80%~100% 之间
+        _write_paper(tmp, f"# 1. Introduction\n\n{body}\n\n## References\n")
+        cr = check.check_word_count(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], "5500 词只应给 warning")
+        self.assertTrue(cr.warning_items, "应提示低于下限")
+        self.assertEqual(cr.ok, cr.total, f"warning-only 不应拉低通过数: ok={cr.ok}, total={cr.total}")
+
+    def test_counted_words_same_across_check_status_wordcount(self):
+        """check / status / wordcount 三处字数必须同值（共用 count_paper_body_words）。
+
+        稿件同时含 `%%` 样式行、表格与 HTML 注释，覆盖曾经分叉的各种剥离逻辑。
+        """
+        import lib_common
+        from cmd_status import count_paper_words
+
+        tmp = _copy_fixture()
+        paper = (
+            "# 1. Introduction\n\n"
+            "Body words here [@Smith2020].\n\n"
+            "%% 摘要 摘要内容不是正文\n\n"
+            "<!-- inline comment -->\n\n"
+            "```\n<!-- fenced comment -->\n```\n\n"
+            "| A | B |\n|---|---|\n| 1 | 2 |\n\n"
+            "## References\n"
+        )
+        _write_paper(tmp, paper)
+        cr = check.check_word_count(_ctx_for(tmp))
+        counted = cr.details[0]["counted_words"]
+        self.assertEqual(counted, count_paper_words(tmp / "write" / "paper.md"),
+                         "status 与 check 字数不一致")
+        self.assertEqual(counted, lib_common.count_paper_body_words(paper),
+                         "wordcount 与 check 字数不一致")
+
+    def test_style_line_captions_counted_like_reference_checks(self):
+        """`%% 表格题注/图片题注` 在字数统计与图表引用检查中用同一份题注定义。
+
+        回归：word_count 只数 `**表 N` 与 `![](...)`，样式行题注被算成 0；
+        图表引用检查却认它——同一稿件两处计数不一致。
+        """
+        tmp = _copy_fixture_zh()
+        _write_paper(tmp, (
+            "# 4 实证分析\n\n"
+            "如表 1 与图 1 所示。\n\n"
+            "%% 表格题注 表 1 描述统计\n\n"
+            "%% 图片题注 图 1 研究框架\n\n"
+            "## References\n"))
+        cr = check.check_word_count(_ctx_for(tmp))
+        self.assertEqual(cr.details[0]["table_count"], 1)
+        self.assertEqual(cr.details[0]["fig_count"], 1)
+
+        tbl_cr = check.check_table_references(_ctx_for(tmp))
+        fig_cr = check.check_figure_references(_ctx_for(tmp))
+        self.assertFalse(any("未找到定义" in w["message"] for w in tbl_cr.warning_items),
+                         f"样式行表格题注应被认作定义: {tbl_cr.warning_items}")
+        self.assertFalse(any("未找到题注" in w["message"] for w in fig_cr.warning_items),
+                         f"样式行图片题注应被认作题注: {fig_cr.warning_items}")
 
     def test_dissertation_zh_wide_range_for_phd(self):
         """zh_dissertation 默认档支持 8-12 万字博士论文体量不报错。"""

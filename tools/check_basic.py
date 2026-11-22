@@ -7,9 +7,9 @@ import os
 import re
 from pathlib import Path
 
-from check_shared import CheckResult, is_framework_repo, run_git
+from check_shared import CheckResult, is_framework_repo, run_git_result
 from lib_common import read_file
-from lib_config import CONFIG_SCHEMA, DOC_KIND_PROFILES
+from lib_config import CONFIG_SCHEMA, CONTRACT_DIRS, DOC_KIND_PROFILES
 
 
 def extract_refs(content: str, pattern: str) -> set:
@@ -259,7 +259,7 @@ def check_standards_completeness(ctx, ) -> CheckResult:
         "submission/submission.md",
     ]
     required_framework = [
-        "new-project.md",
+        "project-setup.md",
     ]
     for rel_path in required_standards:
         exists = (ctx.standards_dir / rel_path).exists()
@@ -514,7 +514,7 @@ TEMPLATE_REQUIRED_FILES = (
     "scripts/lib_chart_style.py",
     "scripts/pipe_meta.py",
 )
-TEMPLATE_REQUIRED_DIRS = ("data", "processed", "references", "results", "review", "scripts", "write")
+# 契约目录清单的单一实现在 lib_config.CONTRACT_DIRS（cmd_compare 也引用它）。
 # 目录单独核：上面的文件都可能在、而某个目录整体丢失（如 results/ 本身）
 
 
@@ -530,7 +530,7 @@ def check_template_completeness(ctx, ) -> CheckResult:
         return cr
 
     required_files = TEMPLATE_REQUIRED_FILES
-    required_dirs = TEMPLATE_REQUIRED_DIRS
+    required_dirs = CONTRACT_DIRS
 
     for rel in required_files:
         path = template_dir / rel
@@ -813,10 +813,20 @@ def check_env_not_tracked(ctx, ) -> CheckResult:
     会被同机用户读到，扫描项目内（含子目录）所有 .env 文件，权限过宽时 warning 提醒 chmod 600。
     """
     cr = CheckResult(".env 未被 git track + 权限检查")
-    tracked = run_git(ctx, ["ls-files"])
-    if tracked is None:
-        cr.add(False, error="git 命令执行失败，可能不在 git 仓库或 git 未安装",
+    rc, tracked = run_git_result(ctx, ["ls-files"])
+    if rc is None:
+        cr.add(False, error="git 命令执行失败，可能未安装 git",
                severity="major")
+        return cr
+    if rc != 0:
+        # 非 git 目录下 `git ls-files` 返回 128、stdout 为空；用 run_git 的
+        # `is None` 判不出来（非零退出也返回空串），会把「无法核查」当成「没有 .env」。
+        # 这里不是「有问题」，是「判不了」——按 CheckResult 口径记 unverifiable，
+        # 不阻塞（发布产物导出目录没有 .git，仍要能自检通过）。
+        cr.add_unverifiable(
+            {"command": "git ls-files"},
+            reason="不在 git 仓库内（或 git 命令失败），无法核查 .env 是否被跟踪；"
+                   "在仓库内运行或初始化 git 后可判定")
         return cr
     # 1. git track 检查（保持原行为）
     env_files = [f for f in tracked.splitlines()
@@ -854,7 +864,7 @@ def check_env_not_tracked(ctx, ) -> CheckResult:
 
     if wide_perm_files:
         rels = [f"{f} ({p})" for f, p in wide_perm_files]
-        cr.add(False, {"wide_perm_env_files": wide_perm_files},
+        cr.add(True, {"wide_perm_env_files": wide_perm_files},
                warning=(f".env 文件权限过宽（密钥可能被同机用户读取）: {rels}。"
                         f"运行 `chmod 600 <file>` 限制仅属主可读写"),
                severity="major",
@@ -925,7 +935,7 @@ def check_env_placeholders(ctx, ) -> CheckResult:
             if not is_placeholder and example_vals.get(key) and val == example_vals[key]:
                 is_placeholder = True  # 与示例占位值完全一致 → 未替换
             if is_placeholder:
-                cr.add(False, {"skill": skill_name, "key": key, "value": val},
+                cr.add(True, {"skill": skill_name, "key": key, "value": val},
                        warning=f"papergate/skills/{skill_name}/.env 中 {key} 仍为占位符 `{val}`，未填入真实密钥。AI 应在调用对应技能前提醒用户配置",
                        severity="minor")
     if not cr.total:
@@ -939,14 +949,21 @@ def check_bib_not_ignored(ctx, ) -> CheckResult:
     若被 .gitignore 误加，clone 项目后引用全失效，且不易察觉。
     """
     cr = CheckResult("references.bib 未被 .gitignore 忽略")
-    # git check-ignore：命中输出路径（被忽略），未命中输出为空；统一走 run_git，
-    # git 缺失（None）时明确报错而非 FileNotFoundError 打穿 CLI
-    out = run_git(ctx, ["check-ignore", str(ctx.bib_file)])
-    if out is None:
+    # git check-ignore：命中返回 0（被忽略），未命中返回 1（未忽略），
+    # 其余返回码表示命令本身失败（不在 git 仓库等）。只看 stdout 会把失败当「未忽略」。
+    rc, _out = run_git_result(ctx, ["check-ignore", str(ctx.bib_file)])
+    if rc is None:
         cr.add(False, error="git 不可用，无法确认 references.bib 是否被 .gitignore 忽略",
                severity="major")
         return cr
-    is_ignored = bool(out)
+    if rc not in (0, 1):
+        # 非 git 目录返回 128：判不了，不等于「没被忽略」。
+        cr.add_unverifiable(
+            {"command": "git check-ignore", "returncode": rc},
+            reason="不在 git 仓库内（或 git 命令失败），无法确认 references.bib 是否被忽略；"
+                   "在仓库内运行后可判定")
+        return cr
+    is_ignored = rc == 0
     cr.add(not is_ignored, {"bib_path": str(ctx.bib_file.relative_to(ctx.root_dir)), "ignored": is_ignored},
            error=f"{ctx.bib_file.relative_to(ctx.root_dir)} 被 .gitignore 忽略（引用库丢失会导致 Quarto 引用全失效）" if is_ignored else None,
            severity="critical" if is_ignored else None,
@@ -1011,9 +1028,10 @@ def check_git_commit_messages(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "项目根目录未设置"})
         return cr
     # 单仓库形态：限定项目目录，只看本项目提交（全仓库 log 会混入其他项目）
-    result = run_git(ctx, ["log", "--oneline", "-5", "--", "."])
-    if result is None:
-        cr.add(True, detail={"note": "非 git 仓库或 git 命令失败"})
+    # 非零返回码同样是非 git / 空仓库的信号——不能只看 `is None`。
+    rc, result = run_git_result(ctx, ["log", "--oneline", "-5", "--", "."])
+    if rc != 0:
+        cr.add(True, detail={"note": "非 git 仓库、尚无 commit 或 git 命令失败"})
         return cr
 
     # 检测仓库类型：PaperGate 框架 vs 论文项目（统一走 check_shared.is_framework_repo 单一实现）

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from check_shared import CheckResult, is_early_draft
 from lib_common import (
+    count_paper_body_words,
     count_words,
     load_frontmatter,
     mask_comments,
@@ -19,7 +20,8 @@ from lib_common import (
 )
 from lib_config import word_count_range
 
-from ._common import _split_sections, mask_code_fences, paper_lang
+from ._common import (_split_sections, caption_defs_refs, mask_code_fences,
+                      paper_lang)
 
 
 def check_word_count(ctx, ) -> CheckResult:
@@ -32,6 +34,11 @@ def check_word_count(ctx, ) -> CheckResult:
       - 低于下限但 ≥80%  → warning（低于下限）
       - 超出上限但 ≤120% → warning（超出上限）
       - 超出上限 120%     → major error（严重超标，阻塞流程）
+
+    detail 口径：
+      - counted_words：与 `status` / `wordcount` 同一个 count_paper_body_words；
+      - table_count / fig_count：**题注定义数**（不是表格行数/图片引用数），
+        与 table_references / figure_references 共用 caption_defs_refs。
     """
     cr = CheckResult("字数统计")
     content = read_file(ctx.paper_md)
@@ -55,10 +62,10 @@ def check_word_count(ctx, ) -> CheckResult:
         profile_label = "default"
 
     # ── 2. 解析 YAML ──（统一走 lib_common：frontmatter 切分 + YAML 解析，替代手写块标量正则）
-    yaml_block, body = split_frontmatter(content)
+    yaml_block, raw_body = split_frontmatter(content)
     # 注释是内部说明、导出时剔除，不能计入字数（掩码保行号，章节统计仍指得准）。
     # `%%` 样式行同理：标题/摘要/题注都是排版指令，不是正文。
-    body = mask_style_lines(mask_comments(body))
+    body = mask_style_lines(mask_comments(raw_body))
     fm_dict = parse_frontmatter_dict(yaml_block) or {}
     abstract_value = fm_dict.get("abstract")
     abstract_text_yaml = abstract_value if isinstance(abstract_value, str) else ""
@@ -89,13 +96,31 @@ def check_word_count(ctx, ) -> CheckResult:
     # body_only: 去掉表格行（统一走 lib_common.strip_table_rows）
     body_no_tables_words = count_words(strip_table_rows(body_text))
 
-    # 表格数和图片数
-    table_word = r"(?:表|Table)" if paper_lang(ctx) == "zh" else r"Table"
-    table_count = len(re.findall(rf"\*\*{table_word}\s*\d+\.?", body_text))
-    fig_count = len(re.findall(r"!\[.*?\]\(.*?\)", body_text))
+    # 核心判定值：与 status / wordcount / is_early_draft **同一个函数**。
+    # 此处不再自写一套"切 References + 剥表格"的逻辑——口径一旦分叉，
+    # 同一篇稿子在不同命令下会得到不同字数。
+    counted_words = count_paper_body_words(content, paper_reference_titles(content))
 
-    # 核心判定值：正文不含参考文献（参考文献长度随引用数变化，不是作者的写作量）
-    counted_words = body_no_tables_words
+    # 图表数 = **题注定义数**，与 table_references / figure_references 的判定
+    # 共用 caption_defs_refs（含 `%% 表格题注/图片题注` 样式行、独立题注行、
+    # 图片 alt 题注）。此前这里只数 `**表 N` 与 `![](...)`，同一稿件在两处
+    # 会得出不同数字。题注提取用未掩 `%%` 行的正文，否则样式行题注看不见。
+    caption_body, _ = split_at_references(
+        mask_comments(raw_body), paper_reference_titles(content))
+    zh = paper_lang(ctx) == "zh"
+    table_word = r"(?:表|Table)" if zh else r"Table"
+    fig_word = r"(?:图|Figure|Fig\.)" if zh else r"(?:Figure|Fig\.)"
+    table_idx = caption_defs_refs(
+        caption_body, table_word,
+        chap_ref_re=re.compile(rf"\b{table_word}\s*(\d+)[-.](\d+)"),
+        plain_ref_re=re.compile(rf"\b{table_word}\s*(\d+)(?![-.]\d)"))
+    fig_idx = caption_defs_refs(
+        caption_body, fig_word,
+        chap_ref_re=re.compile(rf"\b{fig_word}\s*(\d+)[-.](\d+)"),
+        plain_ref_re=re.compile(rf"\b{fig_word}\s*(\d+)(?![-.]\d)"),
+        md_alt_defs=True)
+    table_count = len(table_idx.chapter_defs) + len(table_idx.plain_defs)
+    fig_count = len(fig_idx.chapter_defs) + len(fig_idx.plain_defs)
 
     # ── 4. 区间判定 ──
     findings = []
@@ -145,7 +170,9 @@ def check_word_count(ctx, ) -> CheckResult:
         cr.add(False, detail, error=error_msg, severity="major")
     elif has_warning:
         warning_msg = "; ".join(m for s, m in findings if s == "warning")
-        cr.add(False, detail, warning=warning_msg, severity="minor")
+        # warning-only 是"已核查、有问题但不阻塞"；ok 必须为 True，
+        # 否则 check_report 会把它算成"未通过"（与 error 混为一谈）。
+        cr.add(True, detail, warning=warning_msg, severity="minor")
     else:
         status = "; ".join(m for _, m in findings)
         cr.add(True, {**detail, "status": status})

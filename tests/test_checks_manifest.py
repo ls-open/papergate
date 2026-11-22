@@ -81,6 +81,18 @@ class TestResultsManifest(unittest.TestCase):
             f"有管线脚本但无 manifest 应告警: {[w['message'] for w in cr.warning_items]}",
         )
 
+    def test_missing_manifest_submission_error_not_counted_as_ok(self):
+        """投稿期缺 manifest 是 error：该条不得同时计入 ok（ok+errors ≤ total）。"""
+        tmp = _copy_fixture()
+        _setup_with_script(tmp)
+        ctx = _ctx_for(tmp)
+        ctx.stage = "submission"
+        cr = check.check_results_manifest(ctx)
+        self.assertTrue(any("manifest.json 不存在" in e["message"] for e in cr.error_items),
+                        f"投稿期缺 manifest 应为 error: {cr.error_items}")
+        self.assertLessEqual(cr.ok + len(cr.error_items), cr.total,
+                             f"error 项被计成了通过: ok={cr.ok}, errors={len(cr.error_items)}, total={cr.total}")
+
     def test_fresh_manifest_no_warning(self):
         tmp = _copy_fixture()
         script = _setup_with_script(tmp)

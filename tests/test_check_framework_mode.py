@@ -76,6 +76,33 @@ def test_framework_mode_check_filter_still_applies():
     assert len(keys) < len(check.FRAMEWORK_CHECK_KEYS)
 
 
+def test_framework_root_criterion_is_single_and_requires_version(tmp_path):
+    """框架根判据只有一份：VERSION + tools/check.py。
+
+    三处实现（cmd_common / check_shared / check.detect_framework_root）必须同判据。
+    只有 tools/check.py 而没有 VERSION 的树不是框架仓库——否则任何恰好带
+    tools/check.py 的论文项目都会被框架专属检查误判成框架。
+    """
+    from cmd_common import is_framework_root as cmd_is_framework_root
+    from check_shared import is_framework_repo
+    from lib_config import is_framework_root as lib_is_framework_root
+
+    assert lib_is_framework_root(_PAPERGATE)
+    assert cmd_is_framework_root(_PAPERGATE)
+    assert check.detect_framework_root(_PAPERGATE) == _PAPERGATE.resolve()
+
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "check.py").write_text("", encoding="utf-8")
+    assert not cmd_is_framework_root(tmp_path)
+    assert check.detect_framework_root(tmp_path) is None
+
+    class _Ctx:
+        root_dir = tmp_path
+        papergate_dir = tmp_path
+
+    assert is_framework_repo(_Ctx()) is False
+
+
 def test_framework_flag_requires_framework_root():
     with tempfile.TemporaryDirectory() as d:
         proc = _run_check(["--framework"], Path(d))

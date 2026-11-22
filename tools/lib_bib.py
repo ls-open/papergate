@@ -28,7 +28,13 @@ except ImportError:  # pragma: no cover - 环境缺 pyyaml 时给出明确错误
     raise RuntimeError("缺少 PyYAML 依赖，请先安装: pip install pyyaml")
 
 
-from lib_text import _CN_NUM_MAP, mask_comments, split_frontmatter
+from lib_text import (
+    _CN_NUM_MAP,
+    mask_comments,
+    paper_reference_titles,
+    split_at_references,
+    split_frontmatter,
+)
 
 CITEKEY_PATTERN = r"[a-zA-Z][a-zA-Z0-9_-]*"
 # 加 (?<![\w.]) 前置否定环视，避免把 email 中的 @domain 误识别为 citekey
@@ -142,7 +148,14 @@ def _iter_bib_entries(bib_content: str):
       - 条目边界用配对花括号扫描——@comment/@string 内容里出现的 @xxx{ 不会被误判为新条目
       - 字段值解析走 _parse_bib_fields（嵌套花括号配对），不做非贪婪截断
       - 未闭合条目宽容截断到下一个条目起点（保住后续条目），与旧实现行为兼容
+
+    行首 `%` 注释先整行剥掉：BibTeX/biblatex 的 `%` 注释行（如
+    `% @article{ghost, ...}`）不是条目，不剥会被当成真实条目并报缺字段。
+    `bib_citekey_lines` 已按行首匹配跳过这类行，两处口径必须一致。
     """
+    bib_content = "\n".join(
+        "" if line.lstrip().startswith("%") else line
+        for line in bib_content.split("\n"))
     n = len(bib_content)
     pos = 0
     while pos < n:
@@ -287,26 +300,41 @@ def parse_bib_full(bib_content: str) -> dict:
     return result
 
 
-def parse_paper_citations(paper_content: str) -> set:
-    """解析 paper 正文（剥离 frontmatter），返回所有 @citekey 集合。
+def _body_without_references(paper_content: str) -> str:
+    """正文文本：剥 frontmatter → 掩注释 → 切 References。
 
-    注释先掩掉：注释是内部说明，导出时不会出现；照原文解析会让注释里的
-    `@key` 变成"正文引用"，把未引用清单变成假绿。
+    三个「正文引用」消费者（parse_paper_citations / count_citations_by_key /
+    各检查自建集合）必须同口径。只出现在参考文献区的 `@key` 是书目条目，
+    不是正文引用；不切 References 会让未引用清单与证据覆盖率假绿。
+
+    掩码必须先于切分：注释里独占一行的 `# References` 不能把正文腰斩。
     """
     _, body = split_frontmatter(paper_content)
-    return set(PAPER_CITE_PATTERN.findall(mask_comments(body)))
+    body = mask_comments(body)
+    body, _ = split_at_references(body, paper_reference_titles(paper_content))
+    return body
+
+
+def parse_paper_citations(paper_content: str) -> set:
+    """解析 paper **正文引用**，返回所有 @citekey 集合。
+
+    - 剥离 frontmatter（标题/摘要里的 @key 不是正文引用）；
+    - 注释先掩掉（注释是内部说明，导出时不出现，不能算引用）；
+    - **References 区整段切掉**：只出现在书目列表里的 `@key` 不是引用。
+    """
+    return set(PAPER_CITE_PATTERN.findall(_body_without_references(paper_content)))
 
 
 def count_citations_by_key(paper_content: str) -> dict:
-    """统计 paper 正文（剥离 frontmatter）每个 @citekey 的出现次数。
+    """统计 paper **正文引用**每个 @citekey 的出现次数。
 
     与 parse_paper_citations（去重集合）不同：保留每次出现计数，供
     「单篇文献被引次数/超频」检查与频次统计使用（AI-native：直出频次分布）。
-    注释同样掩掉——注释里反复写同一个 key 不该算"超频"。
+    口径与 parse_paper_citations 完全一致（frontmatter/注释/References 均剥除）——
+    注释里反复写同一个 key 不该算"超频"，参考文献列表里出现一次也不是引用。
     """
-    _, body = split_frontmatter(paper_content)
     counts: dict = {}
-    for key in PAPER_CITE_PATTERN.findall(mask_comments(body)):
+    for key in PAPER_CITE_PATTERN.findall(_body_without_references(paper_content)):
         counts[key] = counts.get(key, 0) + 1
     return counts
 
@@ -340,8 +368,11 @@ def extract_chapter_citations(paper_content: str, cite_pattern: re.Pattern = PAP
     章节以 '# N.' / '## N.' 一级或二级整数编号标题为界（不含 N.M 子节，避免子节被误判为独立章）。
     """
     chapters: dict = {}
-    # 注释先掩掉：注释里的 `# 2. Methods` 会造出假章节、切错行号区间（掩码保行号）
-    lines = mask_comments(paper_content).split("\n")
+    # 注释先掩掉：注释里的 `# 2. Methods` 会造出假章节、切错行号区间（掩码保行号）。
+    # 章节边界与引用扫描**必须用同一份掩码文本**——否则注释里的 `@key` 会被计入
+    # 章节引用分布（章节线是掩码后的，引用却按原文找）。
+    masked = mask_comments(paper_content)
+    lines = masked.split("\n")
     current_chapter = None
 
     for i, line in enumerate(lines, 1):
@@ -361,9 +392,9 @@ def extract_chapter_citations(paper_content: str, cite_pattern: re.Pattern = PAP
     if current_chapter is not None:
         chapters[current_chapter]["line_range"][1] = len(lines)
 
-    for m in cite_pattern.finditer(paper_content):
+    for m in cite_pattern.finditer(masked):
         citekey = m.group(1)
-        line_no = paper_content[:m.start()].count("\n") + 1
+        line_no = masked[:m.start()].count("\n") + 1
         for ch, info in chapters.items():
             if info["line_range"][0] <= line_no <= info["line_range"][1]:
                 if citekey not in info["citekeys"]:

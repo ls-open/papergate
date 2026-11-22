@@ -47,6 +47,18 @@ def _make_ctx(tmp_path: Path, stage: str = "writing") -> check_shared.ProjectCon
     ctx.stage = stage
     return ctx
 
+def test_run_git_result_distinguishes_failure_from_empty(tmp_path):
+    """非零退出与「成功但无输出」必须可区分——run_git 只返回空串，做不到。"""
+    from lib_config import run_git_result
+
+    rc, out = run_git_result(tmp_path, ["rev-parse", "--is-inside-work-tree"])
+    assert rc not in (None, 0), "非 git 目录应以非零码返回"
+    assert out == ""
+
+    rc, out = run_git_result(tmp_path, ["--version"])
+    assert rc == 0 and out.startswith("git version")
+
+
 # === 类别 1: 畸形 bib 条目 ===
 
 class TestMalformedBib(unittest.TestCase):

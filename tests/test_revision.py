@@ -213,6 +213,29 @@ class TestRevisionSubstage(unittest.TestCase):
             self.assertEqual(st["substage"], "revising", st["substage_label"])
             self.assertTrue(any("R2" in e for e in st["evidence"]), st["evidence"])
 
+    def test_revision_root_matches_status_when_active_package_has_no_rounds(self):
+        """多包、active 指向无轮次的包：status 与 ctx.revision_root 必须选同一个包。
+
+        回归：detect_status 会回退到「另一个含 R<n> 的包」，而 build_context 只认
+        active——于是 status 报「修订期」，修订检查却对着没有轮次的包跑（静默跳过）。
+        """
+        import subprocess
+        from _support import ctx_for as _ctx_for
+        with tempfile.TemporaryDirectory() as d:
+            root = _project(Path(d), git=True)
+            # active 包（cur-psychol）尚无轮次；另一个包里已经在返修
+            other = root / "export" / "old-journal"
+            (other / "R1").mkdir(parents=True)
+            cfg = root / ".papergate_config"
+            cfg.write_text(cfg.read_text(encoding="utf-8")
+                           + "\n[submission]\nactive = cur-psychol\n",
+                           encoding="utf-8")
+            subprocess.run(["git", "tag", "demo-proj-v1.0-cur-psychol-submitted"],
+                           cwd=str(root), check=True)
+
+            self.assertEqual(detect_status(root)["stage"], "修订期")
+            self.assertEqual(_ctx_for(root).revision_root, other)
+
     def test_round_dirs_sorted_by_number(self):
         with tempfile.TemporaryDirectory() as d:
             rev = Path(d) / "export" / "cur-psychol"

@@ -122,6 +122,28 @@ class TestCitationBidirectional(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+class TestCitationBodyScope(unittest.TestCase):
+    def test_key_only_in_references_is_not_a_body_citation(self):
+        """只在参考文献区出现的 @key 不算正文引用（所有正文引用集合先切 References）。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## I\n\nReal [@Smith2020].\n\n"
+                         "## References\n@Jones2021\n")
+        cr = check.check_citation_bidirectional(_ctx_for(tmp))
+        detail = next(d for d in cr.details if "paper_citations" in d)
+        self.assertEqual(detail["paper_citations"], ["Smith2020"],
+                         f"参考文献区的 @Jones2021 不应算正文引用: {detail}")
+
+    def test_comment_references_heading_does_not_truncate_body(self):
+        """注释里独占一行的 `# References` 不能截断正文（先掩码再切分）。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## I\n\n<!--\n# References\n-->\n\n"
+                         "After comment [@Smith2020].\n")
+        cr = check.check_citation_bidirectional(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], f"注释后的引用不应丢失: {cr.error_items}")
+        detail = next(d for d in cr.details if "paper_citations" in d)
+        self.assertIn("Smith2020", detail["paper_citations"])
+
+
 class TestCitationBidirectionalEarlyDraft(unittest.TestCase):
     # 候选库范围（FW-2）：由固定 10% 改为 [warn 0.50, error 0.85]
     # 1 个被引 + 15 个未引用 → 94% 未引用，远超 error 阈值 0.85
@@ -612,6 +634,16 @@ class TestBibGitTracked(unittest.TestCase):
         cr = check.check_bib_git_tracked(ctx)
         self.assertEqual(cr.error_items, [], f"Git 跟踪保护下的 bib 不应报错: {cr.error_items}")
 
+    def test_non_git_project_is_unverifiable_not_protected(self):
+        """非 git 仓库时不得报「已纳入 Git 版本保护」——那是根本不存在的保证。"""
+        tmp = _copy_fixture()  # 未 git init
+        cr = check.check_bib_git_tracked(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], "非 git 项目不该臆断为 error")
+        self.assertTrue(cr.unverifiable, f"应记未判定: {cr.unverifiable}")
+        rendered = " ".join(cr.unverifiable + [str(d) for d in cr.details])
+        self.assertNotIn("已纳入", rendered)
+        self.assertIn("Git", cr.unverifiable[0])
+
 class TestEvidenceLevel(unittest.TestCase):
     def test_good_abstract_and_note_no_warning(self):
         tmp = _copy_fixture()
@@ -987,11 +1019,20 @@ class TestCitationDensity(unittest.TestCase):
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             _write_density_paper(ctx.paper_md, {1: 12, 2: 2, 3: 15, 4: 0, 5: 15, 6: 5})
-            cr = check.check_citation_volume(ctx)
+            # 给全 bib 元数据，避免体量三轴产生 unverifiable 干扰 ok 计数
+            cites = lib_common.parse_paper_citations(
+                lib_common.read_file(ctx.paper_md))
+            bib_entries = {k: {"type": "article",
+                               "fields": {"year": "2024", "language": "en"}}
+                           for k in cites}
+            cr = check.check_citation_volume(ctx, bib_entries=bib_entries)
             self.assertTrue(cr.error_items, "投稿期 §2 引用密度不足必须报错（硬门禁）")
             self.assertTrue(any("§2" in e["message"] for e in cr.error_items))
             self.assertFalse(cr.warning_items,
                              f"投稿期应记 error 而非 warning: {cr.warning_items}")
+            # error 项不得同时计入 ok（ok + errors ≤ total 是 add() 计数的硬约束）
+            self.assertLessEqual(cr.ok + len(cr.error_items), cr.total,
+                                 f"error 项被计成了通过: ok={cr.ok}, errors={len(cr.error_items)}, total={cr.total}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

@@ -299,7 +299,7 @@ def check_bib_quality(ctx, bib_entries: dict | None = None) -> CheckResult:
                        error=f"[{citekey}] @book 专著条目中混入了期刊专属字段 `journal: {fields['journal'][:50]}`。请在 Zotero 中确认类型是否应为 journalArticle 或清理 journal 字段",
                        severity="major")
             if "number" in fields or "issue" in fields:
-                cr.add(False, {"citekey": citekey, "bib_line": citekey_line.get(citekey), "entry_type": "book", "bad_field": "number"},
+                cr.add(True, {"citekey": citekey, "bib_line": citekey_line.get(citekey), "entry_type": "book", "bad_field": "number"},
                        warning=f"[{citekey}] @book 专著中出现了期刊期号字段 number/issue。建议在 Zotero 中核对清洗")
 
         elif entry_type == "inproceedings":
@@ -341,7 +341,11 @@ def check_bib_quality(ctx, bib_entries: dict | None = None) -> CheckResult:
     return cr
 
 def check_bib_git_tracked(ctx, ) -> CheckResult:
-    """references.bib 版本控制保护检查（由 Git 跟踪防篡改，替代脆弱的 OS 内核锁）"""
+    """references.bib 版本控制保护检查（由 Git 跟踪防篡改，替代脆弱的 OS 内核锁）。
+
+    项目不在 Git 仓库内时记 add_unverifiable——"是否被跟踪"无从判定，
+    绝不能报「已纳入 Git 版本保护」这种不存在的保证。
+    """
     cr = CheckResult("references.bib 版本控制保护（Git 跟踪防篡改）")
     if not ctx.bib_file.exists():
         cr.add(True, detail={"note": "references.bib 不存在"})
@@ -349,14 +353,23 @@ def check_bib_git_tracked(ctx, ) -> CheckResult:
 
     from lib_config import run_git
     is_git = run_git(ctx.root_dir, ["rev-parse", "--is-inside-work-tree"]) == "true"
-    if is_git:
-        rel_bib = str(ctx.bib_file.relative_to(ctx.root_dir)) if ctx.bib_file.is_relative_to(ctx.root_dir) else str(ctx.bib_file)
-        untracked = run_git(ctx.root_dir, ["ls-files", "--others", "--exclude-standard", rel_bib]) or ""
-        if untracked.strip():
-            cr.add(False, {"file": "references.bib", "tracked": False},
-                   error=f"references.bib 未被 Git 跟踪。建议运行 `git add {rel_bib}` 提交入库，以获得 Git 提供的不可篡改版本保护",
-                   severity="major")
-            return cr
+    if not is_git:
+        # 非 git 仓库时"是否被跟踪"无从谈起：不得落到"已纳入 Git 版本保护"
+        # （那会给出一个根本不存在的保证）。记未判定，明确说明补 git 后如何判。
+        cr.add_unverifiable(
+            {"file": "references.bib", "tracked": None},
+            reason="references.bib 版本控制保护无法判定：项目不在 Git 仓库内。"
+                   "先 `git init` 并把项目纳入版本控制，再重跑本检查；"
+                   "在此之前 bib 没有 Git 提供的不可篡改版本保护")
+        return cr
+
+    rel_bib = str(ctx.bib_file.relative_to(ctx.root_dir)) if ctx.bib_file.is_relative_to(ctx.root_dir) else str(ctx.bib_file)
+    untracked = run_git(ctx.root_dir, ["ls-files", "--others", "--exclude-standard", rel_bib]) or ""
+    if untracked.strip():
+        cr.add(False, {"file": "references.bib", "tracked": False},
+               error=f"references.bib 未被 Git 跟踪。建议运行 `git add {rel_bib}` 提交入库，以获得 Git 提供的不可篡改版本保护",
+               severity="major")
+        return cr
 
     cr.add(True, {"file": "references.bib", "tracked": True, "note": "已纳入 Git 版本保护"})
     return cr

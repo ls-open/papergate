@@ -48,7 +48,7 @@ def check_results_manifest(ctx, ) -> CheckResult:
             "分析脚本应接入 scripts/pipe_meta.py，结尾调用 finalize_manifest() 自动登记产出与依赖"
         )
         if is_submission_period(ctx):
-            cr.add(True, {"manifest": "missing", "scripts": len(scripts)},
+            cr.add(False, {"manifest": "missing", "scripts": len(scripts)},
                    error=msg + "（投稿期硬门禁）", severity="major",
                    action={"type": "confirm", "target": "scripts/",
                            "instruction": "在管线脚本中 from pipe_meta import finalize_manifest；结尾调用 finalize_manifest(OUTPUTS, inputs=INPUTS, params=...)"})
@@ -283,23 +283,31 @@ def check_locale_contract(ctx, ) -> CheckResult:
         cr.add_skipped("数据块未启用：.papergate_config 里 has_scripts = false")
         return cr
 
-    targets = [(ctx.config_py, "_pin_locale(", "scripts/config.py"),
-               (ctx.scripts_dir / "config.R", ".pin_locale(", "scripts/config.R")]
-    present = [(path, token, label) for path, token, label in targets if path.exists()]
+    # 只认**调用行**（行首函数调用），不认函数定义：`def _pin_locale() -> None:`
+    # 也含 `_pin_locale(`，按子串查会把"定义了却没调用"判成通过。
+    targets = [
+        (ctx.config_py, re.compile(r"^\s*_pin_locale\s*\(", re.MULTILINE),
+         "_pin_locale", "scripts/config.py"),
+        (ctx.scripts_dir / "config.R",
+         re.compile(r"^\s*\.pin_locale\s*\(", re.MULTILINE),
+         ".pin_locale", "scripts/config.R"),
+    ]
+    present = [(path, pattern, name, label)
+               for path, pattern, name, label in targets if path.exists()]
     if not present:
         cr.add_skipped("数据块未启用：scripts/ 下没有 config.py 或 config.R")
         return cr
 
-    for path, token, label in present:
-        if token in read_file(path):
+    for path, pattern, name, label in present:
+        if pattern.search(read_file(path)):
             cr.add(True, {"file": label, "locked": True})
         else:
-            cr.add(False, {"file": label, "locked": False},
-                   warning=f"{label} 未调用 {token.rstrip('(')}，运行环境的 locale 会直接"
+            cr.add(True, {"file": label, "locked": False},
+                   warning=f"{label} 未调用 {name}，运行环境的 locale 会直接"
                            "决定排序结果；同一份输入在不同机器上可能得到不同结果",
                    severity="major",
                    action={"type": "confirm", "target": label,
-                           "instruction": f"在 {label} 里调用 {token.rstrip('(')} 锁定 "
+                           "instruction": f"在 {label} 里调用 {name} 锁定 "
                                           "LC_COLLATE（模板 config 已有该函数，复制过来即可）"})
     return cr
 

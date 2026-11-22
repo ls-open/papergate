@@ -25,7 +25,14 @@ from _support import DEMO_FIXTURE as FIXTURE, copy_fixture as _copy_fixture, ctx
 pytestmark = pytest.mark.stage_writing
 
 def _ctx_framework_for(tmp: Path):
-    """声明当前为 framework 仓库（papergate_dir == root_dir），使框架专属检查通过 is_framework_repo 守卫。"""
+    """把 tmp 伪装成框架仓库（VERSION + tools/check.py，判据见 lib_config）。
+
+    框架专属检查守卫要求 root 同时含 VERSION 与 tools/check.py；只设
+    papergate_dir == root_dir 不再放行（那会把恰好带 check.py 的论文项目误判为框架）。
+    """
+    (tmp / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+    (tmp / "tools").mkdir(exist_ok=True)
+    (tmp / "tools" / "check.py").write_text("", encoding="utf-8")
     ctx = _ctx_for(tmp)
     ctx.papergate_dir = ctx.root_dir
     return ctx
@@ -216,6 +223,11 @@ def _fake_papergate_tree() -> Path:
     """
     root = Path(tempfile.mkdtemp(prefix="pk_fakepk_"))
     pk = root / "pk"
+    pk.mkdir(parents=True, exist_ok=True)
+    # 框架根判据（VERSION + tools/check.py），见 lib_config.is_framework_root
+    (pk / "VERSION").write_text("0.0.0\n", encoding="utf-8")
+    (pk / "tools").mkdir(parents=True, exist_ok=True)
+    (pk / "tools" / "check.py").write_text("", encoding="utf-8")
     # skills
     skills = pk / "skills"
     for name in ["skill_a", "skill_b"]:
@@ -241,7 +253,7 @@ def _fake_papergate_tree() -> Path:
     # framework
     framework = pk / "framework"
     framework.mkdir(parents=True, exist_ok=True)
-    required_framework = ["new-project.md"]
+    required_framework = ["project-setup.md"]
     for f in required_framework:
         (framework / f).write_text(f"# {f}\n", encoding="utf-8")
     # template（清单须与 check_template_completeness 保持同步，否则"齐全也不通过"）
@@ -353,13 +365,13 @@ class TestStandardsCompleteness(unittest.TestCase):
     def test_bad_missing_standard_fails(self):
         pk = _fake_papergate_tree()
         try:
-            (pk / "framework" / "new-project.md").unlink()
+            (pk / "framework" / "project-setup.md").unlink()
             ctx = _ctx_framework_for(pk)
             ctx.standards_dir = pk / "standards"
             ctx.system_md = pk / "standards" / "system.md"
             cr = check.check_standards_completeness(ctx)
             self.assertTrue(cr.error_items, "缺标准文件必须报错")
-            self.assertTrue(any("new-project.md" in e["message"] for e in cr.error_items))
+            self.assertTrue(any("project-setup.md" in e["message"] for e in cr.error_items))
         finally:
             shutil.rmtree(pk.parent, ignore_errors=True)
 
@@ -426,7 +438,7 @@ class TestSystemMdConsistency(unittest.TestCase):
         try:
             # standards/ 新增文件但 AGENTS.md 未登记（_fake 树只写占位内容）
             (pk / "standards" / "new-standards.md").write_text("# new\n", encoding="utf-8")
-            ctx = _ctx_for(tmp)
+            ctx = _ctx_framework_for(tmp)
             ctx.standards_dir = pk / "standards"
             ctx.system_md = pk / "standards" / "system.md"
             ops_files = sorted(ctx.standards_dir.glob("*.md"))
@@ -466,7 +478,7 @@ class TestSystemMdConsistency(unittest.TestCase):
         pk = _fake_papergate_tree()
         try:
             (pk / "standards" / "new-standards.md").write_text("# new\n", encoding="utf-8")
-            ctx = _ctx_for(tmp)
+            ctx = _ctx_framework_for(tmp)
             ctx.standards_dir = pk / "standards"
             ctx.system_md = pk / "standards" / "system.md"
             ops_files = sorted(ctx.standards_dir.glob("*.md"))
@@ -854,6 +866,37 @@ class TestEnvNotTracked(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_wide_permissions_warn_but_count_as_pass(self):
+        """权限过宽只提示不阻断：warning 用 add(True, warning=)，ok 应计入通过。"""
+        tmp = _copy_fixture()
+        try:
+            _git_init(tmp)
+            env = tmp / ".env"
+            env.write_text("KEY=value\n", encoding="utf-8")
+            env.chmod(0o644)
+            cr = check.check_env_not_tracked(_ctx_for(tmp))
+            self.assertTrue(any("权限过宽" in w["message"] for w in cr.warning_items),
+                            f"权限过宽应告警: {cr.warning_items}")
+            self.assertEqual(cr.ok, cr.total, "warning 不阻塞，应计入通过（ok 口径）")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_non_git_repo_is_unverifiable_not_pass(self):
+        """不在 git 仓库时 `git ls-files` 以 128 退出、stdout 为空——记 unverifiable。
+
+        回归：原实现用 `run_git(...) is None` 判「git 不可用」，而非 git 目录返回的是
+        空串，于是「无法核查是否 track 了 .env」被静默当成「没有 .env」。
+        """
+        tmp = _copy_fixture()  # 不 git init
+        try:
+            cr = check.check_env_not_tracked(_ctx_for(tmp))
+            self.assertEqual(cr.error_items, [], "判不了不是「有问题」，不应阻塞")
+            self.assertTrue(cr.unverifiable, "非 git 目录必须显式声明无法判定")
+            self.assertEqual(cr.ok, 0, "unverifiable 不计入通过")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class TestEnvPlaceholders(unittest.TestCase):
     def test_good_real_keys(self):
         tmp = _copy_fixture()
@@ -880,6 +923,7 @@ class TestEnvPlaceholders(unittest.TestCase):
             cr = check.check_env_placeholders(ctx)
             self.assertTrue(cr.warning_items, "占位符密钥应告警")
             self.assertTrue(any("占位符" in w["message"] for w in cr.warning_items))
+            self.assertEqual(cr.ok, cr.total, "warning 不阻塞，应计入通过（ok 口径）")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(pk.parent, ignore_errors=True)
@@ -915,10 +959,20 @@ class TestBibNotIgnored(unittest.TestCase):
         tmp = _copy_fixture()
         try:
             ctx = _ctx_for(tmp)
-            with mock.patch("check_basic.run_git", return_value=None):
+            with mock.patch("check_basic.run_git_result", return_value=(None, "")):
                 cr = check.check_bib_not_ignored(ctx)
             self.assertTrue(cr.error_items, "git 不可用时必须明确报错而非抛异常")
             self.assertTrue(any("git 不可用" in e["message"] for e in cr.error_items))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_non_git_repo_is_unverifiable_not_pass(self):
+        """非 git 目录下 `git check-ignore` 返回 128：不能当成「未被忽略」而放行。"""
+        tmp = _copy_fixture()  # 不 git init
+        try:
+            cr = check.check_bib_not_ignored(_ctx_for(tmp))
+            self.assertEqual(cr.error_items, [], "判不了不是「有问题」，不应阻塞")
+            self.assertTrue(cr.unverifiable, "非 git 目录必须显式声明无法判定")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

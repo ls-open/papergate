@@ -45,6 +45,34 @@ class TestLocaleContract:
         cr = check.check_locale_contract(_ctx_for(tmp))
         assert any("config.py" in w["message"] for w in cr.warning_items)
 
+    def test_function_definition_without_call_does_not_pass(self):
+        """只有函数定义、没有调用 → 不通过（定义行也含 `_pin_locale(`）。
+
+        回归：按子串 `_pin_locale(` 查，`def _pin_locale() -> None:` 直接命中，
+        "定义了却忘了调用"被误判为已锁定。
+        """
+        tmp = _project('def _pin_locale():\n    pass\n', None)
+        cr = check.check_locale_contract(_ctx_for(tmp))
+        assert any("config.py" in w["message"] and "未调用" in w["message"]
+                   for w in cr.warning_items), cr.warning_items
+
+    def test_r_function_definition_without_call_does_not_pass(self):
+        """R 侧同理：`.pin_locale <- function(...) {}` 不是调用。"""
+        tmp = _project(None, '.pin_locale <- function() {}\n')
+        cr = check.check_locale_contract(_ctx_for(tmp))
+        assert any("config.R" in w["message"] and "未调用" in w["message"]
+                   for w in cr.warning_items), cr.warning_items
+
+    def test_comment_mentioning_call_does_not_count(self):
+        """注释里提到函数名不是调用（Python/R 两侧都不能按子串放过）。"""
+        tmp = _project('# _pin_locale() disabled\nX = 1\n',
+                       '# .pin_locale() disabled\nx <- 1\n')
+        cr = check.check_locale_contract(_ctx_for(tmp))
+        assert any("config.py" in w["message"] and "未调用" in w["message"]
+                   for w in cr.warning_items), cr.warning_items
+        assert any("config.R" in w["message"] and "未调用" in w["message"]
+                   for w in cr.warning_items), cr.warning_items
+
     def test_no_config_files_is_skipped_not_passed(self):
         tmp = _copy_fixture()
         if (tmp / "scripts" / "config.py").exists():

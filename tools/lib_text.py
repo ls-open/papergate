@@ -329,12 +329,18 @@ def split_frontmatter(text: str) -> tuple[str, str]:
 
 
 def paper_reference_titles(content: str) -> tuple[str, ...]:
-    """References 标题集合：frontmatter `reference-section-title`（若有）优先，否则默认 References。"""
+    """References 标题集合：frontmatter `reference-section-title`（若有）优先，否则默认 References。
+
+    **默认必须同时含 `References` 与 `参考文献`**：正文手写中文标题的稿件若只认
+    英文名，`check_paper_references_heading` 拼出的正则漏掉中文标题 → 假通过，
+    导出后出现双标题。自定义标题也不取代这两个默认名（旧项目可能中英混写）。
+    """
+    default_titles = ("References", "参考文献")
     fm = load_frontmatter(content)
     title = (fm or {}).get("reference-section-title")
     if isinstance(title, str) and title.strip():
-        return (title.strip(), "References")
-    return ("References",)
+        return (title.strip(),) + default_titles
+    return default_titles
 
 
 def split_at_references(body: str, reference_titles: tuple[str, ...] = ("References", "参考文献")) -> tuple[str, str]:
@@ -513,8 +519,13 @@ def count_paper_body_words(content: str, reference_titles: tuple[str, ...] | Non
     """论文正文字数（统一口径：剥离 frontmatter/References/表格与图注后 count_words）。
 
     status、check_word_count、is_early_draft 共用，消除三处口径漂移。
+
+    顺序固定为 **先 mask_comments 再 split_at_references**：注释是内部说明，
+    导出时整块剔除；注释里独占一行的 `# References` 若参与切分，会把正文腰斩，
+    字数（以及引用/图表检查）随之失真。掩码保行号，切分仍指得准。
     """
     _, body = split_frontmatter(content)
+    body = mask_comments(body)
     if reference_titles is None:
         reference_titles = paper_reference_titles(content)
     body, _ = split_at_references(body, reference_titles)

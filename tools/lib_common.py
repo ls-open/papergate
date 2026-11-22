@@ -29,6 +29,7 @@ except ImportError:  # pragma: no cover - 环境缺 pyyaml 时给出明确错误
     raise RuntimeError("缺少 PyYAML 依赖，请先安装: pip install pyyaml")
 
 
+from lib_config import find_project_root  # noqa: F401  # 单一实现，保留 lib_common 导出
 from lib_notes import build_notes_index
 from lib_text import read_file
 
@@ -122,12 +123,6 @@ from lib_notes import (  # noqa: F401
 )
 
 
-def find_project_root(start: Path) -> Path | None:
-    """从 start 逐级上溯，找到含 .papergate_config 的目录（论文项目根）。找不到返回 None。"""
-    for d in (start, *start.parents):
-        if (d / ".papergate_config").exists():
-            return d
-    return None
 
 
 def resolve_manuscript_path(value: str, md_path: Path,

@@ -10,8 +10,8 @@ from lib_common import (mask_comments, paper_reference_titles, read_file,
                         split_at_references, split_frontmatter)
 from lib_config import run_git
 
-from ._common import (_find_file_references, caption_cross_style_issue,
-                    caption_defs_refs, caption_mix_issue, paper_lang)
+from ._common import (_find_file_references, caption_defs_refs, caption_mix_issue,
+                    paper_lang)
 # 图与表的编号语义（顺序即编号、章内连续、同小节引用）完全相同，判定逻辑共用一份，
 # 仅"问题落到哪条检查名下"不同（表 → _add_table_issue，图 → _add_figure_issue）。
 from .tables import _check_def_cited_in_section, _check_def_order
@@ -169,10 +169,12 @@ def _referenced_images(ctx) -> list[tuple[str, int, Path]]:
     所在目录解析。**`figure_exists` 与 DPI 的产物层共用这一处**——同一份引用解析写两遍
     就是两个结论（图侧三层分工那段记的正是这个教训）。
     """
-    if not ctx.paper_md.exists():
+    # 注释先掩掉：注释里的 `![](...)` 不是引用（否则对被删的图报 critical）。
+    # 读取走 read_file 的容错口径（非 UTF-8 历史稿件降级 replace），
+    # 不能直接 read_text(encoding="utf-8")——一个编码异常会让整项检查抛错。
+    content = mask_comments(read_file(ctx.paper_md))
+    if not content:
         return []
-    # 注释先掩掉：注释里的 `![](...)` 不是引用（否则对被删的图报 critical）
-    content = mask_comments(ctx.paper_md.read_text(encoding="utf-8"))
     paper_dir = ctx.paper_md.parent
     refs: list[tuple[str, int, Path]] = []
     for m in _IMG_REF_PATTERN.finditer(content):
@@ -243,6 +245,10 @@ def check_figure_dpi(ctx, ) -> CheckResult:
     for ref, line, full in _referenced_images(ctx):
         if full.suffix.lower() not in BITMAP_EXTS or not full.exists():
             continue  # 矢量免检；文件在不在归 figure_exists（文件层唯一权威）
+        # 根外绝对路径（如 `![x](/tmp/x.png)`）不归本检查：relative_to 会抛
+        # ValueError。存在性由 figure_exists 判，这里只跳过，不让检查执行异常。
+        if not full.is_relative_to(ctx.root_dir):
+            continue
         checked_any = True
         dpi, size = _png_dpi(full)
         px = f"{size[0]}×{size[1]} px" if size else "像素尺寸未知"
@@ -259,7 +265,7 @@ def check_figure_dpi(ctx, ) -> CheckResult:
             # 物理宽不足 1200px 且低于 300 DPI：报错会卡住整条写作流程，而这属于
             # 交稿前人工能看见的问题，故只提示、不阻断（见 test_checks_writing
             # 的 test_referenced_bitmap_below_300_warns_not_errors）。
-            cr.add(False, detail,
+            cr.add(True, detail,
                    warning=f"{ref}（paper.md L{line}）实测 {dpi} DPI（{px}，宽度不足 1200px），低于 {REQUIRED_DPI} DPI 标准——"
                            f"建议按 {REQUIRED_DPI} DPI 重绘以保障印刷清晰度",
                    severity="minor",
@@ -268,7 +274,7 @@ def check_figure_dpi(ctx, ) -> CheckResult:
                                           f"或从矢量源按目标尺寸光栅化（pdftoppm -r {REQUIRED_DPI}）"})
         else:
             # 未写入分辨率信息且宽度不足 1200px：判不了，只提示，不阻断
-            cr.add(False, detail,
+            cr.add(True, detail,
                    warning=f"{ref}（paper.md L{line}）未写入分辨率信息且宽度不足 1200px（{px}）——"
                            f"交稿前请确认该图按 {REQUIRED_DPI} DPI 重绘",
                    severity="minor",
@@ -323,7 +329,7 @@ def check_data_flow(ctx, ) -> CheckResult:
             # 与 check_table_data_closure 对齐——缺失目录至少 warning（不再用 info 隐身）；
             # 投稿期升 major，写作期 minor。results/ 的硬闸门仍由 table_data_closure 负责（error）。
             sev = "major" if is_submission else "minor"
-            cr.add(False, {"check": key, "path": str(path)},
+            cr.add(True, {"check": key, "path": str(path)},
                    warning=msg, severity=sev,
                    action={"type": "confirm", "target": str(path),
                            "instruction": msg})
@@ -549,9 +555,9 @@ def check_figure_references(ctx, ) -> CheckResult:
     # 才是用户能对着文件找的行号（与表侧同处理）
     _, body_all = split_frontmatter(content)
     line_offset = content[:len(content) - len(body_all)].count("\n")
-    body, _ = split_at_references(body_all, paper_reference_titles(content))
-    # 注释不是题注也不是引用：注释里的 `**Fig. 3**` 会伪造一张图（掩码保行号）
-    body = mask_comments(body)
+    # 先掩注释再切 References：注释里独占一行的 `# References` 不能截断正文。
+    body = mask_comments(body_all)
+    body, _ = split_at_references(body, paper_reference_titles(content))
 
     # 题注（定义）与正文引用的解析见 _common.caption_defs_refs：与表侧同一条判定，
     # 差异只有词表与"Markdown 图片 alt 也算题注"这一条（md_alt_defs=True）——
@@ -565,13 +571,7 @@ def check_figure_references(ctx, ) -> CheckResult:
     mix = caption_mix_issue(body, fig_word, fig_label, line_offset, check_alt=True)
     if mix:
         mix_detail, mix_warning, mix_action = mix
-        cr.add(False, mix_detail, warning=mix_warning, severity="minor", action=mix_action)
-
-    # 题注跨类一致性（表与图前缀加粗风格是否统一）
-    cross = caption_cross_style_issue(body, zh, line_offset)
-    if cross:
-        cross_detail, cross_warning, cross_action = cross
-        cr.add(False, cross_detail, warning=cross_warning, severity="minor", action=cross_action)
+        cr.add(True, mix_detail, warning=mix_warning, severity="minor", action=mix_action)
 
     # 正文引用：章式 `图 X-Y` 与平铺 `图 N`。
     # zh 不能用 \b 锚定词首（CJK 属 Unicode word 字符，"如图 1 所示"中"图"前是中文无边界），

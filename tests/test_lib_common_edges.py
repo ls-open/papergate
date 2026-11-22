@@ -103,8 +103,10 @@ def test_split_at_references_with_internal_subheadings():
 
 def test_paper_reference_titles_custom_from_frontmatter():
     content = "---\nreference-section-title: Bibliography\n---\nBody"
-    assert lib_common.paper_reference_titles(content) == ("Bibliography", "References")
-    assert lib_common.paper_reference_titles("no fm") == ("References",)
+    assert lib_common.paper_reference_titles(content) == (
+        "Bibliography", "References", "参考文献")
+    # 默认必须同时认英文与中文标题——只认 References 会让 `# 参考文献` 假通过
+    assert lib_common.paper_reference_titles("no fm") == ("References", "参考文献")
 
 def test_parse_paper_citations_skips_bare_email_and_strips_frontmatter():
     content = "---\nabstract: \"@fake_in_fm\"\n---\n正文 @gmail.com 和 @real2024 与 @qq.com 无关"
@@ -160,6 +162,52 @@ def test_count_paper_body_words_respects_custom_reference_title():
     content = "Body only @k\n\n## Bibliography\n" + "ref " * 3000
     assert lib_common.count_paper_body_words(
         content, reference_titles=("Bibliography",)) == 3
+
+
+def test_count_paper_body_words_ignores_references_heading_inside_comment():
+    """注释里独占一行的 `# References` 不能截断正文（先掩码再切分）。
+
+    回归：直接对原文 split_at_references 时，注释里的标题被当成真的参考文献
+    起点，后半篇正文整体丢失，字数偏小。
+    """
+    content = (
+        "Body word here\n\n"
+        "<!--\n"
+        "# References\n"
+        "-->\n\n"
+        "More body words\n"
+    )
+    # Body(1) word(1) here(1) + More(1) body(1) words(1) = 6
+    assert lib_common.count_paper_body_words(content) == 6
+
+
+def test_extract_chapter_citations_ignores_commented_citekey():
+    """章节引用扫描必须与章节边界用同一份掩码文本，注释里的 @key 不计入。"""
+    content = (
+        "# 1. Introduction\n\n"
+        "Real citation [@real2020].\n\n"
+        "<!--\n"
+        "# 2. Fake Section\n"
+        "@ghost2021\n"
+        "-->\n"
+    )
+    chapters = lib_common.extract_chapter_citations(content)
+    assert chapters["§1"]["citekeys"] == ["real2020"]
+    assert "§2" not in chapters
+    assert chapters["§1"]["count"] == 1
+
+
+def test_parse_paper_citations_excludes_references_section():
+    """只出现在参考文献区的 @key 不是正文引用（两类消费者口径一致）。"""
+    content = (
+        "Body cites [@real2020].\n\n"
+        "# References\n"
+        "@refonly2021\n"
+    )
+    assert lib_common.parse_paper_citations(content) == {"real2020"}
+    counts = lib_common.count_citations_by_key(content)
+    assert counts == {"real2020": 1}
+
 
 def test_is_early_draft_ignores_long_references(tmp_path):
     paper = tmp_path / "paper.md"
@@ -335,6 +383,23 @@ class TestBodyWordsExcludesNonProse(unittest.TestCase):
         """有表格但散文够长，照常要求摘要——剔表不是把有表的节一律免掉。"""
         body = f"## Results\n\n{self._BODY}\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
         assert lib_common.needs_gist(self._headings(body)["Results"])
+
+
+def test_find_project_root_is_one_shared_implementation(tmp_path):
+    """lib_common 与 lib_config 的 find_project_root 必须是同一个函数。
+
+    两份实现曾同时存在（一份默认 cwd、一份要求传参），改一处漏一处会让
+    「项目根在哪」在不同入口给出不同答案。
+    """
+    import lib_config
+
+    root = tmp_path / "proj"
+    (root / "write" / "sub").mkdir(parents=True)
+    (root / ".papergate_config").write_text("", encoding="utf-8")
+    assert lib_common.find_project_root is lib_config.find_project_root
+    assert lib_common.find_project_root(root / "write" / "sub") == root
+    assert lib_config.find_project_root(root / "write" / "sub") == root
+    assert lib_common.find_project_root(tmp_path) is None
 
 
 def test_resolve_manuscript_path_skill_builtin(tmp_path):

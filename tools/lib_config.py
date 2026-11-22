@@ -73,6 +73,11 @@ DOC_KIND_PROFILES: dict[str, dict[str, Any]] = {
 
 # ---- paths ----
 
+#: 项目骨架的契约目录（`template/` 的根层目录）。缺一个就是骨架没铺全。
+#: 单一真相源：check_basic 的模板完整性检查与 cmd_compare 的骨架对比都引用它，
+#: 两处各写一份清单迟早会分叉（一处加目录、另一处不知道）。
+CONTRACT_DIRS = ("data", "processed", "references", "results", "review", "scripts", "write")
+
 
 def find_project_root(start: Path | None = None) -> Path | None:
     """从 start 向上查找包含 .papergate_config 的目录。未找到返回 None。"""
@@ -80,6 +85,26 @@ def find_project_root(start: Path | None = None) -> Path | None:
         start = Path.cwd()
     for parent in [start] + list(start.parents):
         if (parent / ".papergate_config").exists():
+            return parent
+    return None
+
+
+def is_framework_root(path: Path) -> bool:
+    """目录是否为 PaperGate 框架仓库根：同时含 `VERSION` 与 `tools/check.py`。
+
+    判据的单一真相源。VERSION 是承重文件而非装饰：没有它，一棵恰好带
+    `tools/check.py` 的论文项目树会被误判成框架仓库，框架专属检查（技能/标准/
+    模板完整性）就会对着论文项目报错。`papergate.py` 的自动识别、
+    `check_shared.is_framework_repo`、`cmd_common.is_framework_root` 都走这里。
+    """
+    return (path / "VERSION").is_file() and (path / "tools" / "check.py").is_file()
+
+
+def detect_framework_root(start: Path | None = None) -> Path | None:
+    """从 start 向上查找框架仓库根（`is_framework_root` 判据）。"""
+    cur = (start or Path.cwd()).resolve()
+    for parent in [cur, *cur.parents]:
+        if is_framework_root(parent):
             return parent
     return None
 
@@ -166,6 +191,24 @@ def run_git(cwd: Path, args: list) -> Optional[str]:
         return None
 
 
+def run_git_result(cwd: Path, args: list) -> tuple[Optional[int], str]:
+    """运行 git，返回 `(returncode, stdout.strip())`；执行异常返回 `(None, "")`。
+
+    与 `run_git` 的区别只有一点：保留返回码。`run_git` 为了让「非零退出但 stdout
+    有意义」的命令（`ls-files --error-unmatch`、空仓库的 `git log`）照常工作，
+    刻意丢弃返回码——于是「命令成功但没有输出」与「不在 git 仓库 / git 不可用」
+    在调用方看来都是空串，`is None` 永远等不到。需要区分这两者的调用方（如
+    `git ls-files`、`git check-ignore`、`git tag --list`）用本函数。
+    """
+    try:
+        result = subprocess.run(
+            ["git"] + args, cwd=str(cwd), capture_output=True, text=True, timeout=10,
+        )
+        return result.returncode, result.stdout.strip()
+    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+        return None, ""
+
+
 # 中文阶段标签 → check 阶段键（与 detect_stage 输出对齐；集中定义，避免调用方重复映射）
 STAGE_KEY_MAP = {
     "准备期": "prepare",
@@ -191,10 +234,10 @@ def _paper_body_is_empty(paper_md: Path) -> bool:
         text = paper_md.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return False
-    if text.startswith("---"):
-        end = text.find("\n---", 3)
-        if end != -1:
-            text = text[end + 4:]
+    # 惰性导入：lib_text 不依赖 lib_config，但顶层导入会让配置层与文本层
+    # 在启动时互相牵连；这里只在判空时借一次统一实现。
+    from lib_text import split_frontmatter
+    _, text = split_frontmatter(text)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     return not text.strip()
 
@@ -324,6 +367,25 @@ def latest_revision_dir(revisions_dir: Optional[Path]) -> Optional[Path]:
     return max(others, key=lambda d: (d.stat().st_mtime, d.name))
 
 
+def revision_package_of(project_root: Path, active: str = "") -> Optional[Path]:
+    """当前**修订**包：`active` 命中且含轮次时用它，否则退回第一个含轮次的包。
+
+    修订轮次放在投稿包（`export/<目标>/R<n>/`）里。多包并存时，若 `[submission] active`
+    指向的包没有轮次，用户仍可能正在另一个包里返修——`detect_status` 一直按这个口径
+    推断修订期，`build_context.revision_root` 必须同口径，否则 status 说「修订期」，
+    而修订检查却对着一个没有 R 目录的包跑（静默跳过）。
+
+    没有任何包含轮次时返回 `current_package` 的结果（可能是 None，也可能是一个
+    尚未建轮次的当前包），保持既有调用方的语义。
+    """
+    packages = export_package_dirs_of(project_root)
+    current = current_package(project_root, active)
+    rev_packages = [p for p in packages if revision_round_dirs(p)]
+    if current is not None and (not rev_packages or current in rev_packages):
+        return current
+    return rev_packages[0] if rev_packages else current
+
+
 _DECLARED_STAGES = {
     "writing": ("写作期", "writing", "写作中（配置声明）",
                 ["--stage writing", "--stage citation"], "继续写作与引用整理"),
@@ -394,10 +456,9 @@ def detect_status(project_root: Path) -> dict:
 
     # 修订轮次直接放在投稿包内（export/<目标>/R<n>/）。当前包按配置
     # [submission] active 解析；未配置且多包时，退到「唯一含 R<n> 的包」。
-    revisions_dir = current_package(project_root, active_submission_target(project_root))
+    # 与 build_context.revision_root 共用同一函数，避免两处对「当前修订包」判断不一。
+    revisions_dir = revision_package_of(project_root, active_submission_target(project_root))
     rev_packages = [p for p in packages if revision_round_dirs(p)]
-    if revisions_dir is None or (revisions_dir not in rev_packages and rev_packages):
-        revisions_dir = rev_packages[0] if rev_packages else None
 
     def _has_real_entries(d: Path) -> bool:
         """目录存在且含真实业务条目（忽略 .gitkeep / .DS_Store 等隐藏占位文件）。"""
@@ -758,9 +819,9 @@ CONFIG_SCHEMA = {
     "word_count": {"body_min", "body_max", "abstract_max"},
     "citation": {"unused_warn_ratio", "unused_error_ratio", "total_max", "overuse_max"},
     "note_coverage": {"warn_ratio", "error_ratio"},
-    # 投稿包选择：write/export/ 下可有多个目标目录，`active` 指定当前投稿包，
-    # `targets` 列出本项目用过的目标（逗号/空白分隔）。单包时可不配。
-    "submission": {"active", "targets"},
+    # 投稿包选择：write/export/ 下可有多个目标目录，`active` 指定当前投稿包。
+    # 单包时可不配；多包时由它决定修订轮次与 tag 核对盯着哪一个。
+    "submission": {"active"},
 }
 
 
@@ -820,12 +881,6 @@ def load_config(project_root: Path) -> dict:
         # 当前投稿包目标名（write/export/ 下的子目录名）。空串 = 未指定，
         # 单包时由 check_shared.active_package 自动取唯一子目录。
         "submission_active": config.get("submission", "active", fallback="").strip(),
-        # 本项目使用过的投稿目标名列表（逗号/空白分隔），供状态与报告展示。
-        "submission_targets": [
-            t.strip() for t in
-            re.split(r"[,\s]+", config.get("submission", "targets", fallback=""))
-            if t.strip()
-        ],
         # 项目自留路径（相对项目根，逗号/换行分隔）。空列表 = 未声明。
         "extra_paths": [
             p.strip().strip("/") for p in

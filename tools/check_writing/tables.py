@@ -116,10 +116,11 @@ def _check_def_cited_in_section(cr: CheckResult, submission: bool, body: str,
         if any(start <= r < end for r in refs):
             continue
         reported.add(name)
-        cr.add(True, warning=(
+        # 按阶段分流：写作期 warning、投稿期 error。此前用 add(True, warning=)
+        # 导致投稿期该项永远只是 warning，与 docstring「投稿期必须全部达标」矛盾。
+        issue_fn(cr, submission, (
             f"{label} {name} 的题注所在小节内没有引用（其引用都落在别的小节）："
-            f"建议核对图表与其正文引用的分布是否合理"),
-            severity="minor",
+            "建议核对图表与其正文引用的分布是否合理"),
             action={"type": "confirm", "target": f"paper.md:{unit}_{name}_section_ref",
                     "instruction": f"核对 {label} {name} 题注与正文引用位置是否合适"})
 
@@ -157,9 +158,9 @@ def check_table_references(ctx, ) -> CheckResult:
     # 才是用户能对着文件找的行号——报错行号算错等于把 AI 引到别的行上
     _, body_all = split_frontmatter(content)
     line_offset = content[:len(content) - len(body_all)].count("\n")
-    body, _ = split_at_references(body_all, paper_reference_titles(content))
-    # 注释不是题注也不是引用：注释里的 `**Fig. 3**` 会伪造一张图（掩码保行号）
-    body = mask_comments(body)
+    # 先掩注释再切 References：注释里独占一行的 `# References` 不能截断正文。
+    body = mask_comments(body_all)
+    body, _ = split_at_references(body, paper_reference_titles(content))
 
     # 定义（题注）与正文引用的解析见 _common.caption_defs_refs：定义来源、判定与
     # "编号 → 题注位置"等容器的口径都在那里，表/图仅词表不同，共用一份。
@@ -172,7 +173,7 @@ def check_table_references(ctx, ) -> CheckResult:
     mix = caption_mix_issue(body, table_word, table_label, line_offset)
     if mix:
         mix_detail, mix_warning, mix_action = mix
-        cr.add(False, mix_detail, warning=mix_warning, severity="minor", action=mix_action)
+        cr.add(True, mix_detail, warning=mix_warning, severity="minor", action=mix_action)
 
     # 正文引用：章式 `表 X-Y` 与平铺 `表 N`。
     # 中文词首不能用 \b 锚定（CJK 属 Unicode word 字符，"如表 1 所示"中"表"前是中文无边界），

@@ -40,6 +40,16 @@ def test_diff_rows_marks_one_sided_item(tmp_path):
     assert same["differ"] is False
 
 
+def test_contract_dirs_has_a_single_source():
+    """骨架契约目录不得再各写一份：check_basic 与 cmd_compare 引用同一常量。"""
+    import check_basic
+    from lib_config import CONTRACT_DIRS
+
+    assert cmd_compare.CONTRACT_DIRS is CONTRACT_DIRS
+    assert check_basic.CONTRACT_DIRS is CONTRACT_DIRS
+    assert len(CONTRACT_DIRS) == 7
+
+
 def test_fmt_handles_bool_list_tuple():
     assert cmd_compare._fmt(True) == "有"
     assert cmd_compare._fmt(False) == "无"

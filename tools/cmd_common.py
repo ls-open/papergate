@@ -17,7 +17,7 @@ TEMPLATE_DIR = _SCRIPT_DIR / "template"
 VERSION_FILE = _SCRIPT_DIR / "VERSION"
 
 sys.path.insert(0, str(TOOLS_DIR))
-from lib_config import find_project_root  # noqa: E402
+from lib_config import find_project_root, is_framework_root as _lib_is_framework_root  # noqa: E402
 from skill_loader import load_skills, skill_roots  # noqa: E402
 
 
@@ -76,9 +76,10 @@ _STATUS_PROTECTED_KEYS = ("stage",)
 def is_framework_root(path: Path) -> bool:
     """该目录是不是框架仓库根（VERSION + tools/check.py 同时在）。
 
-    与 check_shared.is_framework_repo 同判据，但这里只需要看文件、不构造检查上下文。
+    判据的单一实现在 `lib_config.is_framework_root`；这里保留同名导出，
+    供 cmd_hooks 等既有调用方从本模块取（不构造检查上下文）。
     """
-    return (path / "VERSION").is_file() and (path / "tools" / "check.py").is_file()
+    return _lib_is_framework_root(path)
 
 
 def _install_hooks(project_path: Path) -> str | None:

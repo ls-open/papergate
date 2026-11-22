@@ -8,6 +8,7 @@ from check_shared import (
     export_package_dirs,
     is_submission_period,
     run_git,
+    run_git_result,
 )
 from lib_common import (
     block_marker_issues,
@@ -291,8 +292,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     names = "、".join(p.name for p in packages)
     if len(packages) > 1 and not configured:
         config_hint = ("[submission]\n"
-                       f"active = {packages[0].name}\n"
-                       f"targets = {', '.join(p.name for p in packages)}")
+                       f"active = {packages[0].name}")
         cr.add(False, {"packages": [p.name for p in packages], "active": ""},
                error=(f"export/ 下有多个投稿包（{names}），无法确定当前投稿包。"
                       "请在 .papergate_config 指定当前目标：\n" + config_hint),
@@ -355,10 +355,17 @@ def check_git_tag_naming(ctx, ) -> CheckResult:
     """
     cr = CheckResult("git tag 命名规范")
     prefix = ctx.root_dir.name + "-"
-    tags = run_git(ctx, ["tag", "--list", prefix + "*"])
-    if tags is None:
-        cr.add(False, error="git 命令执行失败，可能不在 git 仓库或 git 未安装",
+    rc, tags = run_git_result(ctx, ["tag", "--list", prefix + "*"])
+    if rc is None:
+        cr.add(False, error="git 命令执行失败，可能未安装 git",
                severity="major")
+        return cr
+    if rc != 0:
+        # 非 git 目录下 `git tag` 返回 128、stdout 为空；只看 `is None` 会把它
+        # 当成「没有标签」而放行。判不了不等于没问题，记 unverifiable（不阻塞）。
+        cr.add_unverifiable(
+            {"command": "git tag --list", "returncode": rc},
+            reason="不在 git 仓库内（或 git 命令失败），无法核对投稿标签；在仓库内运行后可判定")
         return cr
     if not tags:
         cr.add(True, detail={"note": "无本项目 git tag（投稿前正常）"})
@@ -488,66 +495,61 @@ def check_header_wrap(ctx, ) -> CheckResult:
         return cr
 
     # 单源后交付稿就是源稿；不再扫描包内副本（2026-11-22 删除兼容分支）。
-    for ms in [ctx.paper_md]:
-        content = read_file(ms)
-        rel_path = str(ms.relative_to(ctx.root_dir))
-        fm_text, _ = split_frontmatter(content)
-        yaml_keywords = bool(fm_text) and bool(re.search(r"^keywords\s*:", fm_text, re.MULTILINE))
-        yaml_abstract = bool(_extract_abstract_from_frontmatter(content))
+    content = read_file(ctx.paper_md)
+    rel_path = str(ctx.paper_md.relative_to(ctx.root_dir))
+    fm_text, _ = split_frontmatter(content)
+    yaml_keywords = bool(fm_text) and bool(re.search(r"^keywords\s*:", fm_text, re.MULTILINE))
+    yaml_abstract = bool(_extract_abstract_from_frontmatter(content))
 
-        kw_wrap = _has_style_line(content, "keywords")
-        abs_wrap = _has_style_line(content, "abstract")
-        abs_title_wrap = _has_style_line(content, "abstract_title")
-        bare_keywords = _has_bare_keywords(content)
+    kw_wrap = _has_style_line(content, "keywords")
+    abs_wrap = _has_style_line(content, "abstract")
+    abs_title_wrap = _has_style_line(content, "abstract_title")
+    bare_keywords = _has_bare_keywords(content)
 
-        errors_before = len(cr.error_items)
+    def _fail(what, detail, error, instruction):
+        cr.add(False, {"file": rel_path, "issue": what, **detail},
+               error=f"{rel_path} {error}",
+               severity="major",
+               action={"type": "confirm", "target": rel_path, "instruction": instruction})
 
-        def _fail(what, detail, error, instruction):
-            cr.add(False, {"file": rel_path, "issue": what, **detail},
-                   error=f"{rel_path} {error}",
-                   severity="major",
-                   action={"type": "confirm", "target": rel_path, "instruction": instruction})
+    if bare_keywords:
+        _fail("bare_keywords", {"bare_keywords": True},
+              "有关键词行没写成 `%% Keywords` 样式行——它将以正文样式出现"
+              "（字号/缩进都按正文走，外观上不容易看出来）",
+              "改成一行：\n%% Keywords 关键词1；关键词2；关键词3")
 
-        if bare_keywords:
-            _fail("bare_keywords", {"bare_keywords": True},
-                  "有关键词行没写成 `%% Keywords` 样式行——它将以正文样式出现"
-                  "（字号/缩进都按正文走，外观上不容易看出来）",
-                  "改成一行：\n%% Keywords 关键词1；关键词2；关键词3")
-        need_kw = True
-        need_abs = True
-        if True:
-            # 单源后标题与参考文献标题也必须是样式行（YAML 写这两项会被预检挡下）。
-            # 学位论文例外：题目在封面，正文从摘要起，不在正文里重复。
-            is_dissertation = (ctx.project_config.get("doc_kind") or "").strip().lower() == "dissertation"
-            if not _has_style_line(content, "title") and not is_dissertation:
-                _fail("title_missing", {"style_line": "论文标题"},
-                      "缺少 `%% 论文标题` 样式行——单源模式下论文标题必须写在正文",
-                      "在稿件开头补一行：\n%% 论文标题 <论文标题>")
-            if not _has_style_line(content, "references_title"):
-                _fail("references_title_missing", {"style_line": "参考文献标题"},
-                      "缺少 `%% 参考文献标题` 样式行——参考文献段标题不会出现",
-                      "在参考文献前补一行：\n%% 参考文献标题 References")
-        if need_kw and not kw_wrap:
-            _fail("keywords_missing", {"yaml_keywords": yaml_keywords},
-                  "的关键词没有 `%% Keywords` 样式行——YAML keywords 不参与排版（引擎直接挡下），"
-                  "导出的 docx 将不显示关键词",
-                  "在投稿副本正文补上：\n%% Keywords 关键词1；关键词2；关键词3")
-        if need_abs and not abs_wrap:
-            _fail("abstract_missing", {"yaml_abstract": yaml_abstract},
-                  "的摘要没有 `%% Abstract` 样式行——YAML abstract 不参与排版"
-                  "（引擎直接挡下，位置也无从指定），导出的 docx 将不显示摘要",
-                  "把摘要改成样式行：\n%% Abstract Title 摘要\n\n%% Abstract 摘要正文…")
+    # 单源后标题与参考文献标题也必须是样式行（YAML 写这两项会被预检挡下）。
+    # 学位论文例外：题目在封面，正文从摘要起，不在正文里重复。
+    is_dissertation = (ctx.project_config.get("doc_kind") or "").strip().lower() == "dissertation"
+    if not _has_style_line(content, "title") and not is_dissertation:
+        _fail("title_missing", {"style_line": "论文标题"},
+              "缺少 `%% 论文标题` 样式行——单源模式下论文标题必须写在正文",
+              "在稿件开头补一行：\n%% 论文标题 <论文标题>")
+    if not _has_style_line(content, "references_title"):
+        _fail("references_title_missing", {"style_line": "参考文献标题"},
+              "缺少 `%% 参考文献标题` 样式行——参考文献段标题不会出现",
+              "在参考文献前补一行：\n%% 参考文献标题 References")
+    if not kw_wrap:
+        _fail("keywords_missing", {"yaml_keywords": yaml_keywords},
+              "的关键词没有 `%% Keywords` 样式行——YAML keywords 不参与排版（引擎直接挡下），"
+              "导出的 docx 将不显示关键词",
+              "在投稿副本正文补上：\n%% Keywords 关键词1；关键词2；关键词3")
+    if not abs_wrap:
+        _fail("abstract_missing", {"yaml_abstract": yaml_abstract},
+              "的摘要没有 `%% Abstract` 样式行——YAML abstract 不参与排版"
+              "（引擎直接挡下，位置也无从指定），导出的 docx 将不显示摘要",
+              "把摘要改成样式行：\n%% Abstract Title 摘要\n\n%% Abstract 摘要正文…")
 
-        if len(cr.error_items) > errors_before:
-            continue
-        if abs_wrap and not abs_title_wrap:
-            cr.add(True, {"file": rel_path, "abstract_title_wrap": False},
-                   warning=f"{rel_path} 的摘要只有正文样式行，没有 `%% Abstract Title`："
-                           f"产物里不会有摘要标题段（模板定义了「摘要标题」样式也会闲置）",
-                   severity="minor")
-        else:
-            cr.add(True, {"file": rel_path, "keywords_wrap": kw_wrap, "abstract_wrap": abs_wrap,
-                          "abstract_title_wrap": abs_title_wrap, "note": "头部样式行正常"})
+    if cr.error_items:
+        return cr
+    if abs_wrap and not abs_title_wrap:
+        cr.add(True, {"file": rel_path, "abstract_title_wrap": False},
+               warning=f"{rel_path} 的摘要只有正文样式行，没有 `%% Abstract Title`："
+                       f"产物里不会有摘要标题段（模板定义了「摘要标题」样式也会闲置）",
+               severity="minor")
+    else:
+        cr.add(True, {"file": rel_path, "keywords_wrap": kw_wrap, "abstract_wrap": abs_wrap,
+                      "abstract_title_wrap": abs_title_wrap, "note": "头部样式行正常"})
     return cr
 
 
@@ -685,7 +687,7 @@ def check_block_separation(ctx, ) -> CheckResult:
         if is_submission_period(ctx):
             cr.add(False, {"issues": all_issues}, error=msg, severity="major", action=action)
         else:
-            cr.add(False, {"issues": all_issues}, warning=msg, severity="minor", action=action)
+            cr.add(True, {"issues": all_issues}, warning=msg, severity="minor", action=action)
     else:
         cr.add(True, detail={"note": "块级标记与正文均已隔开空行"})
     return cr

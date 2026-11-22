@@ -120,7 +120,13 @@ from lib_common import (
     parse_bib_full,
     read_file,
 )
-from lib_config import STAGE_KEY_MAP, detect_stage, find_project_root, load_config
+from lib_config import (
+    STAGE_KEY_MAP,
+    detect_framework_root as _detect_framework_root,
+    detect_stage,
+    find_project_root,
+    load_config,
+)
 from check_autofix import run_autofix
 from check_report import (
     _print_check_list,
@@ -280,12 +286,12 @@ def _skill_errors_notice(errors: list[str]) -> CheckResult:
 
 
 def detect_framework_root(start: Path | None = None) -> Path | None:
-    """从 start 向上找框架根：目录同时含 tools/check.py 与 VERSION。"""
-    cur = (start or Path.cwd()).resolve()
-    for parent in [cur, *cur.parents]:
-        if (parent / "tools" / "check.py").exists() and (parent / "VERSION").exists():
-            return parent
-    return None
+    """从 start 向上找框架根：目录同时含 tools/check.py 与 VERSION。
+
+    判据与向上查找都收敛在 `lib_config.detect_framework_root`；这里保留同名导出，
+    供本模块 main() 与测试按既有名字调用。
+    """
+    return _detect_framework_root(start)
 
 def get_checks_for_stage(stage, filter_pattern: str | None = None, registry=None) -> list:
     """根据阶段和过滤条件返回要运行的检查列表。

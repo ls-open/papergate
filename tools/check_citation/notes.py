@@ -198,8 +198,8 @@ def _check_note_title_vs_bib(cr, ctx, note_files: list) -> None:
         msg += f"（**疑似张冠李戴** {len(hard)} 篇：{_name(hard)}）"
     if soft:
         msg += f"（措辞微差 {len(soft)} 篇）"
-    cr.add(False, {"hard": hard, "soft": soft,
-                   "soft_ratio": _TITLE_DRIFT_SOFT_RATIO},
+    cr.add(True, {"hard": hard, "soft": soft,
+                  "soft_ratio": _TITLE_DRIFT_SOFT_RATIO},
            warning=msg)
 
 
@@ -493,8 +493,9 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
                    severity="major")
         else:
             cr.add(True, warning=f"被引条目存在 {n_none} 个证据缺口（none 级，占 {n_pct:.0f}%）。AI 应提醒用户补齐笔记或 abstract，或删除无证据引用；引文审计会在 none > 0 时暂停")
-    elif inventory["total_citekeys"] > 0 and inventory["by_level"]["none"] / inventory["total_citekeys"] > 0.2:
-        cr.add(True, warning=f"被引条目 none 级占比 {inventory['by_level']['none']/inventory['total_citekeys']*100:.0f}%（超过 20%，AI 应提醒用户补齐笔记或 abstract，或删除无证据引用）")
+    # 不再单列「none 占比 > 20%」分支：none > 0 已在上面按占比报出（占比为 0
+    # 时该分支永不成立），另设阈值只会对同一事实报两次；且引文审计的准入规则
+    # 本就是 none > 0 暂停，20% 无独立语义。
 
     # ── 覆盖率阈值提示（柔性：coverage ≥ warn 干净；[err, warn) 偏低 minor；< err 过低 major） ──
     if valid_cites:

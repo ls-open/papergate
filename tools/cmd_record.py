@@ -55,15 +55,26 @@ def record_cmd(args: list[str]):
     count = 0
     matched = set()
 
+    def _targets_of(rel_out: str) -> set[str]:
+        """manifest 条目能被哪些用户写法命中：全路径、文件名、路径后缀。
+
+        后缀匹配是实战补丁：条目登记为 `results/diag/summary.csv`，用户只记得
+        子目录里的 `diag/summary.csv`，原实现按「全路径或纯文件名」比对，两条都不中，
+        于是「产物明明在 manifest 里」却被报成未找到。按 `/` 边界做后缀匹配既覆盖
+        这种写法，又不会让 `summary.csv` 误伤 `model_summary.csv`（后者的分隔符是 `_`）。
+        """
+        names = {rel_out, Path(rel_out).name}
+        parts = Path(rel_out).parts
+        for i in range(1, len(parts)):
+            names.add("/".join(parts[i:]))
+        return names
+
     for rel_out, entry in entries.items():
         if not all_targets:
-            base = Path(rel_out).name
-            if rel_out in norm_targets:
-                matched.add(rel_out)
-            elif base in norm_targets:
-                matched.add(base)
-            else:
+            hit = norm_targets & _targets_of(rel_out)
+            if not hit:
                 continue
+            matched |= hit
         # 写动作收敛到 lib_manifest：与 pipe_meta 的条目结构同源
         lib_manifest.realign_entry(entry, project_root, rel_out)
         count += 1

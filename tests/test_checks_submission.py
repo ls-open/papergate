@@ -98,8 +98,7 @@ class TestSubmissionTag(unittest.TestCase):
             (other / "body.docx").write_text("x", encoding="utf-8")
             cfg = tmp / ".papergate_config"
             cfg.write_text(cfg.read_text(encoding="utf-8")
-                           + "\n[submission]\nactive = sage-open\n"
-                             "targets = sage-open, old-journal\n",
+                           + "\n[submission]\nactive = sage-open\n",
                            encoding="utf-8")
             subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
                            cwd=str(tmp), check=True, capture_output=True)
@@ -353,7 +352,8 @@ class TestSubmissionManuscript(unittest.TestCase):
             msg = " ".join(e["message"] for e in cr.error_items)
             self.assertIn("[submission]", msg)
             self.assertIn("active =", msg)
-            self.assertIn("targets =", msg)
+            # targets 已删除（无人消费的配置项不再让用户填）
+            self.assertNotIn("targets =", msg)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -365,8 +365,7 @@ class TestSubmissionManuscript(unittest.TestCase):
             other.mkdir(parents=True, exist_ok=True)
             cfg = tmp / ".papergate_config"
             cfg.write_text(cfg.read_text(encoding="utf-8")
-                           + "\n[submission]\nactive = sage-open\n"
-                             "targets = sage-open, old-journal\n",
+                           + "\n[submission]\nactive = sage-open\n",
                            encoding="utf-8")
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
@@ -558,8 +557,7 @@ class TestExportFreshness(unittest.TestCase):
             self._stamp(tmp / "write" / "paper.md", 20)
             cfg = tmp / ".papergate_config"
             cfg.write_text(cfg.read_text(encoding="utf-8")
-                           + "\n[submission]\nactive = sage-open\n"
-                             "targets = sage-open, old-journal\n",
+                           + "\n[submission]\nactive = sage-open\n",
                            encoding="utf-8")
             cr = self._check(tmp)
             self.assertEqual(cr.error_items, [],
@@ -649,6 +647,16 @@ class TestGitTagNaming(unittest.TestCase):
             cr = check_submission.check_git_tag_naming(ctx)
             self.assertTrue(cr.error_items, "非法 tag 命名必须报错（项目前缀但不符合格式）")
             self.assertTrue(any("不符合统一格式" in e["message"] for e in cr.error_items))
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_non_git_repo_is_unverifiable_not_pass(self):
+        """非 git 目录下 `git tag` 返回 128、stdout 为空：必须声明无法判定。"""
+        tmp = _copy_fixture()  # 不 git init
+        try:
+            cr = check_submission.check_git_tag_naming(_ctx_for(tmp))
+            self.assertEqual(cr.error_items, [], "判不了不是「有问题」，不应阻塞")
+            self.assertTrue(cr.unverifiable, "非 git 目录必须显式声明无法判定")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -843,6 +851,7 @@ title: "Mixed"
         self.assertEqual(cr.error_items, [], "写作期不应阻断")
         self.assertTrue(cr.warning_items, "写作期应提示")
         self.assertTrue(all(w["severity"] == "minor" for w in cr.warning_items))
+        self.assertEqual(cr.ok, cr.total, "warning 不阻塞，应计入通过（ok 口径）")
 
     def test_writing_stage_does_not_scan_submission_copy(self):
         """写作期不扫投稿副本：那时副本多为陈旧导出稿，报出来只会误导。"""
