@@ -795,6 +795,73 @@ _SYMBOL_RULES = (
 )
 
 
+# ── 标点密度（写作习惯提示，不是正确性判定）──
+# 基线取自同校同体裁的人类学位论文（孙桃 2025，4.3 万汉字）与已发表英文论文语料
+# （121 万词，取自笔记 `## 全文`）。阈值取基线约 2 倍：低于此不报，正常列举不误伤。
+# 只留有对比数据的：中文分号/冒号，英文破折号。
+# 括号不作指标——结果章「（β=…，p<…）」是规范写法，按密度报必误伤；
+# 冒号在英文稿里与人写持平（6.6 vs 7.9），同样不作指标。
+_DENSITY: dict[str, dict] = {
+    "zh": {"unit": "千字", "min_unit": 500,
+           "marks": {"；": ("分号", 2.5), "：": ("冒号", 3.5)},
+           "ref": {"；": 1.1, "：": 1.5}},
+    "en": {"unit": "千词", "min_unit": 800,
+           "marks": {"—": ("破折号", 1.5)},
+           "ref": {"—": 0.7}},
+}
+
+
+def _density_body(content: str) -> str:
+    """去 frontmatter、注释、样式行、代码块与表格行，只留正文段落与标题。"""
+    body = mask_code_fences(mask_style_lines(mask_comments(_strip_frontmatter_block(content))))
+    keep = []
+    for line in body.split("\n"):
+        s = line.strip()
+        if not s or s.startswith("|"):
+            continue
+        if s.startswith("```") or s.startswith("~~~"):
+            continue
+        keep.append(line)
+    return "\n".join(keep)
+
+
+def _punctuation_density(content: str) -> dict | None:
+    """超标则返回 {lang, unit, vals, over, ref, hot}，否则 None。
+
+    hot = 该标记密度最高的三个二级节 [(值, 标题, 标记)]，便于定位长并列句。
+    """
+    body = _density_body(content)
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", body))
+    if cjk >= _DENSITY["zh"]["min_unit"]:
+        lang, denom = "zh", cjk
+    else:
+        denom = len(re.findall(r"[A-Za-z][A-Za-z'-]*", body))
+        if denom < _DENSITY["en"]["min_unit"]:
+            return None
+        lang = "en"
+    cfg = _DENSITY[lang]
+    vals = {m: round(body.count(m) / denom * 1000, 1) for m in cfg["marks"]}
+    over = {m: v for m, v in vals.items() if v >= cfg["marks"][m][1]}
+    if not over:
+        return None
+    hot = []
+    heads = [(m.start(), m.group(1).strip()) for m in re.finditer(r"^##\s+(.+)$", body, re.M)]
+    for idx, (pos, title) in enumerate(heads):
+        end = heads[idx + 1][0] if idx + 1 < len(heads) else len(body)
+        seg = body[pos:end]
+        n = (len(re.findall(r"[\u4e00-\u9fff]", seg)) if lang == "zh"
+             else len(re.findall(r"[A-Za-z][A-Za-z'-]*", seg)))
+        if n < 200:
+            continue
+        for m in over:
+            v = seg.count(m) / n * 1000
+            if v >= cfg["marks"][m][1]:
+                hot.append((round(v, 1), title, m))
+    hot.sort(reverse=True)
+    return {"lang": lang, "unit": cfg["unit"], "vals": vals,
+            "over": over, "ref": cfg["ref"], "hot": hot[:3]}
+
+
 def check_paper_symbols(ctx, ) -> CheckResult:
     """paper.md 符号卫生（分隔线 / 模型标记 / 不可见字符 / 全角字母数字 /
     emoji / 半角标点 / 省略号 / 行尾标点混合）。
@@ -840,6 +907,24 @@ def check_paper_symbols(ctx, ) -> CheckResult:
            severity="minor" if punct_lines else None,
            action={"type": "confirm", "target": "paper.md",
                    "instruction": "逐行检查疑似标点混合的行，确认后更正：中文句号用 `。`，英文句号用 `.`；代码块/表格/URL 行确认无误则忽略"} if punct_lines else None)
+
+    # ── 标点密度（写作习惯提示，不阻塞）──
+    dens = _punctuation_density(content)
+    if dens:
+        labels = _DENSITY[dens["lang"]]["marks"]
+        parts = "、".join(f"{labels[m][0]} {v}/{dens['unit']}（参照文约 {dens['ref'][m]}）"
+                          for m, v in dens["over"].items())
+        hot = "；".join(f"§{t}（{labels[m][0]} {v}）" for v, t, m in dens["hot"])
+        cr.add(True, {"density": dens["vals"], "over": dens["over"],
+                      "hot_sections": [(t, m, v) for v, t, m in dens["hot"]]},
+               warning=f"paper.md 标点密度偏高（写作习惯提示，不阻塞）：{parts}。"
+                       + (f"最密的节：{hot}。" if hot else "")
+                       + "多为一句里并列多个分句，可拆成短句或分条列举；确属内容需要可忽略",
+               severity="info",
+               action={"type": "confirm", "target": "paper.md",
+                       "instruction": "检查密度偏高处，把长并列句拆成短句或分条列举；确属内容需要则忽略"})
+    else:
+        cr.add(True, {"density": "within_baseline"})
 
     return cr
 

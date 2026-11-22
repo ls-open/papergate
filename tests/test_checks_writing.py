@@ -216,6 +216,36 @@ class TestPaperSymbols(unittest.TestCase):
         cr = check.check_paper_symbols(_ctx_for(tmp))
         self.assertEqual(cr.warning_items, [], f"样式行/注释不应触发: {cr.warning_items}")
 
+    def test_density_zh_semicolon_heavy_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 论文\n\n## 1. 引言\n\n" + "本文讨论研究问题。" * 70 + "；" * 40 + "\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        hits = self._hits(cr, "标点密度")
+        self.assertTrue(hits, f"分号密集应提示: {cr.warning_items}")
+        self.assertTrue(all(h["severity"] == "info" for h in hits), "密度提示应为 info")
+
+    def test_density_zh_normal_not_flagged(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# 论文\n\n## 1. 引言\n\n" + "本文讨论研究问题。" * 70 + "\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertFalse(self._hits(cr, "标点密度"), f"正常密度不应提示: {cr.warning_items}")
+
+    def test_density_ignores_table_rows(self):
+        tmp = _copy_fixture()
+        rows = "".join(f"| 行{i} | 甲；乙；丙；丁 |\n" for i in range(30))
+        _write_paper(tmp, "# 论文\n\n## 1. 引言\n\n" + "本文讨论研究问题。" * 70
+                          + "\n\n| 列 | 说明 |\n|:--|:--|\n" + rows)
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertFalse(self._hits(cr, "标点密度"), f"表格内的分号不应计入: {cr.warning_items}")
+
+    def test_density_en_em_dash_detected(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# Paper\n\n## Introduction\n\n"
+                          + "This is a sentence with several words in it. " * 150
+                          + " — " * 20 + "\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertTrue(self._hits(cr, "标点密度"), f"英文破折号密集应提示: {cr.warning_items}")
+
     def test_multiple_classes_reported_in_one_run(self):
         """多类问题同时存在时一次报全。"""
         tmp = _copy_fixture()
