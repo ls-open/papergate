@@ -164,7 +164,12 @@ def check_standards_code_refs(ctx, ) -> CheckResult:
 
     defined: set[str] = set()
     tools_dir = ctx.papergate_dir / "tools"
-    for py in list(tools_dir.glob("*.py")) + list((tools_dir / "check_writing").glob("*.py")):
+    # 检查实现可能在单文件（check_basic.py）或域包（check_writing/ / check_citation/）里
+    py_files = set(tools_dir.glob("*.py"))
+    for pkg in tools_dir.glob("check_*"):
+        if pkg.is_dir():
+            py_files |= set(pkg.rglob("*.py"))
+    for py in sorted(py_files):
         try:
             src = py.read_text(encoding="utf-8")
         except OSError:
@@ -172,7 +177,8 @@ def check_standards_code_refs(ctx, ) -> CheckResult:
         defined |= set(re.findall(r"^def (check_[a-z_]+)\(", src, re.M))
     # 技能自带脚本也是真实存在的名字（如 md-to-word-academic/export_cli.py），
     # 不进这个集合会把它们误报成改名残留。
-    modules = ({p.stem for p in tools_dir.glob("check_*.py")} | {"check_writing"}
+    modules = ({p.stem for p in tools_dir.glob("check_*.py")}
+               | {p.name for p in tools_dir.glob("check_*") if p.is_dir()}
                | {p.stem for p in (ctx.papergate_dir / "skills").rglob("check_*.py")})
 
     docs = (sorted(ctx.standards_dir.rglob("*.md"))
