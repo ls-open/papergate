@@ -127,7 +127,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full   # 打印完整 SKILL.md
 | 检查项权威清单 | `check --list`（含技能贡献的检查项）|
 | 产物定稿留档 | `__PAPERGATE_PROJECT_CMD__ record [--all \| <产物路径>]`（封存环境与产物，豁免过期告警）|
 | 字数统计 | `__PAPERGATE_PROJECT_CMD__ wordcount [--json]` |
-| 笔记定点读取 | `__PAPERGATE_PROJECT_CMD__ note-sec [<笔记.md>] [--list \| --at <节名> \| --search <关键词>]` |
+| 笔记结构化读取 | `__PAPERGATE_PROJECT_CMD__ note list [--has-excerpt\|--no-excerpt\|--full]`；`note show <citekey>`；`note find "<query>"`；`note full <citekey> (--page N \| --around "<query>")`；`note audit <citekey>`；`note locate <citekey> --quote "..."` |
 | 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> -o <输出.docx>`（`--pdf` 出抽查件）|
 | citekey 同步 | `__PAPERGATE_PROJECT_CMD__ rename`（默认 dry-run，`--apply` 执行）|
 | 新项目 / 移除项目 | `__PAPERGATE_CMD__ new <项目名>` / `__PAPERGATE_CMD__ remove <项目名>`（`remove` 默认干跑）|
@@ -139,7 +139,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full   # 打印完整 SKILL.md
 1. **内置工具优先**：`export` / `check` 已覆盖的场景一律调用框架工具；技能提供的能力，先跑 `skills` 确认存在再调用；
 2. **不手写一次性脚本绕过**：框架工具报错或覆盖不到时，先说明原因与拟写逻辑，**取得确认后再写**；
 3. **`.bib` 来源由文献技能负责**：安装了 `literature-manager` 时，`write/references.bib` 是单向同步的编译产物，默认不手改；
-4. **笔记严禁全量爆读**：先 `note-sec <笔记.md> --list` 看章节树 → 再 `--at <节名>` 定点精读；
+4. **笔记一律用 `note` 工具读取，不直接读 md**：先 `note list` 看有哪些笔记与结构，`note show <citekey>` 取要点/摘录/边界，`note find "<query>"` 跨库定位，`note full <citekey> --page N` 或 `--around "…"` 取全文窗口；旧全文无页码时用 `note locate --quote "…"` 定位。严禁全量读取笔记 md；
 5. **跨目录命令写绝对路径**：`cd <绝对路径> && <命令>`。
 
 ---

@@ -316,7 +316,7 @@ def main():
         print(f"  {'skills':22s} 列出已安装技能、能力与命令")
         print()
         print("辅助工具:")
-        for cmd in ("check", "note-sec", "diff", "rename", "revision"):
+        for cmd in ("check", "note", "diff", "rename", "revision"):
             if cmd in COMMANDS:
                 path = COMMANDS[cmd]
                 text = path.read_text(encoding="utf-8")

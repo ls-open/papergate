@@ -11,7 +11,7 @@
 设计定位（**先读这段**）:
   这是**提醒器，不是推荐器**。它回答的是「**库里还有没有被忘掉的篇**」，
   不回答「哪一篇更贴」。排序只按"命中词数"这种粗信号，**不足以判断相关性**——
-  输出一律附原文段落，**必须回原文核**（`note-sec --at`），不得据本工具下判定。
+  输出一律附原文段落，**必须回原文核**（`note --at`），不得据本工具下判定。
 
 为什么按「段」而不按「篇」:
   两个词各自在全文出现毫无意义（"模型"这类词几乎每篇都有）；
@@ -247,7 +247,7 @@ def main():
     for h in hits:
         by_note.setdefault(h["citekey"], []).append(h)
     print(f"命中 {len(hits)} 段 / {len(by_note)} 篇。"
-          f"**这是候选不是推荐，请回原文核（note-sec --at）**\n")
+          f"**这是候选不是推荐，请回原文核（note --at）**\n")
 
     for citekey, group in list(by_note.items())[:args.top]:
         print(f"◆ {citekey}  （{len(group)} 段）")

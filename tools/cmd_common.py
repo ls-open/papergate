@@ -47,7 +47,7 @@ COMMANDS = {
     "check": TOOLS_DIR / "check.py",
     "rename": TOOLS_DIR / "rename_notes.py",
     "diff": TOOLS_DIR / "diff_docx.py",
-    "note-sec": TOOLS_DIR / "note_section.py",
+    "note": TOOLS_DIR / "note_section.py",
     "revision": TOOLS_DIR / "revision_new.py",
 }
 

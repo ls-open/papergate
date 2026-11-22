@@ -15,7 +15,7 @@
   build_notes_index — 扫描笔记元数据
   extract_chapter_citations — 按章节提取引用分布
   determine_evidence_level — 判定证据等级
-  Heading / parse_gist / list_headings — 笔记标题树与节摘要解析（note-sec 与 check 共用）
+  Heading / parse_gist / list_headings — 笔记标题树与节摘要解析（note 与 check 共用）
   find_project_root / resolve_manuscript_path — 稿件 YAML 路径值（csl / bibliography）解析
 """
 
