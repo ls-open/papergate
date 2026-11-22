@@ -24,7 +24,7 @@ from _support import copy_fixture as _copy_fixture, ctx_for as _ctx_for  # noqa:
 pytestmark = pytest.mark.stage_review
 
 def _ms(tmp: Path) -> Path:
-    return tmp / "export" / "sage-open" / "submission_manuscript.md"
+    return tmp / "write" / "paper.md"
 
 def _err_msgs(cr):
     return [i["message"] for i in cr.error_items]
@@ -33,7 +33,7 @@ def _warn_msgs(cr):
     return [i["message"] for i in cr.warning_items]
 
 class TestDensityStageFlip(unittest.TestCase):
-    def test_citation_density_warning_in_writing_error_in_submission(self):
+    def test_citation_volume_warning_in_writing_error_in_submission(self):
         """fixture §5 零引用：写作期 warning；投稿期（--stage submission 手动检查）升 error 硬门禁。
 
         投稿分支无 paper.md 时检查放行（paper.md 缺失统一放行，见 4d3f13b），
@@ -43,7 +43,7 @@ class TestDensityStageFlip(unittest.TestCase):
         try:
             ctx_w = _ctx_for(tmp)
             ctx_w.stage = "writing"
-            cr_w = check_citation.check_citation_density(ctx_w)
+            cr_w = check_citation.check_citation_volume(ctx_w)
             self.assertTrue(any("§5 引用键数不足" in m for m in _warn_msgs(cr_w)),
                              "写作期 §5 零引用应为 warning")
             self.assertFalse(any("§5 引用键数不足" in m for m in _err_msgs(cr_w)),
@@ -51,11 +51,11 @@ class TestDensityStageFlip(unittest.TestCase):
 
             ctx_s = _ctx_for(tmp)
             ctx_s.stage = "submission"
-            cr_s = check_citation.check_citation_density(ctx_s)
+            cr_s = check_citation.check_citation_volume(ctx_s)
             self.assertTrue(any("§5 引用键数不足" in m for m in _err_msgs(cr_s)),
                              "投稿期 §5 零引用应为 error（硬门禁）")
-            self.assertIn("submission", check.CHECK_REGISTRY["citation_density"][1],
-                          "citation_density 注册到 submission（投稿前达标检查）")
+            self.assertIn("submission", check.CHECK_REGISTRY["citation_volume"][1],
+                          "citation_volume 注册到 submission（投稿前达标检查）")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -178,7 +178,7 @@ class TestSubmissionRoutingIncludesWritingChecks(unittest.TestCase):
                   "table_data_closure", "paper_stat_format", "evidence_level"):
             self.assertNotIn(k, routed_sub, f"{k} 不应注册到 submission")
         routed = dict(check.get_checks_for_stage(["review"]))
-        self.assertNotIn("citation_density", routed)
+        self.assertNotIn("citation_volume", routed)
         self.assertNotIn("table_refs", routed)
         self.assertNotIn("paper_image_files", routed)
         self.assertNotIn("table_data_closure", routed)

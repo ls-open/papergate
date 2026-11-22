@@ -137,9 +137,6 @@ def check_export_freshness(ctx, ) -> CheckResult:
     - `~$` 开头的 Word 锁文件不是产物，排除。
     - 包内 `.txt` 不唯一（或没有）时，只对照内容源，不猜哪份是格式要求。
     - 判不出当前投稿包（多包未指定 active 等）时静默跳过，由投稿包就绪检查点名报错。
-    - **兼容分支（旧项目仍保留 `submission_manuscript.md`）**：此时以该副本作为
-      导出内容源（旧工作流的真实来源），并额外核对「源稿 → 副本」这条边；
-      两处过期在投稿期同样按 error 处理——旧工作流不构成放过真问题的理由。
     """
     cr = CheckResult("投稿包产物新鲜度（docx 晚于内容源与格式要求）")
     if not ctx.export_dir.exists():
@@ -156,29 +153,14 @@ def check_export_freshness(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": f"{pkg.name}/ 内无 .docx 产物"})
         return cr
 
-    legacy_copy = pkg / "submission_manuscript.md"
-    legacy_mode = legacy_copy.is_file()
-    if legacy_mode:
-        content_source = legacy_copy
-    else:
-        if not ctx.paper_md.exists():
-            cr.add(True, detail={"note": "write/paper.md 不存在，跳过产物新鲜度检查"})
-            return cr
-        content_source = ctx.paper_md
+    if not ctx.paper_md.exists():
+        cr.add(True, detail={"note": "write/paper.md 不存在，跳过产物新鲜度检查"})
+        return cr
+    content_source = ctx.paper_md
 
     req = _unique_requirements_txt(pkg)
     hard_gate = is_submission_period(ctx)
 
-    # 兼容分支也要判「源稿 → 副本」这条边：旧项目仍有副本时，副本落后于源稿
-    # 同样是「投出去的版本不是定稿版本」，不能因为它是旧工作流就放过。
-    if legacy_mode and ctx.paper_md.exists() and _is_newer(ctx.paper_md, content_source):
-        rel_copy = str(content_source.relative_to(ctx.root_dir))
-        cr.add(False, {"file": rel_copy, "stale": ["write/paper.md"]},
-               error=(f"{rel_copy} 比 write/paper.md 旧：改了源稿但没同步投稿副本。"
-                      f"投稿副本是源稿的派生件，落后于源稿＝投出去的不是定稿版本"),
-               severity="major",
-               action={"type": "confirm", "target": rel_copy,
-                       "instruction": "把 write/paper.md 的最新内容同步到投稿副本，或改为单源直接导出"})
 
     for docx in docxs:
         # 同一个包里不止一份产物：题页有自己的源稿（Title_Page.docx ↔ title_page.md），
@@ -331,22 +313,20 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
 
     cr.add(True, {"package": rel_pkg, "paper": "write/paper.md"})
 
-    # 兼容期遗留：单源之后包内不应再有投稿副本。它不是「多一个文件」，而是同一份内容
-    # 的第二个真相源——改了源稿没同步副本，两边就分叉（dissertation 曾整代相差）。
+    # 单源之后包内不应再有投稿副本。它不是「多一个文件」，而是同一份内容的第二个
+    # 真相源——改了源稿没同步副本，两边就分叉（dissertation 曾整代相差）。
     legacy_copy = pkg / "submission_manuscript.md"
     if legacy_copy.is_file():
-        cr.add(True, {"legacy_copy": str(legacy_copy.relative_to(ctx.root_dir))},
-               warning=f"{rel_pkg}/ 内仍有 `submission_manuscript.md`（单源之前的投稿副本）。"
-                       f"单源后应删除它，直接由 `write/paper.md` 导出；保留会让同一份内容有两个真相源",
-               severity="minor",
+        cr.add(False, {"legacy_copy": str(legacy_copy.relative_to(ctx.root_dir))},
+               error=f"{rel_pkg}/ 内不应再有 `submission_manuscript.md`：单源后 `write/paper.md` "
+                     f"就是交付稿，保留副本会让同一份内容有两个真相源",
+               severity="major",
                action={"type": "confirm", "target": str(legacy_copy.relative_to(ctx.root_dir)),
                        "instruction": "删除该副本，用 `papergate.py export write/paper.md` 直接生成交付稿"})
 
-    # 声明件提醒：源稿 + 包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
+    # 声明件提醒：只看源稿（交付稿就是它）。
     main_content = read_file(ctx.paper_md)
-    copy_content = read_file(legacy_copy) if legacy_copy.is_file() else ""
-    has_decl = (bool(_DECLARATION_KEYWORD_RE.search(main_content))
-                or bool(_DECLARATION_KEYWORD_RE.search(copy_content)))
+    has_decl = bool(_DECLARATION_KEYWORD_RE.search(main_content))
     if has_decl:
         cr.add(True, {"package": rel_pkg, "declarations": "confirmed"})
     else:
@@ -490,31 +470,15 @@ def check_header_wrap(ctx, ) -> CheckResult:
     交付稿的摘要与关键词必须写成 `%% 样式名 内容` 样式行，不能只挂在 YAML 里——
     导出引擎把 YAML 的 title/abstract/keywords 一律挡下（YAML 没有位置，排不出顺序）。
 
-    单源模式下交付稿就是 `write/paper.md`，直接查它。兼容期若当前投稿包仍保留
-    旧副本 `submission_manuscript.md`，则继续查那份副本（避免迁移中的项目被两边
-    各判一次）；只认 `active_package` 选出的当前包，不扫全树。
+    单源模式下交付稿就是 `write/paper.md`，直接查它。
     """
     cr = CheckResult("交付稿头部包裹检查（标题 / 摘要 / 关键词）")
-    pkg = active_package(ctx)
-    legacy_copy = pkg / "submission_manuscript.md" if pkg is not None else None
-    manuscripts = []
-    single_source = False
-    if legacy_copy is not None and legacy_copy.is_file():
-        manuscripts = [legacy_copy]
-    elif ctx.paper_md.exists():
-        # 没有旧副本时，源稿本身就是交付稿。
-        manuscripts = [ctx.paper_md]
-        single_source = True
-    if not manuscripts:
-        cr.add(True, detail={"note": "无交付稿（跳过；投稿期由投稿包就绪检查负责报错）"})
+    if not ctx.paper_md.exists():
+        cr.add(True, detail={"note": "write/paper.md 不存在（跳过；投稿期由投稿包就绪检查负责报错）"})
         return cr
 
-    src_content = read_file(ctx.paper_md) if ctx.paper_md and ctx.paper_md.exists() else ""
-    src_fm, _ = split_frontmatter(src_content)
-    src_has_keywords = bool(src_fm) and bool(re.search(r"^keywords\s*:", src_fm, re.MULTILINE))
-    src_has_abstract = bool(_extract_abstract_from_frontmatter(src_content))
-
-    for ms in manuscripts:
+    # 单源后交付稿就是源稿；不再扫描包内副本（2026-11-22 删除兼容分支）。
+    for ms in [ctx.paper_md]:
         content = read_file(ms)
         rel_path = str(ms.relative_to(ctx.root_dir))
         fm_text, _ = split_frontmatter(content)
@@ -539,9 +503,9 @@ def check_header_wrap(ctx, ) -> CheckResult:
                   "有关键词行没写成 `%% Keywords` 样式行——它将以正文样式出现"
                   "（字号/缩进都按正文走，外观上不容易看出来）",
                   "改成一行：\n%% Keywords 关键词1；关键词2；关键词3")
-        need_kw = True if single_source else (yaml_keywords or src_has_keywords)
-        need_abs = True if single_source else (yaml_abstract or src_has_abstract)
-        if single_source:
+        need_kw = True
+        need_abs = True
+        if True:
             # 单源后标题与参考文献标题也必须是样式行（YAML 写这两项会被预检挡下）。
             # 学位论文例外：题目在封面，正文从摘要起，不在正文里重复。
             is_dissertation = (ctx.project_config.get("doc_kind") or "").strip().lower() == "dissertation"
@@ -554,12 +518,12 @@ def check_header_wrap(ctx, ) -> CheckResult:
                       "缺少 `%% 参考文献标题` 样式行——参考文献段标题不会出现",
                       "在参考文献前补一行：\n%% 参考文献标题 References")
         if need_kw and not kw_wrap:
-            _fail("keywords_missing", {"yaml_keywords": yaml_keywords, "src_has_keywords": src_has_keywords},
+            _fail("keywords_missing", {"yaml_keywords": yaml_keywords},
                   "的关键词没有 `%% Keywords` 样式行——YAML keywords 不参与排版（引擎直接挡下），"
                   "导出的 docx 将不显示关键词",
                   "在投稿副本正文补上：\n%% Keywords 关键词1；关键词2；关键词3")
         if need_abs and not abs_wrap:
-            _fail("abstract_missing", {"yaml_abstract": yaml_abstract, "src_has_abstract": src_has_abstract},
+            _fail("abstract_missing", {"yaml_abstract": yaml_abstract},
                   "的摘要没有 `%% Abstract` 样式行——YAML abstract 不参与排版"
                   "（引擎直接挡下，位置也无从指定），导出的 docx 将不显示摘要",
                   "把摘要改成样式行：\n%% Abstract Title 摘要\n\n%% Abstract 摘要正文…")
@@ -687,14 +651,7 @@ def check_block_separation(ctx, ) -> CheckResult:
     lib_common.block_marker_issues。检测规则本身只有那一份，本函数只负责取文件与分阶段定级。
     """
     cr = CheckResult("块级标记与正文的空行分隔")
-    # 源稿始终扫；兼容期若当前包仍保留旧副本，投稿期一并扫（写作期不扫副本，
-    # 查旧导出稿只会报出与源稿无关的陈旧问题）。
     files_to_check = [ctx.paper_md]
-    if is_submission_period(ctx):
-        pkg = active_package(ctx)
-        legacy_copy = pkg / "submission_manuscript.md" if pkg is not None else None
-        if legacy_copy is not None and legacy_copy.is_file():
-            files_to_check.append(legacy_copy)
 
     all_issues: list = []
     for md_file in files_to_check:

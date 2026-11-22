@@ -857,18 +857,13 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
               {"total_cited": total, "min": min_total})
 
     if max_total:
-        # 上限是**目标刊**属性 → 只对**投稿副本**判：源稿保持期刊无关、按目标裁剪正是
-        # 正常操作，拿目标刊的上限去卡源稿只会假报警（源稿 65 → 副本 60 是合规路径）。
-        # 没有副本（还没进投稿期）就不判这一轴——没有对象可判，不是"放过"。
-        manuscripts = (sorted(ctx.export_dir.glob("**/submission_manuscript.md"))
-                       if ctx.export_dir.exists() else [])
-        ms_keys = set(parse_paper_citations(read_file(manuscripts[0]))) if manuscripts else set()
-        if ms_keys:
-            _gate(len(ms_keys) <= max_total,
-                  f"文献总量超上限：投稿副本去重 {len(ms_keys)} 篇 > 上限 {max_total} 篇"
-                  f"（源稿 {total} 篇；上限来源："
-                  f"{'项目配置' if ctx.project_config.get('citation_volume_total_max') is not None else f'档位 {doc_kind}'}）",
-                  {"total_cited": len(ms_keys), "source_total": total, "max": max_total})
+        # 上限是**目标刊**属性。单源后没有「源稿 → 投稿副本裁剪」这一步：交付稿就是源稿，
+        # 所以直接在源稿上判——投某个刊就把引用裁到该刊上限，正是单源模型的要求。
+        _gate(total <= max_total,
+              f"文献总量超上限：正文引用去重 {total} 篇 > 上限 {max_total} 篇"
+              f"（上限来源："
+              f"{'项目配置' if ctx.project_config.get('citation_volume_total_max') is not None else f'档位 {doc_kind}'}）",
+              {"total_cited": total, "max": max_total})
 
     if min_foreign:
         if lang_known < total * _VOLUME_FIELD_COVERAGE_MIN:
@@ -899,7 +894,7 @@ def _check_citation_volume(cr, ctx, cited_keys: set, bib_entries: dict | None) -
                    "min_pct": int(min_ratio * 100)})
 
 
-def check_citation_density(ctx, bib_entries: dict | None = None) -> CheckResult:
+def check_citation_volume(ctx, bib_entries: dict | None = None) -> CheckResult:
     """引用密度检查：各章节引用键数（citation-standards.md §二柔性基准）
 
     采用"绝对值与百分比取较低者"的柔性规则，适配不同规模论文。
@@ -997,7 +992,7 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
 
     两种"没得统计"的情形必须分开记（见 README §三）：
       · paper.md 尚未创建 → 「首次创建前正常」（与同域 check_citation_bidirectional /
-        check_citation_density 同一说法），记 add(True) 带 note；
+        check_citation_volume 同一说法），记 add(True) 带 note；
       · paper.md 已存在但正文无任何 @citekey → 该判而判不了（full/partial/none 与
         笔记覆盖率均无统计对象），记 add_unverifiable，不得记成全 0 的"通过"。
     """

@@ -518,7 +518,6 @@ def check_artifact_contract(ctx, ) -> CheckResult:
         ("response_letter.md", (f"{exp}/*/R*/response_letter.md",)),
         ("revision.json", (f"{exp}/*/R*/revision.json",)),
         ("journal_letter.*", (f"{exp}/*/R*/journal_letter.*",)),
-        ("submission_manuscript.md", (f"{exp}/*/submission_manuscript.md",)),
         ("submission_requirements.md", (f"{exp}/*/submission_requirements.md",)),
         ("generation_log.md", (f"{exp}/*/generation_log.md",)),
     ]

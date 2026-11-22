@@ -27,7 +27,7 @@ def _messages(cr):
     return [i["message"] for i in cr.error_items] + [i["message"] for i in cr.warning_items]
 
 class TestCitationDensityBehavior(unittest.TestCase):
-    """citation_density：章节分组修复 + §5 零引用应被标记。"""
+    """citation_volume：章节分组修复 + §5 零引用应被标记。"""
 
     def test_chapter_extraction_groups_subsections(self):
         content = (FIXTURE / "write" / "paper.md").read_text(encoding="utf-8")
@@ -42,7 +42,7 @@ class TestCitationDensityBehavior(unittest.TestCase):
         self.assertEqual(chapters["§5"]["count"], 0, "§5 应为零引用样本")
 
     def test_density_check_passes_good_chapters_flags_empty(self):
-        cr = check.check_citation_density(_ctx_for(FIXTURE))
+        cr = check.check_citation_volume(_ctx_for(FIXTURE))
         msgs = _messages(cr)
         # §2 引用充足应通过（不应出现 '§2 引用键数不足'）
         self.assertFalse(

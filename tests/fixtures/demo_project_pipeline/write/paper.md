@@ -1,13 +1,14 @@
 ---
-title: "Simulation Study on the PaperGate Submission Quality Gate"
-abstract: |
-  This simulation validates that a fresh AI agent can prepare a project for
-  submission and pass the PaperGate submission quality gate using only the
-  framework documentation.
 bibliography: references.bib
-link-citations: true
-reference-section-title: References
 ---
+
+%% Title Simulation Study on the PaperGate Submission Quality Gate
+
+%% Abstract Title Abstract
+
+%% Abstract This simulation validates that a fresh AI agent can prepare a project for submission and pass the PaperGate submission quality gate using only the framework documentation.
+
+%% Keywords sample; simulation; papergate
 
 # 1. Introduction
 
@@ -47,3 +48,5 @@ checks [@key01; @key02; @key03; @key04; @key05; @key06; @key07; @key08; @key09; 
 
 We conclude the gate is satisfiable by a fresh agent [@key01; @key02; @key03; @key04; @key05]. Future work should
 soften over-strict defaults.
+
+%% References Title References

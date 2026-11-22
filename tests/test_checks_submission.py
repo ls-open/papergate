@@ -74,7 +74,7 @@ class TestSubmissionTag(unittest.TestCase):
             self._commit_all(tmp)
             other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
-            (other / "submission_manuscript.md").write_text("# 旧目标稿件\n", encoding="utf-8")
+            (other / "body.docx").write_text("x", encoding="utf-8")
             subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
                            cwd=str(tmp), check=True, capture_output=True)
             ctx = _ctx_for(tmp)
@@ -95,7 +95,7 @@ class TestSubmissionTag(unittest.TestCase):
             self._commit_all(tmp)
             other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
-            (other / "submission_manuscript.md").write_text("# 旧目标稿件\n", encoding="utf-8")
+            (other / "body.docx").write_text("x", encoding="utf-8")
             cfg = tmp / ".papergate_config"
             cfg.write_text(cfg.read_text(encoding="utf-8")
                            + "\n[submission]\nactive = sage-open\n"
@@ -129,7 +129,7 @@ class TestSubmissionTag(unittest.TestCase):
             _shutil.rmtree(tmp, ignore_errors=True)
 
     def test_bad_missing_tag_fails(self):
-        # 投稿包就绪（fixture 自带 submission_manuscript.md）但无 -submitted 标签 → error
+        # 投稿包就绪（fixture 的 export 包内有 docx）但无 -submitted 标签 → error
         tmp = _copy_fixture()
         try:
             _git_init(tmp)
@@ -238,7 +238,7 @@ class TestSubmissionManuscript(unittest.TestCase):
     def test_good_manuscript_with_csl(self):
         tmp = _copy_fixture()
         try:
-            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "write" / "paper.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\nBody.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -250,9 +250,6 @@ class TestSubmissionManuscript(unittest.TestCase):
             decl = [w["message"] for w in cr.warning_items if "声明件" in w["message"]]
             self.assertEqual(len(decl), 1, f"应只有一条声明件提醒: {decl}")
             self.assertNotIn("独创性声明 / 授权使用", decl[0], "不该枚举声明件清单")
-            # 另允许一条「包内仍有旧副本」的迁移提示（本用例手工建了副本）
-            self.assertTrue(any("submission_manuscript.md" in w["message"]
-                                for w in cr.warning_items))
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
@@ -260,7 +257,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """文内已包含声明项（如 Declarations / Funding / 致谢 等）时直接绿灯通过，无声明件警告。"""
         tmp = _copy_fixture()
         try:
-            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "write" / "paper.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\nBody.\n\n## Declarations\n\n### Funding\nSupported by NSFC.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -278,7 +275,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         self.assertNotIn("declarations_confirmed", CONFIG_SCHEMA.get("submission", set()))
         tmp = _copy_fixture()
         try:
-            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "write" / "paper.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("# Title\nBody.\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -299,7 +296,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """
         tmp = _copy_fixture()
         try:
-            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "write" / "paper.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\nBody.\n", encoding="utf-8")
             cfg = tmp / ".papergate_config"
@@ -337,7 +334,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         try:
             other = tmp / "export" / "old-journal"
             other.mkdir(parents=True, exist_ok=True)
-            (other / "submission_manuscript.md").write_text("# 旧目标\n", encoding="utf-8")
+            (other / "body.docx").write_text("x", encoding="utf-8")
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             cr = check_submission.check_submission_manuscript(ctx)
@@ -402,7 +399,7 @@ class TestSubmissionManuscript(unittest.TestCase):
         """
         tmp = _copy_fixture()
         try:
-            ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
+            ms = tmp / "write" / "paper.md"
             ms.parent.mkdir(parents=True, exist_ok=True)
             ms.write_text("csl: sage-open\n# Title\n![fig](/Users/me/fig.png)\n", encoding="utf-8")
             ctx = _ctx_for(tmp)
@@ -582,23 +579,6 @@ class TestExportFreshness(unittest.TestCase):
             self._stamp(venue / "b.txt", 60)
             cr = self._check(tmp)
             self.assertEqual(cr.error_items, [], "格式要求不唯一时应跳过这条边而不是误报")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_legacy_copy_still_hard_gated(self):
-        """兼容期（包内仍有 submission_manuscript.md）同样按 error 判。
-
-        旧工作流不构成放过真问题的理由：副本落后于源稿，投出去的就不是定稿版本。
-        """
-        tmp, venue = self._project()
-        try:
-            self._stamp(venue / "submission_manuscript.md", 60)
-            self._stamp(venue / "正文.docx", 40)
-            self._stamp(tmp / "write" / "paper.md", 100)
-            cr = self._check(tmp)
-            self.assertTrue(cr.error_items, "副本落后于源稿必须报错")
-            self.assertTrue(any("submission_manuscript.md" in e["message"]
-                                for e in cr.error_items), cr.error_items)
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 

@@ -933,7 +933,7 @@ class TestCitationDensity(unittest.TestCase):
             ctx = _ctx_for(tmp)
             ctx.stage = "writing"
             _write_density_paper(ctx.paper_md, {1: 12, 2: 25, 3: 15, 4: 0, 5: 15, 6: 5})
-            cr = check.check_citation_density(ctx)
+            cr = check.check_citation_volume(ctx)
             # 写作期不足也只记 warning（error 分支仅投稿期可达），故断言 error_items
             # 为空在任何实现下都成立——"各章达标"的唯一可判量是 warning_items 为空。
             self.assertEqual(cr.warning_items, [], f"各章引用密度达标不应告警: {cr.warning_items}")
@@ -948,7 +948,7 @@ class TestCitationDensity(unittest.TestCase):
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             _write_density_paper(ctx.paper_md, {1: 12, 2: 25, 3: 15, 4: 0, 5: 15, 6: 5})
-            cr = check.check_citation_density(ctx)
+            cr = check.check_citation_volume(ctx)
             self.assertEqual(cr.error_items, [], f"投稿期各章达标不应报错: {cr.error_items}")
             self.assertEqual(cr.warning_items, [], f"投稿期各章达标不应告警: {cr.warning_items}")
         finally:
@@ -961,7 +961,7 @@ class TestCitationDensity(unittest.TestCase):
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
             _write_density_paper(ctx.paper_md, {1: 12, 2: 2, 3: 15, 4: 0, 5: 15, 6: 5})
-            cr = check.check_citation_density(ctx)
+            cr = check.check_citation_volume(ctx)
             self.assertTrue(cr.error_items, "投稿期 §2 引用密度不足必须报错（硬门禁）")
             self.assertTrue(any("§2" in e["message"] for e in cr.error_items))
             self.assertFalse(cr.warning_items,
@@ -976,7 +976,7 @@ class TestCitationDensity(unittest.TestCase):
             ctx.stage = "writing"
             # §2 仅 2 条（基准 ≥25 或 ≥总引用30%），不足 → warning（写作期提示）
             _write_density_paper(ctx.paper_md, {1: 12, 2: 2, 3: 15, 4: 0, 5: 15, 6: 5})
-            cr = check.check_citation_density(ctx)
+            cr = check.check_citation_volume(ctx)
             self.assertTrue(cr.warning_items, "§2 引用密度不足必须告警（写作期）")
             self.assertTrue(any("§2" in w["message"] for w in cr.warning_items))
         finally:

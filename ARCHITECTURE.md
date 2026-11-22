@@ -126,7 +126,7 @@ papergate/
 ```python
 CHECK_REGISTRY = {
     "paper_title_hierarchy": (check_paper_title_hierarchy, "writing"),
-    "citation_density": (check_citation_density, ("writing", "citation", "submission")),
+    "citation_volume": (check_citation_volume, ("writing", "citation", "submission")),
     ...
 }
 ```

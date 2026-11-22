@@ -57,7 +57,7 @@ from check_citation import (
     check_bib_quality,
     check_bib_git_tracked,
     check_citation_bidirectional,
-    check_citation_density,
+    check_citation_volume,
     check_citation_overuse,
     check_citation_repetition,
     check_evidence_card,
@@ -190,7 +190,7 @@ CHECK_REGISTRY = {
     "bib_quality": (check_bib_quality, ("writing", "citation")),
     "bib_git_tracked": (check_bib_git_tracked, ("writing", "citation")),
     "bib_duplicate_citekeys": (check_bib_duplicate_citekeys, ("writing", "citation")),
-    "citation_density": (check_citation_density, ("writing", "citation", "submission")),
+    "citation_volume": (check_citation_volume, ("writing", "citation", "submission")),
     "notes_frontmatter": (check_notes_frontmatter, ("writing", "citation")),
     "notes_flatness": (check_notes_flatness, ("writing", "citation")),
     "notes_bib_closure": (check_notes_bib_closure, ("writing", "citation")),
@@ -625,7 +625,7 @@ def main():
     notes_index = None
 
     needs_bib = any(name in ("notes_bib_closure", "bib_quality", "evidence_level",
-                              "citation_bidirectional", "citation_density")
+                              "citation_bidirectional", "citation_volume")
                     for name, _ in checks_to_run)
     needs_notes = any(name in ("notes_bib_closure", "evidence_level",
                                 "notes_frontmatter") for name, _ in checks_to_run)
@@ -653,7 +653,7 @@ def main():
         "notes_bib_closure": _when(bib_keys is not None, bib_keys=bib_keys),
         "bib_quality": _when(bib_entries is not None, bib_entries=bib_entries),
         # 文献体量（总量/时效/外文）需要 bib 的 year / language 字段
-        "citation_density": _when(bib_entries is not None, bib_entries=bib_entries),
+        "citation_volume": _when(bib_entries is not None, bib_entries=bib_entries),
         "evidence_level": _when(bib_abstracts is not None and notes_index is not None,
                                 bib_abstracts=bib_abstracts, notes_index=notes_index),
         "system_md_consistency": {"ops_files": ops_files},

@@ -1,3 +1,11 @@
+%% Title Sample Paper
+
+%% Abstract Title Abstract
+
+%% Abstract Sample abstract for the demo project.
+
+%% Keywords sample; simulation; papergate
+
 # 1. Introduction
 
 Large language models have reshaped natural language processing [@Smith2020; @Jones2021; @Lee2019; @Wang2022; @Chen2023; @Kumar2020; @Patel2021; @Garcia2018; @Mueller2019; @Tan2022; @Singh2020; @Romanov2021].
@@ -58,3 +66,5 @@ Future systems should expose confidence to end users.
 
 In summary, we contributed a robust framework [@Sum2020; @Contrib2021; @Future2022; @Impact2023; @Out2020; @Close2021].
 We outline promising directions for subsequent work.
+
+%% References Title References

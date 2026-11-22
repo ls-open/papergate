@@ -63,14 +63,6 @@ class TestArtifactContract(unittest.TestCase):
             self.assertIn("export/R1/response_letter.md", joined)
             self.assertIn("契约位置", joined)
 
-    def test_submission_manuscript_in_subdirectory_is_error(self):
-        """包内再嵌一层：通配只认一层，嵌套目录里的同名文件不再被任何检查看见。"""
-        with tempfile.TemporaryDirectory() as d:
-            root = _project(Path(d))
-            _touch(root, "export/cur-psychol/backup/submission_manuscript.md")
-            cr = self._cr(root)
-            self.assertTrue(any("backup/submission_manuscript.md" in e for e in cr.errors), cr.errors)
-
     def test_paper_md_elsewhere_is_error(self):
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d))

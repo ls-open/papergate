@@ -235,17 +235,10 @@ class TestSubmissionDetection(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_sb_"))
         try:
             _setup(tmp)
-            man = (tmp / "export" / "sage-open" /
-                   "submission_manuscript.md")
-            txt = man.read_text(encoding="utf-8")
-            block = "%% Keywords simulation; papergate; submission\n\n"
-            # 源稿有关键词、副本把它弄丢了——这才是这个检查真正要拦的事故。
-            # 只删副本里的样式行而不动源稿，等于"本来就没有关键词"，检查不该报错。
+            # 单源后交付稿就是源稿：删掉关键词样式行，导出件里这段就不见了。
             src = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
             _set(tmp, "write/paper.md",
-                 src.replace("---\n", "---\nkeywords: [simulation, papergate]\n", 1))
-            _set(tmp, "export/sage-open/submission_manuscript.md",
-                 txt.replace(block, ""))
+                 src.replace("%% Keywords sample; simulation; papergate\n\n", ""))
             _, data = _run(tmp, ["submission"])
             assert _errs(data, "header_wrap"), \
                 "缺 `%% Keywords` 样式行必须被 header_wrap 抓到"

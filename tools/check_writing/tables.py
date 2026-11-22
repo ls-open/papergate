@@ -13,7 +13,7 @@ from ._common import _looks_like_sentence, caption_defs_refs, caption_mix_issue,
 def _add_table_issue(cr: CheckResult, submission: bool, message: str, action: dict | None = None):
     """表引用问题按阶段分流：写作期 warning（提示补充），投稿期 error（硬门禁）。
 
-    与 citation_density 同模式（check_citation.py）：写作期提示，投稿期阻断。
+    与 citation_volume 同模式（check_citation.py）：写作期提示，投稿期阻断。
     """
     if submission:
         cr.add(False, error=message + "（投稿期硬门禁，投稿前必须闭环）", severity="major",

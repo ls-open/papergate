@@ -503,14 +503,11 @@ def detect_status(project_root: Path) -> dict:
     # 投稿包就绪（包内有稿件副本，或单源后包内有导出产物）→ 投稿期（无论是否有投稿历史）
     if has_submission_evidence(project_root):
         # 检查投稿包状态
+        # 单源：包内导出产物本身就是「就绪」证据；空包不算（走 incomplete 分支）。
         candidates: list[tuple[Path, Path | None]] = []
         for d in packages:
-            m = d / "submission_manuscript.md"
-            if m.exists():
-                candidates.append((d, m))
-            elif any(p.suffix.lower() == ".docx" and not p.name.startswith("~$")
-                     for p in d.glob("*.docx")):
-                # 单源：没有稿件副本，包内产物本身就是"就绪"证据
+            if any(p.suffix.lower() == ".docx" and not p.name.startswith("~$")
+                   for p in d.glob("*.docx")):
                 candidates.append((d, None))
 
         if candidates:

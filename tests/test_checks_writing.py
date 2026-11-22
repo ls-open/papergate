@@ -2260,7 +2260,7 @@ class TestNoPaperMd(unittest.TestCase):
         "check_citation_format",
         "check_paper_stat_format",
         "check_citation_bidirectional",
-        "check_citation_density",
+        "check_citation_volume",
         "check_table_references",
         "check_table_data_closure",
         "check_figure_references",

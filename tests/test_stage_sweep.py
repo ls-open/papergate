@@ -54,19 +54,19 @@ class TestStageRouting(unittest.TestCase):
         # 标题层级仍是写作/审查共享的确定性检查
         self.assertIn("paper_title_hierarchy", names,
                       "审查期必须含 paper_title_hierarchy（多阶段共享检查）")
-        for k in ("citation_density", "table_refs", "header_wrap"):
+        for k in ("citation_volume", "table_refs", "header_wrap"):
             self.assertNotIn(k, names, f"审查期不应含 {k}（非审查期路由）")
 
     def test_writing_includes_shared_checks(self):
         """写作期必须含与投稿期共享的 3 项（反向确认共享归属双向成立）。"""
         names = self._names("writing")
-        for k in ("citation_density", "table_refs", "csl_path"):
+        for k in ("citation_volume", "table_refs", "csl_path"):
             self.assertIn(k, names, f"写作期必须含 {k}")
 
     def test_citation_includes_density(self):
-        """引用期必须含 citation_density（多阶段归属）。"""
+        """引用期必须含 citation_volume（多阶段归属）。"""
         names = self._names("citation")
-        self.assertIn("citation_density", names, "引用期必须含 citation_density")
+        self.assertIn("citation_volume", names, "引用期必须含 citation_volume")
 
     def test_is_submission_functions_registered_for_submission(self):
         """回归守护：函数含 is_submission_period 严格分支 ⇔ 注册表挂 submission。

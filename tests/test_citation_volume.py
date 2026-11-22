@@ -1,4 +1,4 @@
-"""文献体量检查（`citation_density` 的"总量 / 时效 / 外文"段）：按文体档位判定。
+"""文献体量检查（`citation_volume` 的"总量 / 时效 / 外文"段）：按文体档位判定。
 
 背景：`lib_config.DOC_KIND_PROFILES` 里 `citation_total_min` / `citation_recent_ratio_min` /
 `citation_foreign_min` 三个字段长期**定义但无人读取**（全仓库零引用）——学位论文
@@ -91,7 +91,7 @@ class TestDissertationVolume(unittest.TestCase):
                        years=[2024] * 60)
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertEqual(_msgs(cr), [], f"60 篇（外文 40、近五年 100%）应全达标: {_msgs(cr)}")
         self.assertEqual(_volume_detail(cr)["total_cited"], 60)
 
@@ -100,7 +100,7 @@ class TestDissertationVolume(unittest.TestCase):
                        years=[2024] * 50)
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("外文文献不足" in m for m in _msgs(cr)), f"外文 5 < 20 应提示: {_msgs(cr)}")
         self.assertEqual(cr.error_items, [], "写作期应为 warning，不阻塞")
         self.assertTrue(all(w["severity"] == "minor" for w in cr.warning_items))
@@ -110,7 +110,7 @@ class TestDissertationVolume(unittest.TestCase):
                        years=[2024] * 50)
         ctx = _ctx_for(tmp)
         ctx.stage = "submission"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("外文文献不足" in e["message"] for e in cr.error_items),
                         f"投稿期应为 error（硬门禁）: {cr.error_items}")
         self.assertTrue(all(e["severity"] == "major" for e in cr.error_items))
@@ -121,7 +121,7 @@ class TestDissertationVolume(unittest.TestCase):
                        years=[2010] * 50 + [2024] * 10)
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("近五年文献占比不足" in m for m in _msgs(cr)),
                         f"近五年 17% < 33% 应提示: {_msgs(cr)}")
 
@@ -130,7 +130,7 @@ class TestDissertationVolume(unittest.TestCase):
                        years=[2024] * 15)
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("文献总量不足" in m for m in _msgs(cr)),
                         f"15 篇 < 50 应提示: {_msgs(cr)}")
 
@@ -144,7 +144,7 @@ class TestDissertationVolume(unittest.TestCase):
                        years=[2024] * 60, omit_lang=True)
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertFalse(any("外文文献不足" in m for m in _msgs(cr)),
                          f"字段缺失不得判为不达标: {_msgs(cr)}")
         self.assertTrue(any("外文文献数无法判定" in m for m in cr.unverifiable),
@@ -159,7 +159,7 @@ class TestJournalVolume(unittest.TestCase):
         tmp = _project(n_zh=0, n_foreign=15, years=[2024] * 15)  # 15 < 期刊档下限 30
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("文献总量不足" in m for m in _msgs(cr)), f"15 < 30 应提示: {_msgs(cr)}")
         self.assertEqual(cr.unverifiable, [],
                          "数据齐全就不该再有「未判定」——判定不了才未判定")
@@ -169,50 +169,41 @@ class TestJournalVolume(unittest.TestCase):
         tmp = _project(n_zh=0, n_foreign=60, years=[2010] * 52 + [2024] * 8)
         ctx = _ctx_for(tmp)
         ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
         self.assertTrue(any("近五年文献占比不足" in m for m in _msgs(cr)),
                         f"13% < 40% 应提示: {_msgs(cr)}")
         # 同一批数据在 55%（典型社科实况）时必须静默——否则门禁会恒响
         tmp2 = _project(n_zh=0, n_foreign=60, years=[2010] * 27 + [2024] * 33)
         ctx2 = _ctx_for(tmp2)
         ctx2.stage = "writing"
-        self.assertEqual(_msgs(check.check_citation_density(ctx2, bib_entries=_bib(tmp2))), [],
+        self.assertEqual(_msgs(check.check_citation_volume(ctx2, bib_entries=_bib(tmp2))), [],
                          "55% 属真实项目常态，不得报")
 
 
-    def test_max_judged_against_submission_copy(self):
-        """上限是**目标刊**属性：投稿期对着投稿副本判——源稿按目标裁剪是正常操作。"""
-        tmp = _project(n_zh=0, n_foreign=65, years=[2024] * 65)
+    def test_max_judged_against_source(self):
+        """上限是目标刊属性；单源后交付稿就是源稿，直接在源稿上判。"""
+        tmp = _project(n_zh=0, n_foreign=60, years=[2024] * 60)
         cfg = tmp / ".papergate_config"
         cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[citation]\ntotal_max = 60\n",
                        encoding="utf-8")
-        ms = tmp / "export" / "sage-open" / "submission_manuscript.md"
-        ms.write_text("# 1. Introduction\n\n" + " ".join(f"[@k{i}]" for i in range(60)) + "\n",
-                      encoding="utf-8")
         ctx = _ctx_for(tmp)
         ctx.stage = "submission"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
-        self.assertEqual(_msgs(cr), [], f"副本 60 ≤ 上限 60，源稿 65 不该被判: {_msgs(cr)}")
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
+        self.assertEqual(_msgs(cr), [], f"60 ≤ 上限 60 不该被判: {_msgs(cr)}")
         caps = [d for d in cr.details if "max" in d]
         self.assertEqual(len(caps), 1, f"上限判定项应留明细: {cr.details}")
-        self.assertEqual(caps[0]["total_cited"], 60, "判定对象应是投稿副本")
-        self.assertEqual(caps[0]["source_total"], 65, "源稿数须一并留档，便于对账")
+        self.assertEqual(caps[0]["total_cited"], 60)
 
-    def test_max_not_judged_without_submission_copy(self):
-        """上限是目标刊属性：没有投稿副本就没有判定对象——**不得**拿它去卡源稿。
-
-        反例护栏：退回对源稿判会让「源稿 65 → 副本裁剪到 60」这条正常路径恒报超限。
-        """
+    def test_max_over_limit_errors_on_source(self):
+        """超上限直接报错：单源后没有「副本裁剪」这一步可躲。"""
         tmp = _project(n_zh=0, n_foreign=65, years=[2024] * 65)
         cfg = tmp / ".papergate_config"
         cfg.write_text(cfg.read_text(encoding="utf-8") + "\n[citation]\ntotal_max = 60\n",
                        encoding="utf-8")
         ctx = _ctx_for(tmp)
-        ctx.stage = "writing"
-        cr = check.check_citation_density(ctx, bib_entries=_bib(tmp))
-        self.assertEqual(_msgs(cr), [], f"无投稿副本时不该判上限: {_msgs(cr)}")
-        self.assertFalse([d for d in cr.details if "max" in d and d.get("total_cited")],
-                         "无副本时不该产出上限判定项")
+        ctx.stage = "submission"
+        cr = check.check_citation_volume(ctx, bib_entries=_bib(tmp))
+        self.assertTrue(any("超上限" in m for m in _msgs(cr)), _msgs(cr))
 
 
 def _bib(tmp):
