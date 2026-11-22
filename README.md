@@ -26,6 +26,7 @@ PaperGate 把「什么时候可以交」变成机器可执行的契约：`standa
 mkdir my-research && cd my-research
 git clone https://github.com/ls-open/papergate.git papergate
 
+pip install PyYAML                           # 核心依赖（init/check 解析 frontmatter 需要）
 python3 papergate/papergate.py init          # 工作区根：AGENTS.md + .gitignore + git
 python3 papergate/papergate.py new paper-a   # 从模板建项目
 cd paper-a && python3 ../papergate/papergate.py status
@@ -49,7 +50,8 @@ pip install -e papergate
 pip install -e "papergate[all]"    # 连导出、文献管理、Word 对比一起装
 ```
 
-需要 Python 3.11+。装不装不影响核心检查，只影响技能能不能用。
+需要 Python 3.11+。核心检查需要 PyYAML；可选组（`[export]` / `[literature]` / `[docx]`）
+只影响对应技能能不能用。
 
 ---
 
@@ -85,6 +87,7 @@ pip install -e "papergate[all]"    # 连导出、文献管理、Word 对比一�
 ## 自己验证
 
 ```bash
+cd ../papergate                      # 从上一节的 paper-a 回到框架仓库根
 python3 papergate.py check --list    # 当前全部检查项（按阶段分组，权威清单）
 python3 papergate.py check --framework   # 框架自检，应 0 error
 python3 -m pytest -q                 # 全量测试，应 0 失败

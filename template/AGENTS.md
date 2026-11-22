@@ -97,14 +97,14 @@ __PAPERGATE_PROJECT_CMD__ skills <name>          # 看某个技能怎么用
 __PAPERGATE_PROJECT_CMD__ skills <name> --full   # 打印完整 SKILL.md
 ```
 
-任何带 `SKILL.md` 的目录都能放进来；没有列出的技能就是没装。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单的唯一来源是 `tools/skill_loader.py` 的 `REQUIRED_SKILLS`。
+任何带 `SKILL.md` 的目录都能放进来；没有列出的技能就是没装。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准，本文件不复述名单，只说明缺失后果（避免两处名单漂移）。
 
 **技能产出边界**：技能会产出文件，但产物落在哪由目录契约定，技能只能认领、不能开辟。
 
 | 位置 | 放什么 | 是否进 git |
 |:--|:--|:--|
 | `tmp/skills/<技能名>/` | 技能默认输出；随便写 | 否（`tmp/` 已忽略） |
-| `write/`、`references/`、`results/`、`review/` | 正式产物，只放**提升过**的内容 | 是 |
+| `write/`、`export/`、`references/`、`results/`、`review/` | 正式产物，只放**提升过**的内容 | 是 |
 
 1. 外来技能默认只能写 `tmp/skills/<技能名>/`；
 2. `manifest.yaml` 的 `writes:` 只能声明上面那几个产物区，越界直接加载失败；
@@ -131,7 +131,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full   # 打印完整 SKILL.md
 | 笔记定点读取 | `__PAPERGATE_PROJECT_CMD__ note-sec [<笔记.md>] [--list \| --at <节名> \| --search <关键词>]` |
 | 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> -o <输出.docx>`（`--pdf` 出抽查件）|
 | citekey 同步 | `__PAPERGATE_PROJECT_CMD__ rename`（默认 dry-run，`--apply` 执行）|
-| 新项目 / 移除项目 | `__PAPERGATE_CMD__ new <项目名>` / `__PAPERGATE_CMD__ remove <项目名>`（默认干跑）|
+| 新项目 / 移除项目 | `__PAPERGATE_CMD__ new <项目名>` / `__PAPERGATE_CMD__ remove <项目名>`（`remove` 默认干跑）|
 
 ---
 

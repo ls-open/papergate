@@ -81,25 +81,30 @@
 
 ```
 papergate/
+├── .github/workflows/      ← CI
+├── examples/               ← demo-paper（可跑 check 的示例项目）
 ├── papergate.py            ← 统一入口（COMMANDS 转发到 tools/ 脚本与 skills/ 技能）
 ├── framework/             ← 🅰️ 框架设计与维护（new-project）
 ├── standards/             ← 🅱️ 核心标准（writing/submission，清单见 system.md）
 ├── skills/                ← 🅲️ 可插拔技能（md-to-word-academic / literature-manager / 任意技能）
 │                             每个技能自带 SKILL.md；命令由 manifest.yaml 声明
 ├── tools/                 ← 检查与工具脚本
+│   ├── cmd_*.py           ← 子命令实现（project/status/skills/compare/hooks/record/common）
 │   ├── check.py           ← 薄聚合层：CHECK_REGISTRY 单源注册 + 阶段过滤 + CLI 编排
 │   ├── check_autofix.py   ← type=auto action_items 自动修复执行器（run_autofix + _FIX_HANDLERS）
 │   ├── check_report.py    ← 检查报告输出层（清单打印 / JSON 落盘 / 结果汇总 / 控制台报告）
-│   ├── check_basic.py     ← basic 阶段（仓库卫生、模板完整、git 规范、standards/framework 完整性）
+│   ├── check_basic.py     ← basic 阶段（仓库卫生、模板完整、git 规范）与 framework 阶段
+│   │                        （技能/标准完整性、文档引用与 AGENTS.md 登记一致性）
 │   ├── check_writing/     ← writing 阶段领域包（paper_text 正文格式 / tables 表格数据 /
 │   │                        scripts_structure 脚本结构 / figures_dataflow 图与数据流）
-│   ├── check_citation.py  ← citation 阶段（bib 质量、引用双向、证据等级、NOTE_GUIDE 规范）
+│   ├── check_citation/    ← citation 阶段领域包（bib 质量、引用双向、证据等级、NOTE_GUIDE 规范；
+│   │                        volume / bib / notes 三个模块）
 │   ├── check_submission.py← submission 阶段（投稿包、CSL、分支卫生）
 │   ├── check_revision.py  ← 修订期（export/<目标>/R<n>/ 轮次目录完备性：回复信/来信/占位/登记）
 │   ├── check_shared.py    ← ProjectContext / CheckResult / 阶段判定
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
-│   ├── lib_common.py      ← frontmatter 解析、bib 解析、章节引用提取、证据等级
+│   ├── lib_common.py      ← 统一入口（聚合重导出）；实现分在 lib_text / lib_bib / lib_notes
 │   ├── lib_config.py      ← .papergate_config 加载、阶段检测
 │   ├── lib_log.py
 │   ├── lib_manifest.py   ← results/manifest.json 与 table_map 解析、stale 判定（§五 列为唯一入口）
@@ -141,7 +146,7 @@ CHECK_REGISTRY = {
 ```
 writing → citation → review → submission → revision
 ```
-（注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `citation` / `review` / `submission` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。`review` 阶段核心不注册任何专属检查，只复用 writing 的 `paper_title_hierarchy`。修订期运行自检时映射至 `writing` 阶段）。
+（注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `citation` / `review` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。`review` 阶段核心不注册任何专属检查，只复用 writing 的 `paper_title_hierarchy`。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` + `citation` 的检查，另加修订专属检查）。
 
 - 阶段判定：`lib_config.detect_status`，按优先级从上到下取第一个命中的分支：
   1. **准备期**——正文区一字未写，且没有审查会话、修订目录、投稿包、投稿标签；
@@ -176,7 +181,7 @@ action_items: [{error, severity, priority, instruction, action:{type, target}}]
 ```
 
 - 单仓库形态：无 submit/ 分支，投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签
-- 2026-11-22 起没有「投稿副本」：`%%` 样式行与 `csl:` 直接写在源稿，导出即交付
+- 没有「投稿副本」：`%%` 样式行与 `csl:` 直接写在源稿，导出即交付
 - `paper_forbidden_syntax` 只拦旧 `:::` 与 wikilink，`%%` 已是正式写法
 - 当前投稿包由 `[submission] active` 解析（`check_shared.active_package`），投稿期检查一律走它
 
@@ -213,11 +218,11 @@ export/ ─────────→ check_submission（投稿包）
 | 新增带写操作的工具 | 先做破坏性操作分级：可能破坏既有数据/结果的一律加前置防护（干跑确认、存档检查）。动手前先问「它最坏能毁掉什么、毁掉前有谁拦它」，无拦即补拦 |
 | 新增核心检查项 | 在 `check_*.py` 加函数（首参 ctx）→ `CHECK_REGISTRY` 注册 → 加测试（好/坏样本对见 `tests/fixtures/README.md`）|
 | 新增可选能力（审查/文献/检索） | 建 `skills/<name>/`（`SKILL.md` + `manifest.yaml`，契约见 `skills/README.md`），在 `manifest.yaml` 里声明 `checks` / `status` / `commands`，**不要改核心注册表**；技能检查项会进 `check --list`，与核心检查项同等对待 |
-| 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步。`standards_code_refs` 检查兜底抓 `check_*` 类残留（扫 standards/ + framework/ + skills/ + ARCHITECTURE.md），其余靠自查纪律|
+| 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步。`standards_code_refs` 检查兜底抓 `check_*` 类残留（扫 standards/ + framework/ + skills/ + template/ + ARCHITECTURE.md），其余靠自查纪律|
 | 改阶段判定 | `lib_config.detect_status` + `check_shared` 的阶段函数 |
 | 改修订期判据（回复信是否算已写 / 轮次目录） | `lib_config.revision_letter_state` / `revision_round_dirs`（status 与 `check_revision` 共用）+ 同步 `submission.md §三` |
 | 改 config 模板 | `template/scripts/config.py`（`--fix` 从它复制，勿改内嵌）|
-| 改 frontmatter 解析 | `lib_common.py`（`split_frontmatter`/`parse_frontmatter_dict`/`load_frontmatter`）|
+| 改 frontmatter 解析 | `lib_text.py`（`split_frontmatter`/`parse_frontmatter_dict`/`load_frontmatter`，经 `lib_common` 重导出）|
 | 改标准文档 | `standards/*.md`（检查消费它；文档≠现实会漂移，改后跑 check）|
 
 ### 新增或清退一个检查项前，先过五问
@@ -234,13 +239,13 @@ export/ ─────────→ check_submission（投稿包）
 
 | 要做的事 | 唯一入口 |
 |:---------|:---------|
-| 解析 frontmatter | `lib_common.split_frontmatter` / `parse_frontmatter_dict` / `load_frontmatter` |
+| 解析 frontmatter | `lib_common.split_frontmatter` / `parse_frontmatter_dict` / `load_frontmatter`（实现在 `lib_text.py`）|
 | 解析 manifest（results/manifest.json） | `lib_manifest.load_manifest` / `load_table_map`（缺失/损坏安全回退）|
 | stale 判定 / 论文表反查 | `lib_manifest.stale_deps_for`（analysis 条目过期）/ `tables_for_output`（table_map 按 basename）|
 | "无法判定"的记录与展示 | `CheckResult.add_unverifiable`（只提示不阻塞；与"已核查无问题"分开）|
 | "未启用"的记录与展示 | `CheckResult.add_skipped`（能力块关着、本次没跑；不计通过、不进 errors；报告单列 `未启用`）|
-| 解析 bib | `lib_common.parse_bib_entries` / `parse_bib_full` / `parse_bib_keys` / `bib_citekey_lines` |
-| 切 References | `lib_common.split_at_references` |
+| 解析 bib | `lib_common.parse_bib_entries` / `parse_bib_full` / `parse_bib_keys` / `bib_citekey_lines`（实现在 `lib_bib.py`）|
+| 切 References | `lib_common.split_at_references`（实现在 `lib_text.py`）|
 | 统计字数 | `lib_common.count_words`（唯一口径：对齐 Word 字数统计）|
 | 读配置 | `lib_config.load_config` |
 | 跑 git | `lib_config.run_git` |
@@ -249,11 +254,15 @@ export/ ─────────→ check_submission（投稿包）
 | 检查结果容器 | `check_shared.CheckResult`（写 `error_items`/`warning_items`，`errors`/`warnings` 为派生属性）|
 | 项目上下文 | `check_shared.build_context`（首参 config，禁止模块级全局）|
 
+> **`lib_common` 是统一入口**：调用方仍从 `lib_common` 取名字，但实现已按域拆开——
+> frontmatter/文本在 `lib_text.py`，bib 在 `lib_bib.py`，笔记与证据等级在 `lib_notes.py`；
+> `lib_common` 只做聚合重导出。改实现去对应文件，不要只改重导出。
+>
 > **单一来源原则**：frontmatter 解析、config 模板、检查注册表、severity 术语、阶段判定、字数口径——每概念只在一处定义。新增代码遇到上表场景时必须复用既有入口，禁止在 `check_*.py` / `skills/` / `papergate.py` 里另写一套实现（写回多套 = 收口回退）。
 
 ### 新增检查项详细步骤
 
-1. **定义函数**：按阶段归属在 `tools/check_basic.py` / `tools/check_writing/`（领域包）/ `check_citation.py` / `check_submission.py` 中定义（首参 `ctx`，见 §一「架构边界原则」）：
+1. **定义函数**：按阶段归属在 `tools/check_basic.py` / `tools/check_writing/`（领域包）/ `tools/check_citation/`（领域包）/ `check_submission.py` 中定义（首参 `ctx`，见 §一「架构边界原则」）：
 
    ```python
    def check_my_rule(ctx, ) -> CheckResult:
@@ -277,4 +286,4 @@ export/ ─────────→ check_submission（投稿包）
 
 - **AGENTS.md 只放工作区根一份**，项目内不放第二份，否则两份路由会漂移。
 - **测试与框架同仓跟踪**（无 submodule）；框架自检不依赖测试，缺测试不影响使用。
-- **钩子**：`core.hooksPath` 指向 `tools/git-hooks`，`new` 时自动启用，`hooks status` 可查。
+- **钩子**：`core.hooksPath` 指向 `tools/git-hooks`。`new` 仅在工作区**已是 git 仓库**且 `core.hooksPath` 为空时自动启用；非 git 工作区只提示手动运行 `hooks install`。`hooks status` 可查。

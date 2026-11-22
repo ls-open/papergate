@@ -39,7 +39,7 @@
    ——迁移后由 `papergate.py lit zotero pull` 从 Zotero 线上库重新拉取并提交入库
    （bib 的唯一更新路径，见 `standards/writing/citation-standards.md` §八）。
 7. **移入文献**：`references/notes/` 和 `references/pdfs/`。
-8. **首次 commit**：`[<应用标识>] 配置/新增：项目标准化迁移`。
+8. **首次 commit**：`[<应用标识>] 写作/新增：项目标准化迁移`。
 9. **验证**：运行 `python3 ../papergate/papergate.py check`，确认 0 错误。
 
 ---

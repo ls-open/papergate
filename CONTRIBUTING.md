@@ -8,7 +8,8 @@
 
 - 你的 `.papergate_config`（去掉里面可能有的本地路径）
 - 触发问题的那一段稿件内容
-- `python3 papergate/papergate.py check --all` 的完整输出
+- `check --all` 的完整输出：项目内运行 `cd <项目> && python3 ../papergate/papergate.py check --all`；
+  框架仓根运行 `python3 papergate.py check --all`
 
 ## 二、加一条检查项
 

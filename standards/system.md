@@ -24,7 +24,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 `tmp/` 是临时文件收容所（`.gitignore` 排除），按需创建，模板不预建。**改 framework 代码前先读 `ARCHITECTURE.md`**（模块边界/调用关系/关键机制）。
 
-四阶段（写作/审查/投稿/修订）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
+四个工作阶段（写作/审查/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
 
 ### 1.1 文件的三类归属
 
@@ -32,7 +32,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 | 类别 | 判据 | 典型位置 | 校验强度 |
 |:--|:--|:--|:--|
-| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`references.bib`、`export/<目标>/` 的产物与要求存档、`results/`、`scripts/`、`review/sessions/`、`export/<目标>/R<n>/` | **强**：位置错即 error（`artifact_contract`），内容格式有专门检查 |
+| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`export/<目标>/` 的产物与要求存档、`results/`、`scripts/`、`review/sessions/`、`export/<目标>/R<n>/` | **强**：位置错即 error（`artifact_contract`），内容格式有专门检查 |
 | **项目自留** | 长期保留、框架不读不判 | 对标记录、答辩材料、方法论笔记、过程审计——放 `review/`、`write/` 的子目录、`export/<目标>/` 内 | **弱**：不校验内容与命名；不进项目根层与 `write/` 根层 |
 | **技能工作区** | 技能运行时中间物，可重建 | `tmp/skills/<name>/` | 不校验，git 忽略 |
 | **临时** | 阶段性产物，可清理 | `tmp/` | 不校验，git 忽略 |
@@ -81,7 +81,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 
 ## 三、技能体系
 
-**技能单源设计**：`papergate/skills/` 是技能的唯一权威来源（git 追踪）。当前对话按索引判断需要哪个技能后，`Read papergate/skills/<name>/SKILL.md` 获取详细使用说明。
+**技能来源**：框架自带 `papergate/skills/` + 项目本地 `<项目>/skills/`（同名覆盖），以 `papergate.py skills` 的输出为准。当前对话按索引判断需要哪个技能后，`Read papergate/skills/<name>/SKILL.md` 获取详细使用说明。
 
 > **关键要求**：所有技能脚本使用相对路径（`$SCRIPT_DIR/csl/` 这类），不依赖调用方的当前目录；凭据属于**用户级配置**，放 `~/.config/papergate/<技能名>.env`，不要放进技能目录——技能目录是 git 追踪的，会被分发出去。
 
@@ -95,7 +95,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 写作期格式规则（图片路径 / 表格数字来源 / `%% 样式行` 契约 / frontmatter / bib 来源 / citekey 同步）**全部由 `papergate.py check --stage writing` 自动校验**。写作时直接跑 `papergate.py check` 即可。
 
 ### 4.2 修订 SOP
-修订目录结构 `export/<目标>/R<轮次>/`（直接在当前投稿包内，不再有 `revisions/` 中间层）：`revision.json`（轮次/期刊/投稿版 commit）+ `response_letter.md`（逐条回复，每条一个 `### ` 小节）+ 期刊来信原件（pdf / 邮件导出 / docx / txt / md）。用 `papergate.py revision new R<n>` 建骨架（只补缺失文件，不覆盖）。完整流程见 `submission/submission.md §三/§四`；`check` 的 `revision_dirs` 核对件在不在、占位填没填、轮次登记是否自洽，**不判回复质量**。
+修订目录结构 `export/<目标>/R<轮次>/`（直接在当前投稿包内，不再有 `revisions/` 中间层）：`revision.json`（`round` / `journal` / `base_tag` 等字段）+ `response_letter.md`（逐条回复，每条一个 `### ` 小节）+ 期刊来信原件（pdf / 邮件导出 / docx / txt / md）。用 `papergate.py revision new R<n>` 建骨架（只补缺失文件，不覆盖）。完整流程见 `submission/submission.md §三/§四`；`check` 的 `revision_dirs` 核对件在不在、占位填没填、轮次登记是否自洽，**不判回复质量**。
 
 ### 4.3 Zotero 集合多项目隔离
 每个项目对应一个 Zotero 集合，在项目 `.papergate_config` 的 `[zotero]` section 配置 `collection_key`/`collection_name` 实现隔离。文献管理由技能提供；核心只读取配置并在未配置时提示。

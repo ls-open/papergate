@@ -109,7 +109,7 @@ Fiske 等（2007）提出温暖与能力是用户评价智能系统的两个核�
 > （§5 Discussion 含 Conclusion）与 6 章独立结构均适用；合并进 §5 时按 §5 基准校验，
 > 独立 §6 也不额外要求，避免「未检测到 §6 章节」误报。
 
-> **自动校验说明**：**投稿期 severity=error（硬门禁）**，写作期/审查期为 warning（提示，不阻塞）。任一章节未达「绝对值下限」**且**未达「百分比下限」即报错/提示。阈值集中在 `check_shared.py::CITATION_DENSITY_BASELINE` 常量实现（`check_citation.py::check_citation_volume` 消费该常量）。**调整阈值改项目配置、不改常量也不改本表**——本表只说明含义，改法与学位论文档的差异见 §六。
+> **自动校验说明**：**投稿期 severity=error（硬门禁）**，写作期/审查期为 warning（提示，不阻塞）。任一章节未达「绝对值下限」**且**未达「百分比下限」即报错/提示。阈值集中在 `check_shared.py::CITATION_DENSITY_BASELINE` 常量实现（`tools/check_citation/volume.py::check_citation_volume` 消费该常量）。**调整阈值改项目配置、不改常量也不改本表**——本表只说明含义，改法与学位论文档的差异见 §六。
 
 ### 2.2 段级密度（审计人工判定，定性规则）
 
@@ -288,10 +288,11 @@ python3 ../papergate/papergate.py note-sec --search "<该处声称的核心关�
 
 > **单一权威**：笔记类型、证据可靠性、字段定义、生成流程、frontmatter 职责等规范以文献技能提供的笔记规范为唯一权威。本节仅保留**证据等级判定**（full/partial/none），避免同信息多处维护导致漂移。
 
-**证据等级判定**（`check_evidence_level`，见 `check_citation.py`）：
-- `full`：有笔记 + `note_type` 合法 + `generated_by` 合法
-- `partial`：无笔记 + bib 有 abstract
-- `none`：无笔记 + bib 无 abstract
+**证据等级判定**（`check_evidence_level` 消费 `tools/lib_notes.py::determine_evidence_level`）：
+- `full`：`evidence_card` 且 `source_kind` 为 `pdf` / `web`；或 `full_text` 且 `generated_by=pdf_extract`
+- `partial`：无笔记但 bib 有 abstract；`evidence_card` 来源为 abstract 或来源缺失/未知；
+  `concept_note`（AI 概括不等于原文）；笔记缺 `note_type` 等无法判全的组合
+- `none`：无笔记且 bib 无 abstract
 
 ---
 
@@ -308,6 +309,6 @@ python3 ../papergate/papergate.py note-sec --search "<该处声称的核心关�
 
 `.bib` 是受版本控制保护的编译产物（§八），字段必须满足 BibTeX 类型规范。必填字段、通用规则
 （`doi`/`url` 字段存在性——book/techreport/misc 豁免，可定位性需人工确认；keywords ≤ 12、禁 JATS 残留、禁 AI 摘要占位符、类型-字段匹配）
-由 `check_bib_quality` 自动校验，规则实现见 `tools/check_citation.py`，本文不展开。
+由 `check_bib_quality` 自动校验，规则实现见 `tools/check_citation/bib.py`，本文不展开。
 
 > 修改方式：在 Zotero 线上库操作后 `zotero pull` 重新同步（同 §八）。

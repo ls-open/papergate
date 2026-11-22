@@ -43,7 +43,7 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
 
 ### 1.1 脚本分类
 
-`scripts/` 下的脚本分为四类，命名规则不同：
+`scripts/` 下的文件分为五类，命名规则不同：
 
 | 类别 | 命名规则 | 说明 | 示例 |
 |:-----|:---------|:-----|:------|
@@ -55,7 +55,7 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
 
 **注**：跨项目通用的框架工具（如 `check.py`、`rename_notes.py`）放在 `papergate/tools/` 下，不在 `scripts/`。`scripts/` 只放当前项目特定的脚本。
 
-**管线脚本**使用角色前缀命名，`papergate.py check` 通过前缀匹配自动识别。**配置/共享/工具**三类使用固定前缀或固定名，`__init__.py` 作为标准包文件不纳入检查。
+**管线脚本**使用角色前缀命名，`papergate.py check` 通过前缀匹配自动识别。**配置/共享/工具/绘图源码**四类使用固定前缀或固定名，`__init__.py` 作为标准包文件不纳入检查。
 
 新项目复用本框架时，新脚本按以上分类选择对应前缀命名。
 

@@ -10,7 +10,7 @@ python3 papergate/papergate.py new <项目名>
 cd <项目名> && python3 ../papergate/papergate.py status
 ```
 
-`new` 会从 `template/` 复制完整骨架、替换项目名、按实际相对位置写入 `[papergate] path`、接入工作区 git 与共享钩子，最后跑一次自检。**不要手抄模板**——手抄会漏掉钩子、带上 `__pycache__`，且 `sed -i ''` 只在 macOS 可用。
+`new` 会从 `template/` 复制完整骨架、替换项目名、按实际相对位置写入 `[papergate] path`、纳入工作区 git；工作区已是 git 仓库且 `core.hooksPath` 为空时启用共享钩子（否则只提示手动 `hooks install`），最后跑一次自检。**不要手抄模板**——手抄会漏掉钩子、带上 `__pycache__`，且 `sed -i ''` 只在 macOS 可用。
 
 项目内不生成 `AGENTS.md`：导航只放工作区根一份，两处各留一份必然漂移。
 
