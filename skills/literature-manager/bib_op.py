@@ -14,8 +14,8 @@ def generate_citekey(first_author: str, year: str, title: str) -> str:
     if first_author:
         parts = first_author.replace(",", "").strip().split()
         if parts:
-            # "Bender, Emily" → parts[0]="Bender"
-            # "Emily M. Bender" → parts[-1]="Bender"
+            # "Smith, Emily" → parts[0]="Smith"
+            # "Emily M. Smith" → parts[-1]="Smith"
             if "," in first_author:
                 surname = parts[0].lower()
             else:

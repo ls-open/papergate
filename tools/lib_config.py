@@ -56,7 +56,7 @@ DOC_KIND_PROFILES: dict[str, dict[str, Any]] = {
     "journal": {
         "label": "期刊论文（IMRaD）",
         "citation_total_min": 30,
-        "citation_total_max": None,          # 上限各刊自定（CP ≤60、Nature 常见上百）——不设默认，需要时用 [citation] total_max
+        "citation_total_max": None,          # 上限各刊自定（如某刊 ≤60、Nature 常见上百）——不设默认，需要时用 [citation] total_max
         "citation_recent_ratio_min": 0.40,   # 实证 4 个真实期刊项目占比 40%–60%（原 0.70 会让正常论文恒报不达标）
         "citation_foreign_min": 0,
         "density_baseline": "imrad",         # 见 check_shared.CITATION_DENSITY_BASELINE

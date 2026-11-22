@@ -1028,8 +1028,8 @@ def _pinyin_citekey(meta: dict) -> str | None:
     if not first_author:
         return None
     if re.search(r"[a-zA-Z]", first_author):
-        # 作者名含 ASCII：逗号格式（"Thompson, D. V."）取首词姓氏；
-        # 空格格式（"Emily M. Bender"）取末词姓氏
+        # 作者名含 ASCII：逗号格式（"Smith, J. D."）取首词姓氏；
+        # 空格格式（"John M. Smith"）取末词姓氏
         if "," in first_author:
             surname = re.sub(r"[^a-z]", "", first_author.split(",")[0].lower())
         else:
@@ -1101,7 +1101,7 @@ def _auto_fix_collapsed(bib_text: str, args=None) -> list:
         item_key = None
         # 搜索排除附件（实测：q 命中结果首条常为 PDF 附件，PATCH 其 citationKey
         # 会 400 "'citationKey' is not a valid field for type 'attachment'"）
-        # 并剥离 bib 嵌套花括号（如 {基于模糊Kano模型...}，带花括号搜不到）
+        # 并剥离 bib 嵌套花括号（如 {带花括号的中文标题...}，带花括号搜不到）
         if doi:
             resp = _get("/items", {"q": doi, "itemType": "-attachment", "limit": 1})
             if resp.status_code == 200 and resp.json():

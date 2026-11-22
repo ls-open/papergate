@@ -48,10 +48,10 @@ class TestBibVenue(unittest.TestCase):
 
 class TestYearFromSource(unittest.TestCase):
     def test_parenthesised_year(self):
-        self.assertEqual(_year_from_source("Kano, N. et al. (1984). Attractive Quality..."), "1984")
+        self.assertEqual(_year_from_source("Smith, J. et al. (1984). A Classic Title..."), "1984")
 
     def test_fullwidth_parentheses(self):
-        self.assertEqual(_year_from_source("周福礼等（2019）通过问卷…"), "2019")
+        self.assertEqual(_year_from_source("张三等（2019）通过问卷…"), "2019")
 
     def test_falls_back_to_bare_year(self):
         self.assertEqual(_year_from_source("Zhao 2023. Some title."), "2023")

@@ -431,7 +431,7 @@ class TestMaskComments(unittest.TestCase):
 
     def test_citekey_in_comment_is_masked(self):
         from lib_common import mask_comments
-        self.assertNotIn("@wu_2020", mask_comments("正文 <!-- @wu_2020 --> 续\n"))
+        self.assertNotIn("@smith_2020", mask_comments("正文 <!-- @smith_2020 --> 续\n"))
 
     def test_marker_inside_fence_does_not_swallow_rest(self):
         """围栏里的未闭合 `<!--` 是示例文本，不能让它把后面的正文全掩掉。"""
