@@ -5,6 +5,7 @@ from pathlib import Path
 
 from check_shared import CheckResult, is_early_draft
 from lib_common import (
+    PAPER_CITE_PATTERN,
     count_paper_body_words,
     count_words,
     load_frontmatter,
@@ -79,6 +80,15 @@ def check_word_count(ctx, ) -> CheckResult:
     # 按一级标题分节统计字数（不解释章节含义）
     sections = _split_sections(body_text)
     section_words = {title: count_words(text) for title, text in sections.items()}
+    # 分节篇幅占比：只统计真正的一级节（排除 __preamble 前导段），分母取**各节
+    # 字数之和**（不是 body_words——后者含前导段），这样 section_ratio 之和恒为 1，
+    # 便于横向比较各节相对体量。
+    heading_words = {t: n for t, n in section_words.items() if t != "__preamble"}
+    section_total = sum(heading_words.values())
+    section_ratio = {
+        title: (round(words / section_total, 4) if section_total else 0.0)
+        for title, words in heading_words.items()
+    }
 
     # Keywords：稿件写在前置元数据的 keywords:（列表或单行）；body 里没有关键词行。
     # 早点写的是 `**Keywords**`（那是文献笔记的格式，正文恒不命中），恒为 0。
@@ -160,6 +170,10 @@ def check_word_count(ctx, ) -> CheckResult:
         "table_count": table_count,
         "fig_count": fig_count,
         "section_words": section_words,
+        # 各一级节字数 / 各节字数之和。配置了 [structure] section_ratio 时可据此判越界，
+        # 但该配置键当前不在 CONFIG_SCHEMA 内（会被判定为未知字段），故这一版只报数、
+        # 不做配置门禁——避免加一个框架自己都不认识的配置段。
+        "section_ratio": section_ratio,
     }
 
     has_warning = any(s == "warning" for s, _ in findings)
@@ -828,9 +842,65 @@ def check_paper_polish(ctx, ) -> CheckResult:
 
     return cr
 
+#: 字面编号引用：`[1]` / `[1,2]` / `[1-3]`（含全角逗号与短横/破折号分隔）。
+#: 每个编号要求 **≥ 1**（`[1-9]\d*`）：文献编号从 1 起，`[0, 1]` 这类数学区间
+#: 不是引用（词内 `bounded on [0, 1]` 曾因此被误计 1 处）。
+#: 只认**纯数字**内容——`[@key]`、`[^1]`（脚注）天然不匹配；`[1](url)`（Markdown
+#: 链接）与 `[1]: url`（链接定义）由尾部否定断言排除；`[[1]]`（wikilink）由前置断言排除。
+_NUMERIC_CITE_NUM = r"[1-9]\d*"
+_NUMERIC_CITE_RE = re.compile(
+    rf"(?<!\[)\[({_NUMERIC_CITE_NUM}(?:\s*[,，–—-]\s*{_NUMERIC_CITE_NUM})*)\](?!\s*[(:])")
+
+#: 公式环境：块级 `$$…$$`、`\[…\]`、`\(…\)` 与行内 `$…$`。公式里的 `[1, 2]`
+#: 是区间/下标，不是引用；掩码保行号。
+_BLOCK_MATH_RE = re.compile(r"\$\$.*?\$\$", re.S)
+_BRACKET_MATH_RE = re.compile(r"\\\[.*?\\\]", re.S)
+_PAREN_MATH_RE = re.compile(r"\\\(.*?\\\)", re.S)
+_INLINE_MATH_RE = re.compile(r"(?<!\\)\$(?!\$)(?:\\.|[^$\n\\])+\$")
+
+
+def _mask_keep_newlines(text: str) -> str:
+    """把文本的每个非换行字符换成 '.'，保留换行与总行号。"""
+    return "".join("\n" if c == "\n" else "." for c in text)
+
+
+def _mask_math(text: str) -> str:
+    """公式环境掩码为 '.'（保行号）。
+
+    字面编号引用检测只关心正文叙述里的 `[1]`；公式中的 `$[1,2]$`、`[[1]]` 之类
+    是数学记号，先掩掉再扫描可避免误报。只影响“漏报”不影响“误报”。
+    """
+    for rx in (_BLOCK_MATH_RE, _BRACKET_MATH_RE, _PAREN_MATH_RE, _INLINE_MATH_RE):
+        text = rx.sub(lambda m: _mask_keep_newlines(m.group(0)), text)
+    return text
+
+
+def _numeric_citation_hits(content: str) -> tuple[list[tuple[int, str]], bool]:
+    """扫描正文中的字面编号引用与 @citekey，返回 ([(行号, 原文), ...], 是否用 @citekey)。
+
+    排除：代码块、HTML 注释、`%%` 样式行、公式环境、参考文献区、Markdown 链接
+    （`[1](url)` / `[1]: url`）与 wikilink（`[[1]]`）。行号是 paper.md 的 1-based 行号。
+    """
+    masked = _mask_math(mask_style_lines(mask_code_fences(mask_comments(content))))
+    body, refs_text = split_at_references(masked, paper_reference_titles(content))
+    # 参考文献区在 masked 里整块掩掉（保行号），否则书目列表 `[1] Smith…` 会被
+    # 当成正文引用——这是本检查最大的误报源。
+    if refs_text.strip():
+        idx = masked.find(refs_text)
+        if idx >= 0:
+            masked = masked[:idx] + _mask_keep_newlines(refs_text) + masked[idx + len(refs_text):]
+        else:  # 退化：至少用已切除参考文献的正文扫描（行号可能偏移）
+            masked = body
+    hits: list[tuple[int, str]] = []
+    for lineno, line in enumerate(masked.split("\n"), 1):
+        for m in _NUMERIC_CITE_RE.finditer(line):
+            hits.append((lineno, m.group(0)))
+    return hits, bool(PAPER_CITE_PATTERN.search(body))
+
+
 def check_citation_format(ctx, ) -> CheckResult:
-    """paper.md 引用格式规范（多引用合并、括号内空白）"""
-    cr = CheckResult("paper.md 引用格式规范（多引用合并、括号内空白）")
+    """paper.md 引用格式规范（多引用合并、括号内空白、源稿引用形态混用）"""
+    cr = CheckResult("paper.md 引用格式规范（多引用合并、括号内空白、引用形态）")
     content = read_file(ctx.paper_md)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
@@ -855,6 +925,39 @@ def check_citation_format(ctx, ) -> CheckResult:
            severity="major" if total else None,
            action={"type": "confirm", "target": "paper.md",
                    "instruction": "合并相邻 [@a] [@b] 为 [@a; @b]，去除括号内多余空格"} if total else None)
+
+    # ── 源稿引用形态混用（诊断性，不阻塞）──
+    # 源稿应由 `@citekey` 单一承载，编号 `[1]` 是 CSL 渲染后的结果。同一篇里两种
+    # 形态并存，说明有内容是“从成品反向粘贴”回来的——渲染时编号会与 CSL 重新生成的
+    # 编号错位。阈值设「≥2 处字面编号 + ≥1 个 @key」：单处 `[1]` 可能只是纯文本
+    # 列举（如「三档：A[1]、B[2]」），门槛过低会制造噪音。
+    literal_hits, has_citekey = _numeric_citation_hits(content)
+    literal_lines = []
+    for lineno, _ in literal_hits:
+        if lineno not in literal_lines:
+            literal_lines.append(lineno)
+    mixed = len(literal_hits) >= 2 and has_citekey
+    mix_detail = {
+        "literal_numeric_citations": len(literal_hits),
+        "literal_numeric_lines": literal_lines[:10],
+        "has_citekey": has_citekey,
+        "mixed_citation_format": mixed,
+    }
+    if mixed:
+        head = ", ".join(f"L{x}" for x in literal_lines[:5])
+        if len(literal_lines) > 5:
+            head += "..."
+        cr.add(True, mix_detail,
+               warning=(f"paper.md 引用形态混用：正文同时存在 {len(literal_hits)} 处字面编号引用"
+                        f"（{head}）与 @citekey。源稿应统一用 @citekey，编号由 CSL 渲染，"
+                        "否则渲染出的编号会与手写编号错位"),
+               severity="minor",
+               action={"type": "confirm", "target": "paper.md",
+                       "instruction": "把手写的 [1] / [1,2] / [1-3] 换成对应的 @citekey 引用，"
+                                      "由 CSL 统一渲染编号"})
+    else:
+        cr.add(True, mix_detail)
+
     return cr
 
 def check_paper_stat_format(ctx, ) -> CheckResult:

@@ -445,6 +445,78 @@ class TestCitationFormat(unittest.TestCase):
         self.assertTrue(any("引用格式" in e["message"] for e in cr.error_items))
         self.assertTrue(all(e["severity"] == "major" for e in cr.error_items), "引用格式检查 severity 应为 major（硬规，仍阻塞）")
 
+    def test_mixed_literal_numeric_and_citekey_warns(self):
+        """同一篇稿件 `@citekey` 与字面编号 `[1]` 并存 → warning（不是 error）。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            "# Sample Paper\n\n## Introduction\n\n"
+            "Recent work [@Smith2020] shows results. Prior work [1] and [2] agree.\n\n"
+            "## References\n"))
+        cr = check.check_citation_format(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], f"混用应为 warning 而非 error: {cr.error_items}")
+        self.assertTrue(any("引用形态混用" in w["message"] for w in cr.warning_items),
+                        f"混用应报引用形态 warning: {cr.warning_items}")
+        self.assertTrue(all(w["severity"] == "minor" for w in cr.warning_items))
+
+    def test_only_citekey_does_not_warn(self):
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            "# Sample Paper\n\n## Introduction\n\n"
+            "Recent work [@Smith2020; @Jones2021] shows results.\n\n"
+            "## References\n"))
+        cr = check.check_citation_format(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"只用 @citekey 不应告警: {cr.warning_items}")
+
+    def test_only_literal_numeric_without_citekey_does_not_warn(self):
+        """只有字面编号、没有 @citekey（如纯文本列举）不告警——本项只诊断“混用”。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            "# Sample Paper\n\n## Introduction\n\n"
+            "三档方案：A[1]、B[2]，各有优劣。\n\n"
+            "## References\n"))
+        cr = check.check_citation_format(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"无 @citekey 时不应告警: {cr.warning_items}")
+
+    def test_markdown_links_do_not_count_as_literal_citations(self):
+        """`[1](url)` 是 Markdown 链接，不是编号引用，不得触发混用告警。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            "# Sample Paper\n\n## Introduction\n\n"
+            "See [1](https://example.com/a) and [2](https://example.com/b); "
+            "related work [@Smith2020] agrees.\n\n"
+            "## References\n"))
+        cr = check.check_citation_format(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"Markdown 链接不应误报: {cr.warning_items}")
+
+    def test_math_interval_with_zero_is_not_literal_citation(self):
+        """`bounded on [0, 1]` 是数学区间，编号从 1 起，含 0 的括号不算引用。
+
+        回归：曾把 `[0, 1]` 计为 1 处字面编号引用（小论文 L227）。
+        """
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            "# Sample Paper\n\n## Introduction\n\n"
+            "The loss is bounded on [0, 1], as shown by [@Smith2020].\n\n"
+            "## References\n"))
+        cr = check.check_citation_format(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"数学区间 [0, 1] 不应告警: {cr.warning_items}")
+        mix_detail = next(d for d in cr.details if "literal_numeric_citations" in d)
+        self.assertEqual(mix_detail["literal_numeric_citations"], 0,
+                         f"[0, 1] 不应计入字面编号引用: {mix_detail}")
+
+    def test_literal_citation_with_comma_space_still_counted(self):
+        """`[1, 2]`（逗号后带空格）仍是合法字面引用形态，不能被区间排除误伤。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            "# Sample Paper\n\n## Introduction\n\n"
+            "Prior studies [1, 2] and [3, 4] agree, while [@Smith2020] disagrees.\n\n"
+            "## References\n"))
+        cr = check.check_citation_format(_ctx_for(tmp))
+        mix_detail = next(d for d in cr.details if "literal_numeric_citations" in d)
+        self.assertEqual(mix_detail["literal_numeric_citations"], 2,
+                         f"[1, 2] 与 [3, 4] 应各计 1 处字面引用: {mix_detail}")
+        self.assertTrue(cr.warning_items, "带空格的字面引用与 @key 混用应告警")
+
 class TestTemplatePlaceholder(unittest.TestCase):
     def test_good_no_placeholder_title(self):
         tmp = _copy_fixture()
@@ -2137,6 +2209,35 @@ class TestWordCount(unittest.TestCase):
         _write_paper(tmp, f"# 1. Introduction\n\n{self._WORDS_OK}\n\n## References\n")
         cr = check.check_word_count(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [], f"6500 词在 standard 区间(6000-7500)内不应报错: {cr.error_items}")
+
+    def test_section_ratio_reported_and_sums_to_one(self):
+        """三个一级节的 section_ratio 之和≈1（分母为各节字数之和）。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            f"# 1. Introduction\n\n{' '.join(['word'] * 1000)}\n\n"
+            f"# 2. Method\n\n{' '.join(['word'] * 2000)}\n\n"
+            f"# 3. Results\n\n{' '.join(['word'] * 3500)}\n\n"
+            "# References\n"))
+        cr = check.check_word_count(_ctx_for(tmp))
+        detail = cr.details[0]
+        ratio = detail["section_ratio"]
+        self.assertEqual(set(ratio), {"1. Introduction", "2. Method", "3. Results"})
+        self.assertAlmostEqual(sum(ratio.values()), 1.0, places=3,
+                               msg=f"section_ratio 之和应≈1: {ratio}")
+        self.assertAlmostEqual(ratio["2. Method"], 2000 / 6500, places=3)
+        self.assertEqual(detail["section_words"]["3. Results"], 3500)
+
+    def test_section_ratio_reports_without_config_warning(self):
+        """未配置 [structure] section_ratio 时只报数、不告警（配置键当前不受 schema 支持）。"""
+        tmp = _copy_fixture()
+        _write_paper(tmp, (
+            f"# 1. Introduction\n\n{' '.join(['word'] * 1000)}\n\n"
+            f"# 2. Method\n\n{' '.join(['word'] * 5500)}\n\n"
+            "# References\n"))
+        cr = check.check_word_count(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], f"不应报 error: {cr.error_items}")
+        self.assertEqual(cr.warning_items, [], f"无配置时不应有占比告警: {cr.warning_items}")
+        self.assertIn("section_ratio", cr.details[0])
 
     def test_bad_far_below_min_fails(self):
         tmp = _copy_fixture()
