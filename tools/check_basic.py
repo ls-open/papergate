@@ -1,4 +1,5 @@
 # PaperGate — basic 阶段检查（17 项）
+import ast
 import configparser
 import difflib
 import fnmatch
@@ -60,6 +61,183 @@ def check_skill_md_references(ctx, ) -> CheckResult:
             cr.add(exists, {"skill": skill_dir.name, "ref": ref, "exists": exists},
                    error=f"papergate/skills/{skill_dir.name}/SKILL.md 引用的脚本 `{ref}` 不存在"
                          if not exists else None)
+    return cr
+
+
+def _static_function_defined(entry: Path, function: str) -> tuple[bool, str]:
+    """静态判断入口文件里是否定义了函数（`ast.parse`，不 import 技能代码）。
+
+    ARCHITECTURE §1.1：扫描期不执行技能代码。这里只读语法树，函数存在与否是
+    确定性事实，不需要导入——导入还会触发技能顶层依赖与副作用。
+    """
+    try:
+        source = entry.read_text(encoding="utf-8")
+    except OSError as exc:
+        return False, f"读取失败（{exc}）"
+    try:
+        tree = ast.parse(source, filename=str(entry))
+    except SyntaxError as exc:
+        return False, f"无法解析（语法错误：{exc.msg}，第 {exc.lineno} 行）"
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function:
+            return True, ""
+    return False, "未找到该函数定义"
+
+
+def check_skill_contract(ctx, ) -> CheckResult:
+    """技能 manifest 声明 ↔ 代码实现一致性（声明漂移哨兵）
+
+    防的是「manifest 说有这样东西，代码里却没有/没接上」的静默漂移：昨天还在跑的
+    检查项，可能在技能精简时被删掉声明或函数，而 `check` 只显示「未启用」或干脆不跑。
+    每一项判定都只读文件与语法树，不 import 技能代码（ARCHITECTURE §1.1）。
+
+    判定四条（逐已加载技能）：
+      1. `manifest.commands[].entry` 存在；
+      2. `manifest.checks[].entry` 存在、`function` 在该文件中定义、检查名进入合并后的
+         `CHECK_REGISTRY`（与核心重名被忽略、或多个技能同名只有先加载者生效，都算没接上）；
+      3. `manifest.status` 若声明：`entry` 存在、`function` 在该文件中定义；
+      4. `manifest.writes` 若声明：每项落在产物区内且不得是区根——直接复用
+         `skill_loader` 的既有判断，不在检查里重写一套。
+
+    没有技能的环境（公开仓使用者）照常通过：无声明就无判定项，不会「有技能就报错」。
+    """
+    cr = CheckResult("技能 manifest 声明 ↔ 实现一致性（入口/函数/注册名/写入区）")
+    if not is_framework_repo(ctx):
+        cr.add(True, detail={"note": "非框架仓库（论文项目），跳过框架专属检查"})
+        return cr
+
+    # 惰性导入：check_basic 被 check.py 顶部导入，此处再导入会形成循环。
+    import check as _check
+    from skill_loader import (
+        WRITABLE_ROOTS,
+        _manifest,
+        _parse_writes,
+        load_skills,
+        skill_roots,
+    )
+
+    # 框架仓库自身 root_dir == papergate_dir；此时只扫框架技能，避免把同一目录
+    # 当成「项目本地覆盖」再扫一遍。
+    project_root = None if ctx.root_dir == ctx.papergate_dir else ctx.root_dir
+    report = load_skills(skill_roots(project_root))
+
+    # 加载期就被拒的技能（入口缺失、writes 越界、manifest 写坏）同样是声明↔实现
+    # 漂移。它们不在 report.skills 里，不单独报出来就会完全消失。
+    for message in report.errors:
+        cr.add(False, {"skill_error": message},
+               error=f"技能未通过 manifest 校验：{message}。"
+                     f"修法：补齐声明的入口文件/函数，或修正 manifest.yaml 的字段",
+               severity="major")
+
+    if not report.skills:
+        cr.add(True, detail={"note": "未安装任何技能（无可校验的 manifest 声明）"})
+        return cr
+
+    core_keys = set(_check.CHECK_REGISTRY)
+    # 合并后的注册表里「谁占用了这个名字」：与 build_registry 同口径（先加载者占用，
+    # 核心优先），因此不需要 import 技能代码也能判断某条声明是否真的接上了。
+    merged_owner = {name: skill.name
+                    for name, (skill, _check_item) in report.checks().items()}
+
+    for skill in report.skills:
+        # 1) commands：入口文件存在（命令在调用时才 import，这里只核对落点）
+        for command in skill.commands:
+            exists = command.entry.is_file()
+            cr.add(exists, {"skill": skill.name, "field": "commands",
+                            "command": command.name, "entry": str(command.entry)},
+                   error=None if exists else (
+                       f"{skill.name}: manifest.commands 的 `{command.name}` 声明入口 "
+                       f"`{command.entry}` 不存在。修法：把入口文件放回该路径，"
+                       f"或把 manifest 的 entry 改成实际文件名"),
+                   severity="major")
+
+        # 2) checks：入口存在 + 函数在入口中定义 + 注册名真的进入合并注册表
+        for check_item in skill.checks:
+            entry_ok = check_item.entry.is_file()
+            cr.add(entry_ok, {"skill": skill.name, "field": "checks",
+                              "check": check_item.name, "entry": str(check_item.entry)},
+                   error=None if entry_ok else (
+                       f"{skill.name}: manifest.checks 的 `{check_item.name}` 声明入口 "
+                       f"`{check_item.entry}` 不存在。修法：把入口文件放回该路径，"
+                       f"或把 manifest 的 entry 改成实际文件名"),
+                   severity="major")
+            if not entry_ok:
+                continue
+
+            defined, reason = _static_function_defined(check_item.entry, check_item.function)
+            cr.add(defined, {"skill": skill.name, "field": "checks",
+                             "check": check_item.name, "function": check_item.function},
+                   error=None if defined else (
+                       f"{skill.name}: manifest.checks 的 `{check_item.name}` 声明函数 "
+                       f"`{check_item.function}` 在 `{check_item.entry}` 中{reason}。"
+                       f"修法：在入口文件定义该函数（签名 f(ctx) -> CheckResult），"
+                       f"或把 manifest 的 function 改成实际函数名"),
+                   severity="major")
+
+            if check_item.name in core_keys:
+                registered = False
+                why = (f"与核心 CHECK_REGISTRY 重名，技能检查已被忽略（核心优先）。"
+                       f"修法：改成技能专属名，如 `{skill.name.replace('-', '_')}_"
+                       f"{check_item.name}`")
+            elif merged_owner.get(check_item.name) != skill.name:
+                registered = False
+                owner = merged_owner.get(check_item.name) or "其他技能"
+                why = (f"与 {owner} 声明的检查项重名，只有先加载者生效，本项未进入"
+                       f"合并后的 CHECK_REGISTRY。修法：改成技能专属名，"
+                       f"如 `{skill.name.replace('-', '_')}_{check_item.name}`")
+            else:
+                registered = True
+                why = None
+            cr.add(registered, {"skill": skill.name, "field": "checks",
+                                "check": check_item.name, "registered": registered},
+                   error=None if registered else (
+                       f"{skill.name}: manifest.checks 的 `{check_item.name}` 未进入合并后的"
+                       f" CHECK_REGISTRY——{why}"),
+                   severity="major")
+
+        # 3) status 钩子：入口存在 + 函数在入口中定义
+        if skill.status is not None:
+            entry_ok = skill.status.entry.is_file()
+            cr.add(entry_ok, {"skill": skill.name, "field": "status",
+                              "entry": str(skill.status.entry)},
+                   error=None if entry_ok else (
+                       f"{skill.name}: manifest.status 声明入口 "
+                       f"`{skill.status.entry}` 不存在。修法：把入口文件放回该路径，"
+                       f"或删除 status 声明"),
+                   severity="major")
+            if entry_ok:
+                defined, reason = _static_function_defined(
+                    skill.status.entry, skill.status.function)
+                cr.add(defined, {"skill": skill.name, "field": "status",
+                                 "function": skill.status.function},
+                       error=None if defined else (
+                           f"{skill.name}: manifest.status 声明的函数 "
+                           f"`{skill.status.function}` 在 `{skill.status.entry}` 中{reason}。"
+                           f"修法：在入口文件定义该函数（签名 describe(project_root, status)），"
+                           f"或把 manifest 的 function 改成实际函数名"),
+                       severity="major")
+
+        # 4) writes：只有显式声明才核。直接跑 loader 的解析器，产物区/区根规则单一来源。
+        try:
+            raw_manifest = _manifest(skill.path)
+        except (OSError, ValueError) as exc:  # 理论上加载已通过，防御 manifest 二次读取失败
+            cr.add(False, {"skill": skill.name, "field": "writes"},
+                   error=f"{skill.name}: 无法读取 manifest.yaml（{exc}）。修法：修正该文件后重跑",
+                   severity="major")
+        else:
+            if "writes" in raw_manifest:
+                try:
+                    _parse_writes(raw_manifest.get("writes"), skill.name)
+                except ValueError as exc:
+                    cr.add(False, {"skill": skill.name, "field": "writes"},
+                           error=f"{skill.name}: manifest.writes 非法——{exc}。"
+                                 f"修法：把每个写入点改成 "
+                                 f"{'/'.join(WRITABLE_ROOTS)} 下的具体子路径；"
+                                 f"区根（如 write/、review/）留给核心与项目自留物（tmp/ 除外）",
+                           severity="major")
+                else:
+                    cr.add(True, {"skill": skill.name, "field": "writes"})
+
     return cr
 
 

@@ -134,7 +134,7 @@ checks:
 
 ### 4.2 状态钩子（`status`）
 
-核心只判粗阶段（有 `review/` 目录 → 审查期）。「第几轮、完成几个模块、还差什么」
+核心只判粗阶段（`review/sessions/` 非空 → 审查期）。「第几轮、完成几个模块、还差什么」
 属于该能力的知识，不该写进核心的 `detect_status`，由技能补：
 
 ```yaml
@@ -165,8 +165,10 @@ def describe(project_root, status):
 | **技能工作区** | `tmp/skills/<name>/`（运行时中间物、抽取文本、生成 wrapper） | 否 | 可重建，且没有检查读它 |
 | **项目物证** | `write/`、`references/`、`results/`、`review/sessions/` 等契约子路径 | 是 | 核心检查读它，或审计链要留档 |
 
-**产物位置由项目目录契约定义，技能只是生产者。** `writes:` 声明必须落在上面这些区
-之内，越界直接当加载错误：
+**产物位置由项目目录契约定义，技能只是生产者。** 技能取默认落点时一律调用
+`skill_api.default_output_dir()`（框架调用时读 `PAPERGATE_SKILL_OUT`，否则按项目根拼
+`tmp/skills/<技能名>/`），不要自己拼路径——自己拼会在换项目根或在子目录内运行时漂移。
+`writes:` 声明必须落在上面这些区之内，越界直接当加载错误：
 
 > `manifest.writes 的 'output/' 不在产物区内（write/export/references/results/review/tmp）`
 
@@ -193,6 +195,7 @@ def describe(project_root, status):
 少数技能不是可选能力——核心检查**无条件读它们的产物**。这类由核心声明为必备：
 
 名单的唯一来源是 `tools/skill_loader.py` 的 `REQUIRED_SKILLS`（改名单改代码，不在文档里重复）。
+**名单以 `REQUIRED_SKILLS` 为准，本表只解释物证与后果**（表内技能名不是名单，别据此增删）。
 
 | 技能 | 生产的物证 | 缺了会怎样 |
 | :-- | :-- | :-- |

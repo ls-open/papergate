@@ -11,6 +11,9 @@
 反向 import `tools/check_shared.py`，那不在兼容承诺内。
 """
 
+import os
+from pathlib import Path
+
 from check_shared import (  # noqa: F401
     CHECK_STAGES,
     CheckResult,
@@ -44,3 +47,33 @@ from lib_config import (  # noqa: F401
     run_git,
 )
 from lib_log import configure_logging, get_logger  # noqa: F401
+
+
+def default_output_dir(skill_name: str | None = None) -> Path:
+    """技能默认输出目录（**这是取默认落点的唯一入口，技能不要自己拼路径**）。
+
+    解析顺序（先命中先返回）：
+
+    1. `PAPERGATE_SKILL_OUT`——框架经 `papergate.py` 转发技能命令时注入的绝对路径，
+       已含技能名；技能被框架调用时一律用它，保证落点与框架的越界检查口径一致。
+    2. 项目根下 `tmp/skills/<skill_name>/`——项目根优先取 `PAPERGATE_PROJECT_ROOT`
+       （框架注入），否则从当前目录向上找 `.papergate_config`（`find_project_root`）。
+    3. 当前工作目录下 `tmp/skills/<skill_name>/`——不在任何项目内时的兜底。
+
+    `skill_name` 省略时返回 `tmp/skills/`（所有技能共用的暂存根）。目录不在这里创建：
+    调用方需要时自行 `mkdir(parents=True, exist_ok=True)`——框架只定义「落点在哪」。
+
+    技能硬编码 `tmp/skills/<name>/` 会在两种情况下漂移：框架换项目根、或调用方从
+    子目录运行。走本函数，落点始终与框架的运行后越界检查使用同一判据。
+    """
+    override = os.environ.get("PAPERGATE_SKILL_OUT")
+    if override:
+        return Path(override).expanduser()
+
+    project_root_env = os.environ.get("PAPERGATE_PROJECT_ROOT")
+    root = Path(project_root_env).expanduser() if project_root_env else find_project_root()
+    base = root if root is not None else Path.cwd()
+
+    staging = base / "tmp" / "skills"
+    return staging / skill_name if skill_name else staging
+
