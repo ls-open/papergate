@@ -1,6 +1,6 @@
 ---
 name: literature-manager
-description: "Academic literature management: Zotero sync, bibliography (.bib) maintenance, OpenAlex metadata lookup (title/year/DOI/citations/OA status), and multi-modal PDF-to-Markdown note extraction (pdf2text text layer + AI direct PDF reading for figures, formulas and abnormal pages). Use when user asks to manage literature, sync Zotero, Zotero同步, 查文献, 查DOI, 查被引, OpenAlex, 文献笔记, PDF转笔记, 提取PDF, 导入PDF, 删除文献, or organize .bib references."
+description: "Academic literature management: Zotero sync, bibliography (.bib) maintenance, OpenAlex metadata lookup (title/year/DOI/citations/OA status), unused/orphan cleanup, and multi-modal PDF-to-Markdown note extraction (pdf2text text layer + AI direct PDF reading for figures, formulas and abnormal pages). Use when user asks to manage literature, sync Zotero, Zotero同步, 查文献, 查DOI, 查被引, OpenAlex, 清理未引用, 孤儿PDF, prune, 文献笔记, PDF转笔记, 提取PDF, 导入PDF, 删除文献, or organize .bib references."
 compatibility: "全平台（无 macOS 专属依赖）。Zotero 同步与 OpenAlex 查询的凭据放在用户级配置（模板见 .env.example），不必放进技能目录。"
 ---
 
@@ -13,6 +13,15 @@ Zotero 线上文献库为单一事实源（SSOT），`.bib` 为 Git 跟踪的编
 > `mkdir -p ~/.config/papergate && cp .env.example ~/.config/papergate/literature-manager.env`，填入
 > `ZOTERO_API_KEY` / `ZOTERO_USER_ID`。也支持 `PAPERGATE_LITERATURE_ENV` 指定路径，或旧的技能目录 `.env`。
 > 没配时请求会被 Zotero 拒绝（HTTP 403），而报错本身不会指出是缺凭证。
+
+---
+
+## 〇、 人机分工（先读）
+
+- **用户负责添加文献**：在 Zotero 客户端 / 浏览器 Connector 完成入库。AI 不代加文献，也**不做「从 OpenAlex 自动导入 Zotero」**——OpenAlex 只用于查证与补元数据。
+- **AI 负责其余操作**：查找与核验（`openalex`）、清理（`prune` 未引用/孤儿）、按 citekey 移出或加入集合（`collections add/remove --citekey`）、更新元数据（`zotero update`）、同步 bib（`pull`）、维护笔记与 PDF。
+- **citekey 是主键**：`prune` / `collections` 的输出以 citekey 开头，item key 只作辅助显示（AI 手里通常只有 citekey）。
+- **破坏性操作默认预览**：`prune` 必须显式 `--apply`，`collections remove` 必须显式 `--yes`；预览会列全将受影响的条目与文件。
 
 ---
 
@@ -29,6 +38,9 @@ Zotero 线上文献库为单一事实源（SSOT），`.bib` 为 Git 跟踪的编
 # 项目目录内直接拉取（自动读取 .papergate_config 绑定的集合，单向同步覆盖本地 .bib）
 python3 ../papergate/papergate.py lit zotero pull
 ```
+> pull 会把 Zotero **item key** 作为 BibTeX `key` 字段写进每条 bib
+> （`key = {ABCD1234},`），后续按 citekey 加/移出集合、prune 都可零搜索定位。
+> 幂等：重复 pull 只更新同值；标题/DOI 配对不上的条目**跳过不写**，不猜。
 
 ### 2. 删除文献
 ```bash
@@ -136,8 +148,10 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | API 连通性检查 | `python3 ../papergate/papergate.py lit zotero health` |
 | 同步项目 bib | `python3 ../papergate/papergate.py lit zotero pull` |
 | 删除 Zotero 条目 | `python3 ../papergate/papergate.py lit zotero delete --key <KEY> [--interactive] [--clean-local]`（`--clean-local` 才连带删本地笔记/PDF，缺省只提示） |
-| 从集合移除条目 | `python3 ../papergate/papergate.py lit zotero collections remove --key <集合KEY> --item <条目KEY...> [--yes]` |
-| 把已有条目加入集合 | `python3 ../papergate/papergate.py lit zotero collections add --key <集合KEY> --item <条目KEY...> [--yes]` |
+| 从集合移除条目 | `python3 ../papergate/papergate.py lit zotero collections remove --key <集合KEY> (--citekey <ck...> \| --item <KEY...>) [--yes]`（citekey 优先；缺省预览） |
+| 把已有条目加入集合 | `python3 ../papergate/papergate.py lit zotero collections add --key <集合KEY> (--citekey <ck...> \| --item <KEY...>) [--yes]` |
+| 清理未引用条目 | `python3 ../papergate/papergate.py lit prune --unused [--keep <ck...>] [--apply] [--json]`（缺省预览；`--apply` 只移出集合，不删 Zotero 条目） |
+| 清理孤儿笔记/PDF | `python3 ../papergate/papergate.py lit prune --orphans [--apply] [--json]`（笔记删除；PDF 移到 `tmp/orphan-pdfs/` 不硬删） |
 | 列出重复文献 | `python3 ../papergate/papergate.py lit zotero duplicates`（**只报告**；清理请到 Zotero 客户端的「重复条目」面板合并——客户端会保留字段并转移子条目） |
 | 导入 PDF 附件 | `python3 ../papergate/papergate.py lit zotero import-pdf` |
 | **库内找相关文献** | `python3 ../papergate/papergate.py lit related --terms "可复现性\|reproducibility, 数据共享\|data sharing" [--exclude k1,k2]`<br>`\|`＝同一概念的中英/同义写法（任一命中即算）；`,`＝两个概念（要求同段都出现） |
@@ -148,5 +162,47 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | 修改条目字段 | `python3 ../papergate/papergate.py lit zotero update --key <KEY> --language en` |
 | 导出集合 | `python3 ../papergate/papergate.py lit zotero export --collection <集合KEY> --format bibtex --output <路径>` |
 | 集合管理 | `python3 ../papergate/papergate.py lit zotero collections` |
+
+---
+
+## 五、 清理与集合维护
+
+### 5.1 按 citekey 加/移出集合
+
+`--citekey` 与 `--item` 并列，可多个、可逗号分隔。定位优先级：
+
+1. bib 里 pull 注入的 `key` 字段（零网络）；
+2. 没有 `key` 字段时才走 `_locate_item_locally`（拉一次集合，按 citationKey / 标题 / DOI 本地比对）。
+
+**任一 citekey 定位失败会中止整条命令**（不做部分执行），错误里带上该 citekey。
+缺省仍是预览；`--yes` 才实际 PATCH 条目的 `collections` 字段。条目本身不删，
+其他集合归属不动。
+
+```bash
+# 预览：把 [smith2024] 移出当前项目集合
+python3 ../papergate/papergate.py lit zotero collections remove --key <集合KEY> --citekey smith2024
+# 执行
+python3 ../papergate/papergate.py lit zotero collections remove --key <集合KEY> --citekey smith2024 --yes
+# 加入多个（逗号/空格均可）
+python3 ../papergate/papergate.py lit zotero collections add --key <集合KEY> --citekey a,b c --yes
+```
+
+### 5.2 `prune`：未引用条目与孤儿文件
+
+**默认预览，`--apply` 才执行。预览列全将受影响的条目与文件。**
+
+```bash
+# 正文（write/paper.md）未引用的 bib 条目；--keep 保护暂不处理的 key
+python3 ../papergate/papergate.py lit prune --unused [--keep ck1,ck2 ...] [--apply] [--json]
+# bib 中已不存在的笔记/PDF
+python3 ../papergate/papergate.py lit prune --orphans [--apply] [--json]
+```
+
+- **`--unused` 预览**：逐条列 `[citekey]`、标题、笔记/PDF 有无、item key、是否还在其他集合。
+- **`--unused --apply`**：把条目**移出项目集合**（复用 collections 的 remove 逻辑；库内条目不删），并顺带执行孤儿清理（删孤儿笔记、移孤儿 PDF）。
+- **`--orphans --apply`**：只处理文件——孤儿笔记删除，孤儿 PDF 移到 `tmp/orphan-pdfs/`（**不硬删**，便于复核）。
+- **推荐节奏**：`prune --unused --apply` → `lit zotero pull`（bib 随之移除）→ `prune --orphans --apply` 清理对应笔记/PDF。
+- 正文引用扫描**保守**：注释里的 `@key` 也算「用过」，只会少删、不会误删。
+- 所有输出以 citekey 为主键；item key 只作辅助显示。
 
 > 笔记规范与提取精修详见同目录 [`note-guide.md`](./note-guide.md)；库全景对账原理、API 字段映射与深度排查见同目录 [`reference.md`](./reference.md)。

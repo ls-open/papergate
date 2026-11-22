@@ -67,6 +67,17 @@ def cmd_openalex(args):
     _passthrough(args, "openalex.py")
 
 
+def cmd_prune(args):
+    """把 prune 透传给 sync_zotero.py（顶层命令与 zotero prune 共用同一实现）。"""
+    remaining = getattr(args, "remaining_args", [])
+    if not remaining or remaining[0] in ("-h", "--help"):
+        remaining = ["prune", "--help"]
+    else:
+        remaining = ["prune", *remaining]
+    args.remaining_args = remaining
+    _passthrough(args, "sync_zotero.py")
+
+
 if __name__ == "__main__":
     import argparse
 
@@ -97,6 +108,10 @@ if __name__ == "__main__":
     p_openalex = sub.add_parser("openalex", add_help=False,
                                 help="OpenAlex 元数据检索（search / work）")
     p_openalex.set_defaults(func=cmd_openalex)
+
+    p_prune = sub.add_parser("prune", add_help=False,
+                             help="清理未引用条目/孤儿笔记与 PDF（默认预览，--apply 执行）")
+    p_prune.set_defaults(func=cmd_prune)
 
     # 用 parse_known_args 把 subcommand 后的 --option 形式参数作为 remaining 透传给底层脚本
     args, remaining = parser.parse_known_args()

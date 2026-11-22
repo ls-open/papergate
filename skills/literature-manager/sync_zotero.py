@@ -197,6 +197,111 @@ def cmd_info(args):
     print(f" 标签数: {tags} 个")
 
 
+def _parse_citekey_args(groups) -> list[str]:
+    """`--citekey a,b c` → ['a','b','c']（去重保序；支持逗号与空格两种写法）。"""
+    result: list[str] = []
+    seen: set[str] = set()
+    for group in groups or []:
+        values = group if isinstance(group, (list, tuple)) else [group]
+        for raw in values:
+            for citekey in str(raw).split(","):
+                citekey = citekey.strip()
+                if citekey and citekey not in seen:
+                    seen.add(citekey)
+                    result.append(citekey)
+    return result
+
+
+def _resolve_citekey_targets(args, citekeys: list[str],
+                             items: list[dict] | None = None
+                             ) -> tuple[list[dict], list[str]]:
+    """citekey → {item_key, citekey, basis}。
+
+    优先级：bib 里 pull 注入的 `key` 字段（零网络）→ `_locate_item_locally`
+    （一次拉集合，标题/DOI 比对）兜底。定位失败返回带 citekey 的明确错误，
+    调用方据此中止，不做部分执行。
+    """
+    if not citekeys:
+        return [], []
+    bib_path = _project_root() / "write" / "references.bib"
+    index = _load_bib_entry_index(bib_path) if bib_path.exists() else {}
+    targets: list[dict] = []
+    errors: list[str] = []
+    items_loaded = items is not None
+    for citekey in citekeys:
+        info = index.get(citekey)
+        if info is None:
+            errors.append(f"{citekey}: 项目 bib 中无此 citekey（先 lit zotero pull）")
+            continue
+        item_key = info.get("item_key") or ""
+        basis = "bib key 字段"
+        if not item_key:
+            if not items_loaded:
+                collection_key = _resolve_collection_key(args)
+                items = (_paginate(f"/collections/{collection_key}/items/top")
+                         if collection_key else [])
+                items_loaded = True
+            item_key, basis = _locate_item_locally(args, index, citekey=citekey, items=items)
+        if not item_key:
+            errors.append(f"{citekey}: {basis}")
+            continue
+        targets.append({"item_key": item_key, "citekey": citekey, "basis": basis})
+    return targets, errors
+
+
+def _change_collection_membership(collection_key: str, item_key: str, add: bool,
+                                  yes: bool) -> dict:
+    """把单个条目加入/移出集合，返回结构化结果（collections / prune 共用）。
+
+    status: preview / added / removed / skipped / failed。
+    数组属性按完整列表解释；PATCH 提交追加/去掉目标后的完整 collections。
+    """
+    resp = _get(f"/items/{item_key}")
+    if resp.status_code != 200:
+        return {"item_key": item_key, "status": "failed",
+                "reason": f"未找到条目 {item_key} ({resp.status_code})", "collections": []}
+    item_obj = resp.json()
+    data = item_obj.get("data", {})
+    cols = data.get("collections") or []
+    present = collection_key in cols
+    if add and present:
+        return {"item_key": item_key, "status": "skipped",
+                "reason": "已在集合中", "collections": cols}
+    if not add and not present:
+        return {"item_key": item_key, "status": "skipped",
+                "reason": "不在集合中", "collections": cols}
+    if not yes:
+        return {"item_key": item_key, "status": "preview",
+                "reason": "将加入" if add else "将移出", "collections": cols}
+    version = item_obj.get("version") or resp.headers.get("Last-Modified-Version", "")
+    new_cols = [*cols, collection_key] if add else [c for c in cols if c != collection_key]
+    try:
+        patch_resp = requests.patch(
+            f"{ZOTERO_BASE}/users/{USER_ID}/items/{item_key}",
+            headers={**_headers(), "If-Unmodified-Since-Version": str(version)},
+            json={"collections": new_cols},
+            timeout=DEFAULT_TIMEOUT,
+        )
+    except requests.exceptions.RequestException as e:
+        return {"item_key": item_key, "status": "failed",
+                "reason": f"网络失败: {e}", "collections": cols}
+    if patch_resp.status_code in (200, 204):
+        return {"item_key": item_key,
+                "status": "added" if add else "removed",
+                "reason": "", "collections": new_cols}
+    return {"item_key": item_key, "status": "failed",
+            "reason": f"HTTP {patch_resp.status_code}: {patch_resp.text[:200]}",
+            "collections": cols}
+
+
+def _target_label(target: dict) -> str:
+    """输出以 citekey 为主键，item key 只作辅助（AI 手里通常只有 citekey）。"""
+    citekey = target.get("citekey")
+    if citekey:
+        return f"[{citekey}]（item {target['item_key']}）"
+    return f"条目 {target['item_key']}"
+
+
 def cmd_collections(args):
     """管理集合 — list/create/rename/remove/add（删除集合为高危操作，已禁用 CLI/AI 权限，须在 Zotero 客户端手动删除）"""
     if args.action == "list":
@@ -250,98 +355,353 @@ def cmd_collections(args):
             print(f"✓ 已重命名为 '{args.name}'")
         else:
             print(f"✗ 重命名失败: {put_resp.status_code}")
-    elif args.action == "remove":
-        # 仅把条目移出集合（改条目的 collections 字段），条目本身与其他集合归属不动。
-        # 官方语义：数组属性按完整列表解释，PATCH 提交去掉目标后的完整列表；
+    elif args.action in ("remove", "add"):
+        # 仅改条目的 collections 字段，条目本身与其他集合归属不动。
+        # 官方语义：数组属性按完整列表解释，PATCH 提交追加/去掉目标后的完整列表；
         # 版本头缺失或过期分别返回 428/412。
-        if not args.key or not args.item:
-            print("从集合移除条目需要 --key <集合Key> 和 --item <条目Key...>")
-            return
-        removed, skipped, failed = 0, 0, 0
-        for item_key in args.item:
-            resp = _get(f"/items/{item_key}")
-            if resp.status_code != 200:
-                print(f"✗ 未找到条目 {item_key} ({resp.status_code})")
-                failed += 1
-                continue
-            item_obj = resp.json()
-            data = item_obj.get("data", {})
-            cols = data.get("collections") or []
-            if args.key not in cols:
-                print(f"- 条目 {item_key} 不在集合 {args.key} 中，跳过")
-                skipped += 1
-                continue
-            if not args.yes:
-                print(f"[预览] 将移出集合 {args.key}: 条目 {item_key}"
-                      f"（保留其余 {len(cols) - 1} 个集合归属，库内条目不删）")
-                continue
-            version = item_obj.get("version") or resp.headers.get("Last-Modified-Version", "")
-            try:
-                patch_resp = requests.patch(
-                    f"{ZOTERO_BASE}/users/{USER_ID}/items/{item_key}",
-                    headers={**_headers(), "If-Unmodified-Since-Version": str(version)},
-                    json={"collections": [c for c in cols if c != args.key]},
-                    timeout=DEFAULT_TIMEOUT,
-                )
-            except requests.exceptions.RequestException as e:
-                print(f"✗ 移出请求网络失败 ({item_key}): {e}")
-                failed += 1
-                continue
-            if patch_resp.status_code in (200, 204):
-                print(f"✓ 条目 {item_key} 已移出集合 {args.key}")
-                removed += 1
+        add = args.action == "add"
+        action_cn = "加入" if add else "移出"
+        if not args.key:
+            print(f"把条目{action_cn}集合需要 --key <集合Key>", file=sys.stderr)
+            return 1
+        item_targets = [{"item_key": key, "citekey": None} for key in (args.item or [])]
+        citekeys = _parse_citekey_args(getattr(args, "citekey", None))
+        if not item_targets and not citekeys:
+            print(f"把条目{action_cn}集合需要 --item <条目Key...> 或 --citekey <citekey...>",
+                  file=sys.stderr)
+            return 1
+
+        resolved, errors = _resolve_citekey_targets(args, citekeys)
+        if errors:
+            for err in errors:
+                print(f"❌ citekey 定位失败：{err}", file=sys.stderr)
+            print("已中止：有 citekey 未能定位，未做任何修改（避免部分执行）", file=sys.stderr)
+            return 1
+
+        merged: dict[str, dict] = {}
+        for target in item_targets + resolved:
+            key = target["item_key"]
+            if key not in merged:
+                merged[key] = dict(target)
+            elif target.get("citekey"):
+                # 同一 item key 同时由 --item 与 --citekey 指定：citekey 标签优先。
+                merged[key]["citekey"] = target["citekey"]
+        targets = list(merged.values())
+
+        counts = {"added": 0, "removed": 0, "skipped": 0, "failed": 0}
+        for target in targets:
+            result = _change_collection_membership(args.key, target["item_key"], add, args.yes)
+            label = _target_label(target)
+            status = result["status"]
+            if status == "preview":
+                n_cols = len(result.get("collections") or [])
+                extra = (f"保留现有 {n_cols} 个集合归属不变" if add
+                         else f"保留其余 {max(n_cols - 1, 0)} 个集合归属，库内条目不删")
+                print(f"[预览] {result['reason']}集合 {args.key}: {label}（{extra}）")
+            elif status in ("added", "removed"):
+                counts[status] += 1
+                print(f"✓ {label} 已{action_cn}集合 {args.key}")
+            elif status == "skipped":
+                counts["skipped"] += 1
+                print(f"- {label} {result['reason']}，跳过")
             else:
-                print(f"✗ 移除失败 ({patch_resp.status_code}): {patch_resp.text[:200]}")
-                failed += 1
+                counts["failed"] += 1
+                print(f"✗ {label} {action_cn}失败: {result['reason']}")
         if args.yes:
-            print(f"完成：移出 {removed} 条，跳过 {skipped} 条，失败 {failed} 条"
-                  f"（不加 --yes 为预览模式）")
-    elif args.action == "add":
-        # 把已有条目加入集合（改条目的 collections 字段），条目在其他集合的归属不动。
-        # 官方无 POST /collections/<key>/items 加条目端点，正规途径即更新条目 collections；
-        # PATCH 提交追加目标后的完整列表。
-        if not args.key or not args.item:
-            print("把条目加入集合需要 --key <集合Key> 和 --item <条目Key...>")
-            return
-        added, skipped, failed = 0, 0, 0
-        for item_key in args.item:
-            resp = _get(f"/items/{item_key}")
-            if resp.status_code != 200:
-                print(f"✗ 未找到条目 {item_key} ({resp.status_code})")
-                failed += 1
-                continue
-            item_obj = resp.json()
-            data = item_obj.get("data", {})
-            cols = data.get("collections") or []
-            if args.key in cols:
-                print(f"- 条目 {item_key} 已在集合 {args.key} 中，跳过")
-                skipped += 1
-                continue
-            if not args.yes:
-                print(f"[预览] 将加入集合 {args.key}: 条目 {item_key}"
-                      f"（保留现有 {len(cols)} 个集合归属不变）")
-                continue
-            version = item_obj.get("version") or resp.headers.get("Last-Modified-Version", "")
+            done = counts["added"] if add else counts["removed"]
+            print(f"完成：{action_cn} {done} 条，跳过 {counts['skipped']} 条，"
+                  f"失败 {counts['failed']} 条（不加 --yes 为预览模式）")
+        return 1 if counts["failed"] else 0
+
+
+# 保守的正文引用扫描：注释里的 @key 也算「用过」，只会让 prune 更少删，不会误删。
+_PAPER_CITE_RE = re.compile(r"(?<![\w.])@([A-Za-z][A-Za-z0-9_-]*)(?!\.[A-Za-z]{2,})")
+
+
+def _cited_citekeys(paper_text: str) -> set[str]:
+    return set(_PAPER_CITE_RE.findall(paper_text))
+
+
+def _write_dir(root: Path) -> Path:
+    """写稿目录：`.papergate_config [project] write_dir`，缺省 `write/`。"""
+    import configparser
+
+    cfg = root / ".papergate_config"
+    write_dir = "write"
+    if cfg.is_file():
+        try:
+            cp = configparser.ConfigParser()
+            cp.read(cfg, encoding="utf-8")
+            write_dir = cp.get("project", "write_dir", fallback=write_dir).strip() or write_dir
+        except configparser.Error:
+            pass
+    return root / write_dir
+
+
+def _scan_orphan_files(root: Path, bib_keys: set[str]) -> dict[str, list[Path]]:
+    """bib 里没有对应 citekey 的笔记/PDF。笔记文件名 = citekey（note-guide 约定）。"""
+    notes_dir = root / "references" / "notes"
+    pdfs_dir = root / "references" / "pdfs"
+    notes = sorted(p for p in notes_dir.glob("*.md")
+                   if p.name != "README.md" and p.stem not in bib_keys) if notes_dir.is_dir() else []
+    pdfs = sorted(p for p in pdfs_dir.glob("*.pdf")
+                  if p.stem not in bib_keys) if pdfs_dir.is_dir() else []
+    return {"notes": notes, "pdfs": pdfs}
+
+
+def _rel(path: Path, root: Path) -> str:
+    try:
+        return str(path.relative_to(root))
+    except ValueError:
+        return str(path)
+
+
+def _unique_destination(directory: Path, src: Path) -> Path:
+    dest = directory / src.name
+    n = 1
+    while dest.exists():
+        dest = directory / f"{src.stem}-{n}{src.suffix}"
+        n += 1
+    return dest
+
+
+def _apply_orphan_cleanup(orphans: dict[str, list[Path]], root: Path
+                          ) -> tuple[list[dict], list[dict], list[str]]:
+    """执行孤儿清理：笔记删除、PDF 移到 tmp/orphan-pdfs/（不硬删）。"""
+    deleted, moved, errors = [], [], []
+    for note in orphans.get("notes") or []:
+        try:
+            note.unlink()
+            deleted.append({"file": _rel(note, root)})
+        except OSError as e:
+            errors.append(f"删除笔记失败 {_rel(note, root)}: {e}")
+
+    pdfs = orphans.get("pdfs") or []
+    if pdfs:
+        orphan_dir = root / "tmp" / "orphan-pdfs"
+        try:
+            orphan_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            errors.append(f"创建 {_rel(orphan_dir, root)} 失败: {e}")
+            return deleted, moved, errors
+        for pdf in pdfs:
+            dest = _unique_destination(orphan_dir, pdf)
             try:
-                patch_resp = requests.patch(
-                    f"{ZOTERO_BASE}/users/{USER_ID}/items/{item_key}",
-                    headers={**_headers(), "If-Unmodified-Since-Version": str(version)},
-                    json={"collections": [*cols, args.key]},
-                    timeout=DEFAULT_TIMEOUT,
-                )
-            except requests.exceptions.RequestException as e:
-                print(f"✗ 加入请求网络失败 ({item_key}): {e}")
-                failed += 1
-                continue
-            if patch_resp.status_code in (200, 204):
-                print(f"✓ 条目 {item_key} 已加入集合 {args.key}")
-                added += 1
+                shutil.move(str(pdf), str(dest))
+                moved.append({"from": _rel(pdf, root), "to": _rel(dest, root)})
+            except OSError as e:
+                errors.append(f"移动 PDF 失败 {_rel(pdf, root)}: {e}")
+    return deleted, moved, errors
+
+
+def _collection_name_map() -> dict[str, str]:
+    try:
+        collections = _paginate("/collections")
+    except SystemExit:
+        return {}
+    return {str(c.get("data", {}).get("key") or ""): str(c.get("data", {}).get("name") or "")
+            for c in collections}
+
+
+def _fmt_other_collections(cols: list[str], names: dict[str, str]) -> str:
+    if not cols:
+        return "无（仅本项目集合）"
+    shown = [f"{names.get(key, key)}({key})" for key in cols]
+    return f"{len(cols)}: {', '.join(shown)}"
+
+
+def _collect_unused(root: Path, collection_key: str, keep: set[str]) -> tuple[list[dict], list[dict]]:
+    """返回 (未引用条目详情, 集合顶层 items)。"""
+    paper_path = _write_dir(root) / "paper.md"
+    bib_path = root / "write" / "references.bib"
+    if not paper_path.is_file():
+        raise FileNotFoundError(f"未找到正文 {_rel(paper_path, root)}")
+    if not bib_path.is_file():
+        raise FileNotFoundError(f"未找到 bib {_rel(bib_path, root)}")
+
+    cited = _cited_citekeys(paper_path.read_text(encoding="utf-8", errors="ignore"))
+    entries = parse_bib_full(bib_path.read_text(encoding="utf-8", errors="ignore"))
+    index = _load_bib_entry_index(bib_path)
+    items = _paginate(f"/collections/{collection_key}/items/top")
+    online = {str(it.get("data", {}).get("key") or ""): it.get("data", {}) for it in items}
+
+    unused = []
+    for citekey in sorted(entries):
+        if citekey in cited or citekey in keep:
+            continue
+        fields = entries[citekey].get("fields", {})
+        item_key = index.get(citekey, {}).get("item_key") or ""
+        locate_error = ""
+        if not item_key:
+            locate_args = argparse.Namespace(collection=collection_key)
+            item_key, how = _locate_item_locally(locate_args, index, citekey=citekey, items=items)
+            if not item_key:
+                locate_error = how
+        data = online.get(item_key) or {}
+        other = [c for c in (data.get("collections") or []) if c != collection_key]
+        unused.append({
+            "citekey": citekey,
+            "title": str(fields.get("title") or "").strip(),
+            "item_key": item_key,
+            "locate_error": locate_error,
+            "has_note": (root / "references" / "notes" / f"{citekey}.md").is_file(),
+            "has_pdf": (root / "references" / "pdfs" / f"{citekey}.pdf").is_file(),
+            "other_collections": other,
+            "in_project_collection": bool(data),
+        })
+    return unused, items
+
+
+def cmd_prune(args):
+    """清理预览/执行：--unused（正文未引用）或 --orphans（bib 外的笔记/PDF）。
+
+    默认预览，`--apply` 才执行。--unused 只把条目移出项目集合（库内条目不删），
+    并顺带清理孤儿文件；--orphans 只处理笔记/PDF（PDF 移到 tmp/orphan-pdfs/，不硬删）。
+    """
+    apply = bool(getattr(args, "apply", False))
+    root = _project_root()
+    bib_path = root / "write" / "references.bib"
+    if not bib_path.is_file():
+        print(f"❌ 未找到 bib：{_rel(bib_path, root)}（先 lit zotero pull）", file=sys.stderr)
+        return 1
+    bib_keys = set(parse_bib_keys(bib_path.read_text(encoding="utf-8", errors="ignore")))
+    orphans = _scan_orphan_files(root, bib_keys)
+    payload: dict = {"mode": "", "applied": apply, "summary": {},
+                     "orphans": {"notes": [_rel(p, root) for p in orphans["notes"]],
+                                 "pdfs": [_rel(p, root) for p in orphans["pdfs"]]}}
+
+    if args.unused:
+        collection_key = _resolve_collection_key(args)
+        if not collection_key:
+            print("❌ --unused 需要项目集合（.papergate_config [zotero] 或 --collection）",
+                  file=sys.stderr)
+            return 1
+        keep = set(_parse_citekey_args(getattr(args, "keep", None)))
+        try:
+            unused, _ = _collect_unused(root, collection_key, keep)
+        except FileNotFoundError as e:
+            print(f"❌ {e}", file=sys.stderr)
+            return 1
+        names = _collection_name_map()
+        for row in unused:
+            row["other_collection_names"] = [
+                {"key": c, "name": names.get(c, "")} for c in row["other_collections"]
+            ]
+        payload["mode"] = "unused"
+        payload["project_collection"] = collection_key
+        payload["keep"] = sorted(keep)
+        payload["unused"] = unused
+        payload["summary"] = {
+            "unused": len(unused),
+            "unmatched": sum(1 for r in unused if not r["item_key"]),
+            "orphan_notes": len(orphans["notes"]),
+            "orphan_pdfs": len(orphans["pdfs"]),
+        }
+
+        if not apply:
+            if getattr(args, "json", False):
+                _print_json(args, payload)
             else:
-                print(f"✗ 加入失败 ({patch_resp.status_code}): {patch_resp.text[:200]}")
-                failed += 1
-        if args.yes:
-            print(f"完成：加入 {added} 条，跳过 {skipped} 条，失败 {failed} 条"
-                  f"（不加 --yes 为预览模式）")
+                _print_prune_preview(root, unused, orphans, collection_key, names)
+            return 0
+
+        results = []
+        for row in unused:
+            if not row["item_key"]:
+                results.append({"citekey": row["citekey"], "status": "skipped",
+                                "reason": f"item key 未定位：{row['locate_error']}"})
+                continue
+            res = _change_collection_membership(collection_key, row["item_key"], add=False, yes=True)
+            res["citekey"] = row["citekey"]
+            results.append(res)
+        deleted, moved, errors = _apply_orphan_cleanup(orphans, root)
+        payload["results"] = {
+            "collection": results,
+            "orphan_notes_deleted": deleted,
+            "orphan_pdfs_moved": moved,
+            "errors": errors,
+        }
+        payload["summary"].update({
+            "removed": sum(1 for r in results if r.get("status") == "removed"),
+            "skipped": sum(1 for r in results if r.get("status") == "skipped"),
+            "failed": sum(1 for r in results if r.get("status") == "failed"),
+            "notes_deleted": len(deleted),
+            "pdfs_moved": len(moved),
+        })
+        if getattr(args, "json", False):
+            _print_json(args, payload)
+        else:
+            _print_prune_apply_result(payload)
+        return 1 if payload["summary"]["failed"] or errors else 0
+
+    # --orphans
+    payload["mode"] = "orphans"
+    payload["summary"] = {"orphan_notes": len(orphans["notes"]),
+                          "orphan_pdfs": len(orphans["pdfs"])}
+    if not apply:
+        if getattr(args, "json", False):
+            _print_json(args, payload)
+        else:
+            _print_orphan_preview(root, orphans)
+        return 0
+
+    deleted, moved, errors = _apply_orphan_cleanup(orphans, root)
+    payload["results"] = {"orphan_notes_deleted": deleted, "orphan_pdfs_moved": moved,
+                          "errors": errors}
+    payload["summary"].update({"notes_deleted": len(deleted), "pdfs_moved": len(moved)})
+    if getattr(args, "json", False):
+        _print_json(args, payload)
+    else:
+        _print_prune_apply_result(payload)
+    return 1 if errors else 0
+
+
+def _print_orphan_preview(root: Path, orphans: dict[str, list[Path]]):
+    print(f"孤儿文件（bib 中无对应 citekey）：笔记 {len(orphans['notes'])} 个 / "
+          f"PDF {len(orphans['pdfs'])} 个")
+    if not orphans["notes"] and not orphans["pdfs"]:
+        print("  无孤儿文件。")
+        return
+    print("  --apply：笔记删除；PDF 移到 tmp/orphan-pdfs/（不硬删）")
+    for note in orphans["notes"]:
+        print(f"  笔记: {_rel(note, root)}")
+    for pdf in orphans["pdfs"]:
+        print(f"  PDF: {_rel(pdf, root)}")
+
+
+def _print_prune_preview(root: Path, unused: list[dict], orphans: dict[str, list[Path]],
+                         collection_key: str, names: dict[str, str]):
+    print(f"未引用条目：{len(unused)} 条（正文 {_rel(_write_dir(root) / 'paper.md', root)} 未引用；"
+          f"--apply 仅移出集合 {collection_key}，不删除 Zotero 条目）")
+    if not unused:
+        print("  无未引用条目。")
+    for row in unused:
+        item = f"item {row['item_key']}" if row["item_key"] else f"item key 未定位（{row['locate_error']}）"
+        if row["item_key"] and not row.get("in_project_collection", True):
+            item += "（已不在项目集合，apply 时跳过）"
+        print(f"  [{row['citekey']}] {row['title'] or '（无标题）'}")
+        print(f"      {item} · 笔记: {'有' if row['has_note'] else '无'} · "
+              f"PDF: {'有' if row['has_pdf'] else '无'} · "
+              f"其他集合: {_fmt_other_collections(row['other_collections'], names)}")
+    print()
+    _print_orphan_preview(root, orphans)
+
+
+def _print_prune_apply_result(payload: dict):
+    s = payload.get("summary", {})
+    if payload.get("mode") == "unused":
+        print(f"完成：移出集合 {s.get('removed', 0)} 条，跳过 {s.get('skipped', 0)} 条，"
+              f"失败 {s.get('failed', 0)} 条")
+        for res in (payload.get("results") or {}).get("collection", []):
+            status = res.get("status")
+            label = f"[{res['citekey']}]" if res.get("citekey") else f"条目 {res.get('item_key')}"
+            if status in ("removed", "skipped", "failed"):
+                print(f"  {label}: {status}" + (f"（{res.get('reason')}）" if res.get("reason") else ""))
+    print(f"孤儿清理：删除笔记 {s.get('notes_deleted', 0)} 个，"
+          f"移动 PDF {s.get('pdfs_moved', 0)} 个到 tmp/orphan-pdfs/")
+    errors = (payload.get("results") or {}).get("errors") or []
+    for err in errors:
+        print(f"  ⚠ {err}")
 
 
 def _project_root() -> Path:
@@ -390,6 +750,116 @@ def _resolve_collection_key(args) -> str | None:
         logger.info(f"使用项目集合 {proj[1]}（.papergate_config [zotero]）")
         return proj[0]
     return None
+
+
+_BIB_ENTRY_HEADER_RE = re.compile(r"^([ \t]*)@(\w+)\s*\{\s*([^,\s}]+)\s*,")
+_BIB_KEY_FIELD_RE = re.compile(r"^([ \t]*)key\s*=\s*\{(.*)\}\s*,?\s*(?:\r?\n)?$")
+
+
+def _build_item_key_map(items: list[dict]) -> dict[str, dict[str, set[str]]]:
+    """Zotero `/items/top` JSON → {归一化标题/DOI: {item key}}。
+
+    用 set 而不是单值：同一标题或 DOI 在库里若对应多条，必须判为歧义并跳过，
+    不能按枚举顺序随便挑一条写进 bib。
+    """
+    by_title: dict[str, set[str]] = {}
+    by_doi: dict[str, set[str]] = {}
+    for item in items or []:
+        data = item.get("data") or {}
+        if data.get("itemType") in ("attachment", "note"):
+            continue
+        item_key = str(data.get("key") or "").strip()
+        if not item_key:
+            continue
+        title = _norm_title(data.get("title", ""))
+        if title:
+            by_title.setdefault(title, set()).add(item_key)
+        doi = normalize_doi(data.get("DOI", ""))
+        if doi:
+            by_doi.setdefault(doi, set()).add(item_key)
+    return {"by_title": by_title, "by_doi": by_doi}
+
+
+def _unique_item_key(index: dict[str, set[str]], value: str) -> str | None:
+    keys = index.get(value) or set()
+    return next(iter(keys)) if len(keys) == 1 else None
+
+
+def _inject_item_keys(bib_text: str, item_map: dict[str, dict[str, set[str]]]
+                      ) -> tuple[str, dict]:
+    """把 Zotero item key 作为 BibTeX `key` 字段写进每条 bib。
+
+    配对优先级：DOI 唯一命中 > 归一化标题唯一命中；0 条或多条均跳过，不猜。
+    幂等：已有同值不重写；已有异值更新；没有才插入。
+    返回 (新文本, 统计)。已有 `key` 字段但无法用行级正则安全改写时跳过并计入
+    `skipped_conflict`，绝不移除/复制字段。
+    """
+    entries = parse_bib_full(bib_text)
+    stats = {"paired": 0, "inserted": 0, "updated": 0,
+             "unchanged": 0, "unmatched": 0, "skipped_conflict": 0}
+    by_title = item_map.get("by_title", {})
+    by_doi = item_map.get("by_doi", {})
+
+    resolved: dict[str, str] = {}
+    for citekey, info in entries.items():
+        fields = info.get("fields", {})
+        item_key = _unique_item_key(by_doi, normalize_doi(fields.get("doi", "")))
+        if not item_key:
+            item_key = _unique_item_key(by_title, _norm_title(fields.get("title", "")))
+        if item_key:
+            resolved[citekey] = item_key
+
+    if not resolved:
+        stats["unmatched"] = len(entries)
+        return bib_text, stats
+
+    lines = bib_text.splitlines(keepends=True)
+    headers: list[tuple[int, str]] = []
+    for line_no, line in enumerate(lines):
+        m = _BIB_ENTRY_HEADER_RE.match(line)
+        if m and m.group(2).lower() not in ("comment", "string", "preamble"):
+            headers.append((line_no, m.group(3)))
+
+    # 反向处理：在后面的条目里插入行不会移动前面条目的行号。
+    for pos in range(len(headers) - 1, -1, -1):
+        line_no, citekey = headers[pos]
+        item_key = resolved.get(citekey)
+        if not item_key:
+            stats["unmatched"] += 1
+            continue
+        span_end = headers[pos + 1][0] if pos + 1 < len(headers) else len(lines)
+
+        key_line = None
+        key_match = None
+        for j in range(line_no + 1, span_end):
+            key_match = _BIB_KEY_FIELD_RE.match(lines[j])
+            if key_match:
+                key_line = j
+                break
+
+        if key_line is not None and key_match is not None:
+            if key_match.group(2).strip() == item_key:
+                stats["unchanged"] += 1
+                continue
+            newline = "\r\n" if lines[key_line].endswith("\r\n") else "\n"
+            lines[key_line] = f"{key_match.group(1)}key = {{{item_key}}},{newline}"
+            stats["updated"] += 1
+            continue
+
+        if "key" in entries[citekey].get("fields", {}):
+            # 有 key 字段但不在可安全改写的独立行上（如单行条目）：跳过，避免写重复字段。
+            stats["skipped_conflict"] += 1
+            continue
+
+        newline = "\r\n" if lines[line_no].endswith("\r\n") else "\n"
+        if not lines[line_no].endswith(("\n", "\r")):
+            lines[line_no] += newline
+        lines.insert(line_no + 1, f"\tkey = {{{item_key}}},{newline}")
+        stats["inserted"] += 1
+
+    stats["paired"] = stats["inserted"] + stats["updated"] + stats["unchanged"]
+    stats["unmatched"] = max(0, len(entries) - stats["paired"] - stats["skipped_conflict"])
+    return "".join(lines), stats
 
 
 def cmd_pull(args):
@@ -474,6 +944,20 @@ def _run_pull_inner(args, bib_path, depth: int = 0) -> dict:
     # 后处理：清理 Zotero 内部字段（copyright 等——非标准 BibTeX，不会被任何 CSL 渲染）
     _clean_bib_fields(bib_path)
 
+    # 2.5 把 Zotero item key 写进每条 bib 的 `key` 字段（citekey → item key 的唯一映射）。
+    #     辅助信息，失败不阻断 pull：bib 已同步，只是少了 item key。
+    key_stats = None
+    try:
+        item_records = _paginate(f"/collections/{collection_key}/items/top", {"format": "json"})
+        item_map = _build_item_key_map(item_records)
+        current_text = bib_path.read_text(encoding="utf-8", errors="ignore")
+        injected, key_stats = _inject_item_keys(current_text, item_map)
+        if injected != current_text:
+            bib_path.write_text(injected, encoding="utf-8")
+    except SystemExit:
+        key_stats = {"error": "拉取 item key 失败（网络/API），bib 已同步但未写入 item key"}
+        logger.warning(key_stats["error"])
+
     # 3. 输出统计（完全覆盖语义：新增 = 新内容中有、旧内容没有的 citekey；移除相反）
     new_bib_text = bib_path.read_text(encoding="utf-8", errors="ignore")
     added, removed, unchanged = _diff_citekeys(old_bib_text, new_bib_text)
@@ -484,6 +968,8 @@ def _run_pull_inner(args, bib_path, depth: int = 0) -> dict:
     }
     details = [{"status": "added", "citekey": ck} for ck in added] + [{"status": "removed", "citekey": ck} for ck in removed]
     payload: dict = {"summary": stats, "details": details}
+    if key_stats is not None:
+        payload["itemKeys"] = key_stats
     new_citekeys = set(parse_bib_keys(new_bib_text))
     _emit(args, f"\n📦 已从 Zotero 同步 {len(new_citekeys)} 条到 {bib_path}")
     if added:
@@ -491,6 +977,17 @@ def _run_pull_inner(args, bib_path, depth: int = 0) -> dict:
     if removed:
         _emit(args, f" 移除 {len(removed)} 条: {', '.join(removed)}")
     _emit(args, f" 未变 {stats['unchanged']} 条")
+    if key_stats:
+        if key_stats.get("error"):
+            _emit(args, f" ⚠ {key_stats['error']}")
+        elif key_stats.get("paired"):
+            _emit(args, f" item key: 写入 {key_stats['paired']} 条"
+                        f"（新增 {key_stats['inserted']} / 更新 {key_stats['updated']} / "
+                        f"未变 {key_stats['unchanged']}）")
+            if key_stats.get("unmatched"):
+                _emit(args, f" ⚠ {key_stats['unmatched']} 条未能配对 item key（已跳过，不猜）")
+        elif key_stats.get("unmatched"):
+            _emit(args, f" ⚠ {key_stats['unmatched']} 条未能配对 item key（已跳过，不猜）")
     # 坍缩 citekey 自动修正（实测）：中文作者条目（作者名非 ASCII）
     # Zotero 内置 citekey 生成失败，导出为 `__<year>` 形态（如 __2026）。
     # 自动按拼音生成 citekey → 只改 Zotero 线上条目（citationKey 字段）→ 重拉重新生成 bib。
@@ -752,7 +1249,11 @@ def cmd_update(args):
 
 
 def _load_bib_entry_index(bib_path: Path) -> dict[str, dict]:
-    """读项目 bib 构建 citekey → {norm_title} 索引（用于 delete 本地定位的交叉校验）。"""
+    """读项目 bib 构建 citekey → {norm_title, item_key} 索引。
+
+    `item_key` 来自 pull 注入的 BibTeX `key` 字段；没有该字段时为空串，
+    调用方再走 `_locate_item_locally` 兜底。
+    """
     try:
         text = bib_path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -762,21 +1263,27 @@ def _load_bib_entry_index(bib_path: Path) -> dict[str, dict]:
         fields = info.get("fields", {})
         index[ck] = {
             "norm_title": _norm_title(str(fields.get("title", ""))),
+            "item_key": str(fields.get("key") or "").strip(),
         }
     return index
 
 
 def _locate_item_locally(args, bib_index: dict[str, dict], citekey: str | None = None,
-                         doi: str | None = None) -> tuple[str | None, str]:
+                         doi: str | None = None,
+                         items: list[dict] | None = None) -> tuple[str | None, str]:
     """在项目集合内本地比对定位条目 key，绕开 Zotero 搜索 API 对 DOI/citationKey
     字段不可靠的全文索引（qmode=everything 只扩展附件全文，主条目字段常不命中）。
 
     定位优先级：① 线上 citationKey == citekey；② 归一化标题 == bib 标题；③ 归一化 DOI。
-    命中 0 个或多个均拒绝返回（宁可失败不可误删）。返回 (item_key, 说明)。"""
+    命中 0 个或多个均拒绝返回（宁可失败不可误删）。返回 (item_key, 说明)。
+
+    `items` 可由调用方预先拉好并复用（一次命令处理多个 citekey 时避免重复拉集合）。
+    """
     collection_key = _resolve_collection_key(args)
     if not collection_key:
         return None, "未解析到项目集合（.papergate_config [zotero] 或 --collection）"
-    items = _paginate(f"/collections/{collection_key}/items/top")
+    if items is None:
+        items = _paginate(f"/collections/{collection_key}/items/top")
     if not items:
         return None, "集合为空或拉取失败（检查 --collection/网络后重试）"
 
@@ -791,7 +1298,7 @@ def _locate_item_locally(args, bib_index: dict[str, dict], citekey: str | None =
             # citationKey 可能撞名（authorYear 形态易重合），bib 在手时必须交叉校验标题
             if bib_norm_title and _norm_title(data.get("title")) != bib_norm_title:
                 return None, (f"citationKey [{citekey}] 命中 {data['key']} 但标题与 bib 不符"
-                              f"（疑似撞名），请改用 search 核实后 --key 删除")
+                              f"（疑似撞名），请改用 search 核实后 --key 指定")
             return data["key"], f"citationKey 精确匹配{'+标题校验通过' if bib_norm_title else ''} [{data['key']}]"
         if bib_norm_title and _norm_title(data.get("title")) == bib_norm_title:
             hits.append(data["key"])
@@ -1315,8 +1822,26 @@ if __name__ == "__main__":
     p_col.add_argument("--key", help="集合 Key（rename/remove/add）")
     p_col.add_argument("--name", help="集合名（create/rename）")
     p_col.add_argument("--item", nargs="+", help="条目 Key（remove/add，可多个）")
+    p_col.add_argument("--citekey", nargs="+",
+                       help="bib citekey（remove/add，可多个；优先用 bib 的 key 字段，缺失才本地比对）")
     p_col.add_argument("--yes", action="store_true", help="实际执行（remove/add 缺省为预览）")
     p_col.set_defaults(func=cmd_collections)
+
+    p_prune = sub.add_parser(
+        "prune", prog="lit prune",
+        help="清理：未引用条目（移出集合）或孤儿笔记/PDF（默认预览）")
+    prune_mode = p_prune.add_mutually_exclusive_group(required=True)
+    prune_mode.add_argument("--unused", action="store_true",
+                            help="正文未引用的 bib 条目；--apply 移出项目集合（不删库内条目）")
+    prune_mode.add_argument("--orphans", action="store_true",
+                            help="bib 中没有的笔记/PDF；--apply 删笔记、移 PDF 到 tmp/orphan-pdfs/")
+    p_prune.add_argument("--keep", nargs="+", action="append", default=[],
+                         metavar="CITEKEY",
+                         help="保留的 citekey（--unused；可逗号分隔或多次给出）")
+    p_prune.add_argument("--collection", help="项目集合 Key（缺省读 .papergate_config [zotero]）")
+    p_prune.add_argument("--apply", action="store_true", help="实际执行（缺省只预览）")
+    p_prune.add_argument("--json", action="store_true", help="输出 JSON（提示走 stderr）")
+    p_prune.set_defaults(func=cmd_prune)
 
     p_pull = sub.add_parser("pull", help="从 Zotero 拉取到 .bib（AI 建议加 --json 获取结构化输出）")
     p_pull.add_argument("--collection", help="集合 Key")
@@ -1395,6 +1920,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     configure_logging()
     if hasattr(args, "func"):
-        args.func(args)
-    else:
-        parser.print_help()
+        # 子命令返回非 0 要如实上抛——否则调用方（含 AI）看到 0 会当成成功。
+        sys.exit(args.func(args) or 0)
+    parser.print_help()

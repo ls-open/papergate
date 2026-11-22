@@ -1,10 +1,10 @@
 name: literature-manager
-version: 0.2.0
-description: "文献管理：Zotero 同步、文献笔记、bib 条目操作、PDF 文本提取、OpenAlex 元数据检索。"
+version: 0.3.0
+description: "文献管理：Zotero 同步、文献笔记、bib 条目操作、PDF 文本提取、OpenAlex 元数据检索、未引用/孤儿清理。"
 commands:
   - name: lit
     entry: lit.py
-    help: "文献管理统一入口（list / zotero / openalex / pdf2text / related）"
+    help: "文献管理统一入口（list / zotero / openalex / prune / pdf2text / related）"
   - name: literature
     entry: lit.py
     help: "lit 的别名"
@@ -18,3 +18,4 @@ writes:
   - references/pdfs/
   - tmp/pdf_text/          # pdf2text 的逐页文本层（可重建）
   - tmp/cache/openalex/    # OpenAlex 查询缓存（TTL 7 天，可重建）
+  - tmp/orphan-pdfs/       # prune 移出的孤儿 PDF（不硬删，可人工复核）
