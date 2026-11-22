@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PDF 转文本层 Markdown，供混合模式精修为 full_text 笔记。
+"""PDF 转文本层 Markdown：全量文本索引 + 证据卡的页码定位与回证底稿。
 
 用法:
   python3 pdf2text.py --pdf references/pdfs/<citekey>.pdf --output tmp/pdf_text/<citekey>/
@@ -9,8 +9,9 @@
 
 设计说明：
 - 本脚本只做文本层提取（PyMuPDF get_text），纯本地，不调用任何 API。
-- 混合模式（skills/literature-manager/note-guide.md 场景 A）：文本层为主，异常页与公式/表格
-  密集页由 AI 直读 PDF 补全。本脚本输出文本层 + 页码标记，AI 据此定位需直读的页。
+- 用途：① 全量文本索引（检索与按页定位）；② 证据卡生成时的逐字摘录回证；③ 给旧笔记
+  反查 `p.N` 页码锚点。**不再生成 full_text 笔记**（note-guide 已取消全文转写协议），
+  需要判断时按页码直读 PDF。输出文本层 + `<!-- Page N -->` 标记。
 - 扫描版/乱码/旋转/镜像 PDF（文本层为空或异常）时输出空正文并提示改走 AI 直读 PDF。
   （PDF 提取只有「文本层」与「直读」两条路，模型直读本身即覆盖 OCR 与看图两种旧兜底。）
 - 词数口径与框架 check 一致（CJK 逐字 + 英文单词），见 lib_pdf_extract.py。

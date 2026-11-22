@@ -1424,7 +1424,62 @@ def main():
     tools_dir = str(TOOLS_DIR)
     existing = env.get("PYTHONPATH")
     env["PYTHONPATH"] = f"{tools_dir}{os.pathsep}{existing}" if existing else tools_dir
-    os.execve(sys.executable, [sys.executable, str(target)] + sys.argv[2:], env)
+
+    # 外挂技能的文件兜底：技能可能不知道我们的目录规则（第三方技能更是如此）。
+    # 调用前给它一个明确的落点，调用后对比 git 状态，把「新增但不在声明区」的文件列出来。
+    # 不自动搬动——挪走技能运行必需的文件会制造更难查的问题。
+    project_root = find_project_root(Path.cwd())
+    is_skill_cmd = cmd not in COMMANDS
+    if project_root is not None:
+        env["PAPERGATE_PROJECT_ROOT"] = str(project_root)
+        env["PAPERGATE_SKILL_OUT"] = str(project_root / "tmp" / "skills" / cmd)
+    before = _git_changed_paths(project_root) if (is_skill_cmd and project_root) else set()
+    proc = subprocess.run([sys.executable, str(target)] + sys.argv[2:], env=env)
+    if is_skill_cmd and project_root is not None:
+        _report_undeclared_skill_output(project_root, cmd, before)
+    sys.exit(proc.returncode)
+
+
+def _git_changed_paths(project_root: Path) -> set[str]:
+    """`git status --porcelain` 里出现的工作区相对路径集合（非 git 项目返回空集）。"""
+    out = run_git(project_root, ["status", "--porcelain", "-z"])
+    if not out:
+        return set()
+    paths: set[str] = set()
+    for item in out.split("\0"):
+        if len(item) > 3:
+            # 格式：XY <path>；重命名项还有第二段路径，取后一段
+            paths.add(item[3:].split("\0")[-1])
+    return paths
+
+
+def _report_undeclared_skill_output(project_root: Path, cmd: str, before: set[str]) -> None:
+    """技能运行后，列出新增/改动但不在其 writes 声明区内的文件。
+
+    这是「取能力、不取文件规则」的兜底：第三方技能不会按我们的目录契约写文件，
+    框架改不了它，只能在事后把越界物摆到台面上。只提示，不移动、不改退出码。
+    """
+    after = _git_changed_paths(project_root)
+    changed = after - before
+    if not changed:
+        return
+    writes: tuple[str, ...] = ()
+    try:
+        for spec in _skill_report().skills:
+            if spec.name == cmd:
+                writes = spec.writes
+                break
+    except Exception:
+        writes = ()
+    undeclared = [p for p in sorted(changed)
+                  if not any(p == w.rstrip("/") or p.startswith(w) for w in writes)]
+    if not undeclared:
+        return
+    print("提示：以下文件由技能写出，但不在其声明的产物区内：", file=sys.stderr)
+    for p in undeclared:
+        print(f"  - {p}", file=sys.stderr)
+    print(f"  技能的默认落点是 tmp/skills/{cmd}/；属项目物证请显式提升到契约目录，"
+          f"属中间物请移入该目录或删除。", file=sys.stderr)
 
 
 if __name__ == "__main__":
