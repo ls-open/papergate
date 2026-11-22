@@ -864,3 +864,65 @@ if __name__ == "__main__":
     unittest.main()
 
 
+
+
+class TestExportFreshnessGitAware(unittest.TestCase):
+    """新鲜度判据：git 提交顺序优先，mtime 只在有未提交改动时兜底。"""
+
+    @staticmethod
+    def _project():
+        tmp = _copy_fixture()
+        for stale in (tmp / "export").glob("**/submission_manuscript.md"):
+            stale.unlink()
+        venue = tmp / "export" / "sage-open"
+        venue.mkdir(parents=True, exist_ok=True)
+        return tmp, venue
+
+    @staticmethod
+    def _commit_at(tmp, rel, ts):
+        import subprocess as sp
+        env = {"GIT_AUTHOR_DATE": f"@{ts}", "GIT_COMMITTER_DATE": f"@{ts}"}
+        sp.run(["git", "add", rel], cwd=tmp, check=True, capture_output=True)
+        sp.run(["git", "commit", "-qm", f"add {rel}"], cwd=tmp, check=True,
+               capture_output=True, env={**__import__("os").environ, **env})
+
+    def test_commit_order_wins_over_mtime(self):
+        import os
+        import subprocess as sp
+        tmp, venue = self._project()
+        try:
+            sp.run(["git", "init", "-q"], cwd=tmp, check=True, capture_output=True)
+            paper = tmp / "write" / "paper.md"
+            docx = venue / "正文.docx"
+            self._commit_at(tmp, "write/paper.md", 1_700_000_000)
+            docx.write_text("x", encoding="utf-8")
+            self._commit_at(tmp, "export/sage-open/正文.docx", 1_700_000_100)
+            # mtime 反过来：docx 更旧，但提交顺序是 docx 更晚 → 不应判过期
+            os.utime(paper, (2_000_000_000, 2_000_000_000))
+            os.utime(docx, (1_500_000_000, 1_500_000_000))
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_export_freshness(ctx)
+            self.assertEqual(cr.error_items, [], f"提交顺序更该被信: {cr.error_items}")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_dirty_upstream_falls_back_to_mtime(self):
+        import os
+        import subprocess as sp
+        tmp, venue = self._project()
+        try:
+            sp.run(["git", "init", "-q"], cwd=tmp, check=True, capture_output=True)
+            paper = tmp / "write" / "paper.md"
+            docx = venue / "正文.docx"
+            self._commit_at(tmp, "write/paper.md", 1_700_000_000)
+            docx.write_text("x", encoding="utf-8")
+            self._commit_at(tmp, "export/sage-open/正文.docx", 1_700_000_100)
+            paper.write_text(paper.read_text(encoding="utf-8") + "\n改过。\n", encoding="utf-8")
+            os.utime(paper, (2_000_000_000, 2_000_000_000))
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_export_freshness(ctx)
+            self.assertTrue(cr.error_items, "未提交的上游改动必须按 mtime 判过期")
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)

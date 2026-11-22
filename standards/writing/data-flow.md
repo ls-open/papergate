@@ -113,7 +113,7 @@ INPUTS = [PROCESSED_DIR / "dataset.csv"]         # 输入依赖（可选，声�
 finalize_manifest(OUTPUTS, inputs=INPUTS, params={"model": "..."})
 ```
 
-**自动登记内容**（每次运行自动刷新，无需手动填写）：脚本路径与变更指纹、输入依赖的变更指纹（size+mtime 快速判定 + 内容 sha256 权威确认）、运行时间（UTC ISO）、项目 git commit、参数。
+**自动登记内容**（每次运行自动刷新，无需手动填写）：脚本路径与变更指纹、输入依赖的变更指纹（size+mtime 快速判定 + 内容 sha256 权威确认）、运行时间（UTC ISO）、参数。
 
 **用途**：`results_manifest` 检查据此检测"管线过期"——任一依赖（脚本/输入数据）在登记之后变更时给出 warning，提示该结果由旧管线产出、需重跑；旧数据/旧结果因此可明确识别。
 

@@ -113,6 +113,36 @@ def _is_newer(src, dst) -> bool:
         return False
 
 
+def _commit_ts(ctx, rel: str) -> int | None:
+    """文件最后一次提交的 Unix 时间；不在 git 或从未提交时返回 None。"""
+    out = run_git(ctx, ["log", "-1", "--format=%ct", "--", rel])
+    try:
+        return int(out.strip()) if out and out.strip() else None
+    except ValueError:
+        return None
+
+
+def _is_newer_git(ctx, src: Path, dst: Path) -> bool:
+    """src 是否比 dst 新：**git 提交时间优先，mtime 兜底**。
+
+    纯 mtime 在 git checkout / 换分支 / 复制目录后会整体重置，把「产物比源稿旧」
+    误报成「产物比源稿新」，或反过来。两个文件都干净且都有提交时，提交顺序才是
+    它们先后的事实；任一有未提交改动，才退回 mtime（工作区里的真实顺序只有时间戳知道）。
+    """
+    try:
+        s_rel = src.relative_to(ctx.root_dir).as_posix()
+        d_rel = dst.relative_to(ctx.root_dir).as_posix()
+    except ValueError:
+        return _is_newer(src, dst)
+    s_dirty = bool(run_git(ctx, ["status", "--porcelain", "--", s_rel]).strip())
+    d_dirty = bool(run_git(ctx, ["status", "--porcelain", "--", d_rel]).strip())
+    if not s_dirty and not d_dirty:
+        s_ts, d_ts = _commit_ts(ctx, s_rel), _commit_ts(ctx, d_rel)
+        if s_ts is not None and d_ts is not None:
+            return s_ts > d_ts
+    return _is_newer(src, dst)
+
+
 def _unique_requirements_txt(pkg_dir: Path):
     """当前包内唯一的格式要求 `.txt`；没有或不止一个 → None（判不了就不冒充判过）。"""
     txts = [p for p in sorted(pkg_dir.glob("*.txt")) if p.is_file()]
@@ -132,8 +162,9 @@ def check_export_freshness(ctx, ) -> CheckResult:
     提示（warning），此时包可能还在准备中。
 
     边界与取舍：
-    - **只用 mtime**：这条边是纯生成关系，同一工作副本里时间戳顺序即真相。git 检出/
-      复制会重置时间戳，可能漏报——故写作期只 warning；检出后请以重新导出为准。
+    - **判据**：两个文件都干净且都有提交时，比较各自的最后一次 commit 时间；任一有未
+      提交改动（或不在 git / 从未提交）时退回 mtime。纯 mtime 在 checkout 后会整体重置，
+      提交顺序才是它们先后的事实。
     - `~$` 开头的 Word 锁文件不是产物，排除。
     - 包内 `.txt` 不唯一（或没有）时，只对照内容源，不猜哪份是格式要求。
     - 判不出当前投稿包（多包未指定 active 等）时静默跳过，由投稿包就绪检查点名报错。
@@ -169,7 +200,7 @@ def check_export_freshness(ctx, ) -> CheckResult:
         paired = [m for m in sorted(pkg.glob("*.md"))
                   if m.stem.lower() == docx.stem.lower()]
         upstreams = (paired if paired else [content_source]) + ([req] if req is not None else [])
-        stale = [p for p in upstreams if _is_newer(p, docx)]
+        stale = [p for p in upstreams if _is_newer_git(ctx, p, docx)]
         rel = str(docx.relative_to(ctx.root_dir))
         if not stale:
             cr.add(True, {"file": rel, "stale": []})
