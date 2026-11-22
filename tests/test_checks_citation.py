@@ -386,15 +386,33 @@ class TestNotesFrontmatter(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_bad_missing_field_fails(self):
+    def test_new_format_title_only_passes(self):
+        """新模型只强制 title；source/doi 与旧格式字段都可缺省。"""
         tmp = _copy_fixture()
         try:
             _clear_notes(tmp)
-            (tmp / "references" / "notes" / "Bad2020.md").write_text(_NOTE_BAD, encoding="utf-8")
+            note = '---\ntitle: "Title Only"\n---\n\n## 要点\n只有一条概述。\n'
+            (tmp / "references" / "notes" / "Bad2020.md").write_text(note, encoding="utf-8")
             ctx = _ctx_for(tmp)
             cr = check.check_notes_frontmatter(ctx)
-            self.assertTrue(cr.error_items, "缺少必填字段必须报错")
-            self.assertTrue(any("`source`" in e["message"] for e in cr.error_items))
+            self.assertEqual(cr.error_items, [], f"title-only 笔记不应报错: {cr.error_items}")
+
+            note_no_source = _NOTE_BAD  # 缺 source，但 title 在
+            (tmp / "references" / "notes" / "Bad2020.md").write_text(note_no_source, encoding="utf-8")
+            cr = check.check_notes_frontmatter(_ctx_for(tmp))
+            self.assertEqual(cr.error_items, [], f"source 已可选，不应报缺字段: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_missing_title_fails(self):
+        tmp = _copy_fixture()
+        try:
+            _clear_notes(tmp)
+            note = '---\nsource: "Smith (2020)."\n---\n\n## 要点\n概述。\n'
+            (tmp / "references" / "notes" / "Bad2020.md").write_text(note, encoding="utf-8")
+            cr = check.check_notes_frontmatter(_ctx_for(tmp))
+            self.assertTrue(cr.error_items, "缺 title 必须报错")
+            self.assertTrue(any("`title`" in e["message"] for e in cr.error_items))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -644,18 +662,31 @@ class TestBibGitTracked(unittest.TestCase):
         self.assertNotIn("已纳入", rendered)
         self.assertIn("Git", cr.unverifiable[0])
 
+_NOTE_NEW_EXCERPT = """---
+title: "Good Note"
+doi: "10.1/abc"
+source: "Smith (2020). Good Note."
+---
+## 要点
+This paper reports an effect.
+## 摘录
+- **p.12**｜源侧命题：解释缺失升高算法厌恶
+  > Participants shown no explanation were 18 pp less likely to follow the advice.
+"""
+
+
 class TestEvidenceLevel(unittest.TestCase):
     def test_good_abstract_and_note_no_warning(self):
         tmp = _copy_fixture()
         (tmp / "write" / "references.bib").write_text(_BIB_ABSTRACT, encoding="utf-8")
         _clear_notes(tmp)
-        (tmp / "references" / "notes" / "Smith2020.md").write_text(_NOTE_FULL, encoding="utf-8")
+        (tmp / "references" / "notes" / "Smith2020.md").write_text(_NOTE_NEW_EXCERPT, encoding="utf-8")
         ctx = _ctx_for(tmp)
         cr = check.check_evidence_level(ctx)
-        self.assertEqual(cr.warning_items, [], f"有 abstract + 笔记不应告警: {cr.warning_items}")
+        self.assertEqual(cr.warning_items, [], f"有 abstract + 带摘录笔记不应告警: {cr.warning_items}")
 
-    def test_deprecated_pdf_ocr_rejected(self):
-        # full_text + pdf_ocr（已废弃值）应报错，不再兼容
+    def test_deprecated_pdf_ocr_warns_not_errors(self):
+        # 旧格式取值手误：迁移期给 warning，不再阻塞
         tmp = _copy_fixture()
         (tmp / "write" / "references.bib").write_text(_BIB_ABSTRACT, encoding="utf-8")
         _clear_notes(tmp)
@@ -663,7 +694,9 @@ class TestEvidenceLevel(unittest.TestCase):
         (tmp / "references" / "notes" / "Smith2020.md").write_text(note, encoding="utf-8")
         ctx = _ctx_for(tmp)
         cr = check.check_notes_frontmatter(ctx)
-        self.assertTrue(cr.error_items, f"pdf_ocr 已废弃，应报错: {cr.error_items}")
+        self.assertEqual(cr.error_items, [], f"pdf_ocr 迁移期不应阻塞: {cr.error_items}")
+        self.assertTrue(any("pdf_ocr" in w["message"] for w in cr.warning_items),
+                        f"pdf_ocr 应给 warning: {cr.warning_items}")
 
     def test_bad_no_abstract_no_note_warns(self):
         tmp = _copy_fixture()
@@ -739,27 +772,41 @@ class TestEvidenceLevel(unittest.TestCase):
         self.assertEqual(cr.error_items, [], "未判定不得阻塞")
 
 class TestNoteCoverage(unittest.TestCase):
-    def test_good_all_cited_have_notes(self):
-        tmp = _copy_fixture()
-        _clear_notes(tmp)
-        # 受控 paper：只引用 Smith2020 / Jones2021，与下方创建的笔记一一对应
-        _write_paper(tmp, "# 1. Introduction\n[@Smith2020; @Jones2021]\n")
-        for k in ("Smith2020", "Jones2021"):
-            (tmp / "references" / "notes" / f"{k}.md").write_text(
-                _NOTE_FULL.replace("Smith2020", k).replace("citekey: Smith2020", f"citekey: {k}"),
-                encoding="utf-8",
-            )
-        ctx = _ctx_for(tmp)
-        cr = check.check_evidence_level(ctx)
-        self.assertEqual(cr.warning_items, [], f"全部引用有笔记不应告警: {cr.warning_items}")
+    """新模型不再按笔记数硬卡覆盖率，改为「有笔记但被引且无摘录」清单。"""
 
-    def test_bad_cited_without_notes_warns(self):
+    def test_cited_note_with_excerpt_no_warning(self):
         tmp = _copy_fixture()
         _clear_notes(tmp)
-        ctx = _ctx_for(tmp)
-        cr = check.check_evidence_level(ctx)
-        self.assertTrue(cr.warning_items, "引用无笔记应告警（覆盖率）")
-        self.assertTrue(any("笔记覆盖率" in w["message"] for w in cr.warning_items))
+        _write_paper(tmp, "# 1. Introduction\n[@Smith2020]\n")
+        (tmp / "references" / "notes" / "Smith2020.md").write_text(
+            _NOTE_NEW_EXCERPT, encoding="utf-8")
+        cr = check.check_evidence_level(_ctx_for(tmp))
+        self.assertEqual(cr.warning_items, [], f"带摘录的被引笔记不应告警: {cr.warning_items}")
+
+    def test_cited_note_without_excerpt_is_listed(self):
+        tmp = _copy_fixture()
+        _clear_notes(tmp)
+        _write_paper(tmp, "# 1. Introduction\n[@Smith2020]\n")
+        note = ('---\ntitle: "Points Only"\n---\n\n## 要点\n只有概述。\n')
+        (tmp / "references" / "notes" / "Smith2020.md").write_text(note, encoding="utf-8")
+        cr = check.check_evidence_level(_ctx_for(tmp))
+        self.assertTrue(any("无 `## 摘录`" in w["message"] and "Smith2020" in w["message"]
+                            for w in cr.warning_items),
+                        f"应列出有笔记但无摘录的条目: {cr.warning_items}")
+
+    def test_without_excerpt_warning_is_aggregated(self):
+        """多篇无摘录只出一条汇总 warning（迁移后 100+ 篇，逐条会刷屏）。"""
+        tmp = _copy_fixture()
+        _clear_notes(tmp)
+        _write_paper(tmp, "# 1\n[@A; @B; @C]\n")
+        (tmp / "write" / "references.bib").write_text(_BIB5, encoding="utf-8")
+        for k in ("A", "B", "C"):
+            (tmp / "references" / "notes" / f"{k}.md").write_text(
+                f'title: "{k}"\n', encoding="utf-8")
+        cr = check.check_evidence_level(_ctx_for(tmp))
+        hits = [w["message"] for w in cr.warning_items if "无 `## 摘录`" in w["message"]]
+        self.assertEqual(len(hits), 1, f"应只出一条聚合 warning: {hits}")
+        self.assertIn("3 篇", hits[0])
 
     def _cov_case(self, tmp, noted):
         _clear_notes(tmp)
@@ -767,29 +814,24 @@ class TestNoteCoverage(unittest.TestCase):
         (tmp / "write" / "references.bib").write_text(_BIB5, encoding="utf-8")
         for k in noted:
             (tmp / "references" / "notes" / f"{k}.md").write_text(
-                f"citekey: {k}\n", encoding="utf-8")
+                f'title: "{k}"\n', encoding="utf-8")
         return check.check_evidence_level(_ctx_for(tmp))
 
-    def test_range_below_error_is_major(self):
-        # 1/5 = 20% < error_ratio(30%) → 过低(major)
+    def test_no_hard_coverage_threshold(self):
+        # 1/5 有笔记：不再报「覆盖率过低/偏低」；只列该笔记无摘录
         cr = self._cov_case(_copy_fixture(), noted=["A"])
-        self.assertTrue(any("过低" in w["message"] for w in cr.warning_items),
-                        f"覆盖率过低应告警: {cr.warning_items}")
-
-    def test_range_between_is_minor(self):
-        # 2/5 = 40% ∈ (error 30%, warn 50%) → 偏低(minor)，不应报“过低”
-        cr = self._cov_case(_copy_fixture(), noted=["A", "B"])
-        self.assertTrue(any("偏低" in w["message"] for w in cr.warning_items),
-                        f"覆盖率偏低应告警: {cr.warning_items}")
-        self.assertFalse(any("过低" in w["message"] for w in cr.warning_items),
-                         f"区间内不应报过低: {cr.warning_items}")
-
-    def test_range_above_warn_is_clean(self):
-        # 4/5 = 80% ≥ warn_ratio(50%) → 无范围附加告警
-        cr = self._cov_case(_copy_fixture(), noted=["A", "B", "C", "D"])
         self.assertFalse(any(("过低" in w["message"]) or ("偏低" in w["message"])
                              for w in cr.warning_items),
-                         f"高覆盖率不应报过低/偏低: {cr.warning_items}")
+                         f"不应再按笔记数硬卡覆盖率: {cr.warning_items}")
+        self.assertTrue(any("无 `## 摘录`" in w["message"] for w in cr.warning_items),
+                        f"有笔记无摘录应被列出: {cr.warning_items}")
+
+    def test_no_notes_no_coverage_warning(self):
+        # 无笔记的引用：证据缺口由 none 级报，不再另报覆盖率
+        cr = self._cov_case(_copy_fixture(), noted=[])
+        self.assertFalse(any(("覆盖率" in w["message"]) or ("过低" in w["message"])
+                             or ("偏低" in w["message"]) for w in cr.warning_items),
+                         f"不应报覆盖率阈值: {cr.warning_items}")
 
 _CHINESE_NOTE = """---
 title: "中文文献笔记"
@@ -1050,39 +1092,39 @@ class TestCitationDensity(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 class TestNotesFrontmatterReverseFixes(unittest.TestCase):
-    def test_bad_ai_cognitive_fails(self):
-        # ai_cognitive 不是标准合法值（标准仅 pdf_extract | ai_summary），必须报错
+    def test_bad_ai_cognitive_warns_not_errors(self):
+        # 旧格式取值手误：迁移期给 warning，不阻塞
         tmp = _copy_fixture()
         try:
             _clear_notes(tmp)
             note = (
                 "---\n"
-                "title: Cognitive Note\n"
-                "source: Smith2020\n"
-                "citekey: Cog2020\n"
-                "note_type: full_text\n"
-                "generated_by: ai_cognitive\n"
+                'title: "Cognitive Note"\n'
+                'source: "Smith2020"\n'
+                'citekey: "Cog2020"\n'
+                'note_type: "full_text"\n'
+                'generated_by: "ai_cognitive"\n'
                 "---\n"
                 "AI 认知合成笔记正文。\n"
             )
             (tmp / "references" / "notes" / "Cog2020.md").write_text(note, encoding="utf-8")
             ctx = _ctx_for(tmp)
             cr = check.check_notes_frontmatter(ctx)
-            self.assertTrue(cr.error_items, f"generated_by=ai_cognitive 必须报错（标准仅 pdf_extract|ai_summary）: {cr.error_items}")
-            self.assertTrue(any("ai_cognitive" in e["message"] for e in cr.error_items),
-                            f"报错信息应指出 ai_cognitive 非法: {cr.error_items}")
+            self.assertEqual(cr.error_items, [], f"迁移期不应阻塞: {cr.error_items}")
+            self.assertTrue(any("ai_cognitive" in w["message"] for w in cr.warning_items),
+                            f"warning 应指出 ai_cognitive 非法: {cr.warning_items}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_deprecated_pdf_ocr_full_text_rejected(self):
-        # full_text + pdf_ocr（已废弃值）应报错，不再兼容
+    def test_deprecated_pdf_ocr_full_text_warns_not_errors(self):
         tmp = _copy_fixture()
         try:
             _clear_notes(tmp)
             note = _NOTE_GOOD.replace('generated_by: "pdf_extract"', 'generated_by: "pdf_ocr"')
             (tmp / "references" / "notes" / "Good2020.md").write_text(note, encoding="utf-8")
             cr = check.check_notes_frontmatter(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, f"pdf_ocr 已废弃，应报错: {cr.error_items}")
+            self.assertEqual(cr.error_items, [], f"pdf_ocr 迁移期不应阻塞: {cr.error_items}")
+            self.assertTrue(any("pdf_ocr" in w["message"] for w in cr.warning_items))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1375,10 +1417,16 @@ class TestEvidenceCard(unittest.TestCase):
         cr = self._check()
         self.assertEqual(cr.error_items, [], f"合格证据卡不应报错: {cr.error_items}")
 
-    def test_missing_section_is_error(self):
+    def test_optional_sections_are_not_required(self):
+        """新模型不再要求六块固定标题；只保留 `## 摘录` 也应合格。"""
         cr = self._check(_CARD_OK.replace("## 边界\n\n样本为美国在线被试，不外推到线下情境。\n\n", ""))
-        self.assertTrue(cr.error_items, "缺「边界」节必须报错")
-        self.assertTrue(any("缺节" in e["message"] and "边界" in e["message"] for e in cr.error_items))
+        self.assertEqual(cr.error_items, [], f"缺可选节不应报错: {cr.error_items}")
+
+    def test_new_format_note_without_six_sections_passes(self):
+        note = ('---\ntitle: "New Model"\n---\n\n'
+                "## 摘录\n- **p.12**｜源侧命题：某事实\n  > Verbatim quote.\n")
+        cr = self._check(note)
+        self.assertEqual(cr.error_items, [], f"新格式只有 title + 摘录应合格: {cr.error_items}")
 
     def test_pdf_source_needs_page_number(self):
         cr = self._check(_CARD_OK.replace("**p.12**", "**第 12 页**"))
@@ -1396,10 +1444,17 @@ class TestEvidenceCard(unittest.TestCase):
         self.assertTrue(cr.error_items, "摘录没有原文等于没有证据")
         self.assertTrue(any("缺原文" in e["message"] for e in cr.error_items))
 
-    def test_excerpt_without_support_is_error(self):
-        cr = self._check(_CARD_OK.replace("｜支撑：解释缺失升高算法厌恶", "｜用途：随便看看"))
-        self.assertTrue(cr.error_items, "摘录必须说明它支撑什么")
-        self.assertTrue(any("缺「支撑" in e["message"] for e in cr.error_items))
+    def test_support_and_boundary_are_optional(self):
+        cr = self._check(_CARD_OK.replace("｜支撑：解释缺失升高算法厌恶", "｜源侧命题：随便看看"))
+        self.assertEqual(cr.error_items, [], f"源侧命题不再是必填: {cr.error_items}")
+
+    def test_new_format_missing_locator_is_error(self):
+        note = ('---\ntitle: "No Loc"\n---\n\n'
+                "## 摘录\n- ｜源侧命题：某事实\n  > Verbatim quote.\n")
+        cr = self._check(note)
+        self.assertTrue(cr.error_items, "摘录缺位置必须报错")
+        self.assertTrue(any("缺位置" in e["message"] for e in cr.error_items),
+                        f"报错应指出缺位置: {cr.error_items}")
 
     def test_empty_excerpt_section_is_error(self):
         cr = self._check(_CARD_OK.split("## 摘录")[0] + "## 摘录\n\n## 不该用来支撑\n\n人群差异。\n")

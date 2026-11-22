@@ -19,6 +19,8 @@ from lib_common import (
     read_file,
     split_frontmatter,
 )
+from lib_notes import (EXCERPT_SECTION, parse_excerpt_entries,
+                      parse_note_sections)
 
 #: 单篇文献被引次数上限：超过只提醒（同一篇撑起多段论证通常是论证单一）
 
@@ -35,103 +37,105 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "未找到笔记文件"})
         return cr
 
-    required_fields = ["title", "source", "citekey", "note_type", "generated_by"]
-    # 合法值（与笔记规范一致，三层各有生成入口：
-    #   full_text↔pdf_extract（L0 文本层）、evidence_card↔card_extract（L1 卡片）、
-    #   concept_note↔ai_summary（L2 概念）。三层都可长期存在、可随时转换）
+    # 新模型只强制 title；doi/source 可选。旧格式字段（citekey/note_type/
+    # generated_by/source_kind/...）仍接受，迁移期不报「缺字段」。
+    required_fields = ["title"]
+    # 旧格式的取值仍在被识别时给 warning——不阻塞迁移，但能发现手误。
     valid_note_types = {"evidence_card", "concept_note", "full_text"}
     valid_generated_by = {"card_extract", "ai_summary", "pdf_extract"}
     valid_source_kinds = {"pdf", "abstract", "web"}
+    # 两种可接受的字段顺序：新模型（title/doi/source）与旧模板（title/source/citekey/doi）。
+    # 迁移期两套并存，不能为倒逼迁移把旧笔记判 error。
+    _FIELD_ORDER = ["title", "source", "citekey", "doi", "note_type",
+                    "generated_by", "source_kind", "source_words",
+                    "generated_at", "lang"]
+    _FIELD_ORDER_NEW = ["title", "doi", "source", "citekey", "note_type",
+                        "generated_by", "source_kind", "source_words",
+                        "generated_at", "lang"]
+    allowed_fields = set(_FIELD_ORDER)
+
+    def _is_subsequence(keys: list, order: list) -> bool:
+        it = iter(order)
+        return all(any(k == o for o in it) for k in keys)
+
     for note_file in sorted(note_files):
         content = read_file(note_file)
         fm = load_frontmatter(content)
         if fm is None:
             cr.add(False, {"file": note_file.name, "has_frontmatter": False},
-                   error=f"{note_file.name} 缺少 YAML frontmatter 或 frontmatter 非法（必填字段：title/source/citekey/note_type/generated_by；evidence_card 另需 source_kind）",
+                   error=f"{note_file.name} 缺少 YAML frontmatter 或 frontmatter 非法（新格式必填：title）",
                    severity="major")
             continue
-        # 1. 字段存在性
+        # 1. 字段存在性：新模型只强制 title
         for field in required_fields:
             has = field in fm
             cr.add(has, {"file": note_file.name, "field": field, "exists": has},
                    error=f"{note_file.name} frontmatter 缺少 `{field}`" if not has else None,
                    severity="major" if not has else None,
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"在 {note_file.name} frontmatter 中补充 `{field}` 字段。citekey 应与文件名一致；note_type ∈ {{full_text, evidence_card, concept_note}}；generated_by ∈ {{pdf_extract, card_extract, ai_summary}}"} if not has else None)
-        # 2. note_type 值合法性
-        if fm.get("note_type") is not None:
-            nt_val = str(fm["note_type"]).strip().lower()
-            valid = nt_val in valid_note_types
-            cr.add(valid, {"file": note_file.name, "field": "note_type", "value": nt_val, "valid": valid},
-                   error=f"{note_file.name} note_type='{nt_val}' 不是合法值（合法: {sorted(valid_note_types)}）" if not valid else None,
-                   severity="major" if not valid else None)
-        # 3. generated_by 值合法性
-        if fm.get("generated_by") is not None:
-            gb_val = str(fm["generated_by"]).strip().lower()
-            valid = gb_val in valid_generated_by
-            cr.add(valid, {"file": note_file.name, "field": "generated_by", "value": gb_val, "valid": valid},
-                   error=f"{note_file.name} generated_by='{gb_val}' 不是合法值（合法: {sorted(valid_generated_by)}）" if not valid else None,
-                   severity="major" if not valid else None)
-        # 4. note_type ↔ generated_by 绑定（三层各对应一个生成入口，见 note-guide §一）
-        if fm.get("note_type") is not None and fm.get("generated_by") is not None:
-            nt_val = str(fm["note_type"]).strip().lower()
-            gb_val = str(fm["generated_by"]).strip().lower()
+                           "instruction": f"在 {note_file.name} frontmatter 中补充 `{field}` 字段。"} if not has else None)
+        # 2. 旧格式字段若仍存在，取值手误给 warning（不再是必填/绑定强制）
+        nt_val = str(fm.get("note_type") or "").strip().lower()
+        gb_val = str(fm.get("generated_by") or "").strip().lower()
+        sk_val = str(fm.get("source_kind") or "").strip().lower()
+        if nt_val and nt_val not in valid_note_types:
+            cr.add(False, {"file": note_file.name, "field": "note_type", "value": nt_val,
+                           "valid": False},
+                   warning=f"{note_file.name} note_type='{nt_val}' 不是旧格式合法值"
+                           f"（合法: {sorted(valid_note_types)}）；新格式可删除该字段",
+                   severity="minor")
+        if gb_val and gb_val not in valid_generated_by:
+            cr.add(False, {"file": note_file.name, "field": "generated_by", "value": gb_val,
+                           "valid": False},
+                   warning=f"{note_file.name} generated_by='{gb_val}' 不是旧格式合法值"
+                           f"（合法: {sorted(valid_generated_by)}）；新格式可删除该字段",
+                   severity="minor")
+        if sk_val and sk_val not in valid_source_kinds:
+            cr.add(False, {"file": note_file.name, "field": "source_kind", "value": sk_val,
+                           "valid": False},
+                   warning=f"{note_file.name} source_kind='{sk_val}' 不是旧格式合法值"
+                           f"（合法: {sorted(valid_source_kinds)}）",
+                   severity="minor")
+        if nt_val and gb_val:
             expected_gb = {"evidence_card": {"card_extract"},
                            "concept_note": {"ai_summary"},
                            "full_text": {"pdf_extract"}}.get(nt_val)
-            pair_ok = (expected_gb is not None and gb_val in expected_gb)
-            if not pair_ok:
-                cr.add(False, {"file": note_file.name, "note_type": nt_val, "generated_by": gb_val,
-                               "expected": sorted(expected_gb) if expected_gb else None},
-                       error=f"{note_file.name} note_type='{nt_val}' 与 generated_by='{gb_val}' 不匹配（绑定：full_text↔pdf_extract、evidence_card↔card_extract、concept_note↔ai_summary）",
-                       severity="major")
-        # 5. source_kind：evidence_card 必填，决定摘录的「位置」怎么写
-        #    （source_words 已无消费方：L0 文本层笔记里留着不报错，也不要求新笔记填写）
-        if fm.get("note_type") is not None:
-            nt_val = str(fm["note_type"]).strip().lower()
-            if nt_val == "evidence_card":
-                sk_val = str(fm.get("source_kind") or "").strip().lower()
-                if not sk_val:
-                    cr.add(False, {"file": note_file.name, "field": "source_kind", "exists": False},
-                           error=f"{note_file.name} 证据卡缺少 `source_kind`（pdf / abstract / web——决定摘录位置写页码还是摘要）",
-                           severity="major",
-                           action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                                   "instruction": "在 frontmatter 补 `source_kind`：有 PDF 写 \"pdf\"，只有摘要写 \"abstract\"，网页来源写 \"web\""})
-                elif sk_val not in valid_source_kinds:
-                    cr.add(False, {"file": note_file.name, "source_kind": sk_val},
-                           error=f"{note_file.name} source_kind='{sk_val}' 不是合法值（合法: {sorted(valid_source_kinds)}）",
-                           severity="major")
-        # 6. 引号风格统一（note-guide.md §1.1）：字符串字段一律双引号，
+            if expected_gb is not None and gb_val not in expected_gb:
+                cr.add(False, {"file": note_file.name, "note_type": nt_val,
+                               "generated_by": gb_val},
+                       warning=f"{note_file.name} 旧格式 note_type='{nt_val}' 与 "
+                               f"generated_by='{gb_val}' 不匹配；新格式可删除这两个字段",
+                       severity="minor")
+        # 3. 引号风格统一（note-guide.md）：字符串字段一律双引号，
         #    纯数字字段（source_words/year 等）不引号
         fm_raw, _ = split_frontmatter(content)
         quote_issues = _frontmatter_quote_issues(fm_raw)
         if quote_issues:
             cr.add(False, {"file": note_file.name, "quote_issues": quote_issues},
-                   error=f"{note_file.name} frontmatter 引号风格不统一（字符串字段应使用双引号，如 note_type: \"evidence_card\"）: {', '.join(quote_issues)}",
+                   error=f"{note_file.name} frontmatter 引号风格不统一（字符串字段应使用双引号，如 title: \"论文标题\"）: {', '.join(quote_issues)}",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
                            "instruction": f"将 {note_file.name} frontmatter 的 {'/'.join(quote_issues)} 字段改为双引号字符串；纯数字字段（source_words/year）保持不引号"})
-        # 7. 字段集合：frontmatter 只放通用字段（note-guide.md §1.1 上表即全集）
-        allowed_field_list = ["title", "source", "citekey", "doi", "note_type",
-                              "generated_by", "source_kind", "source_words",
-                              "generated_at", "lang"]
-        allowed_fields = set(allowed_field_list)
+        # 4. 字段集合：新格式 title/doi/source + 旧格式字段；摘要/关键词等内容放正文
         unknown_fields = [k for k in fm if k not in allowed_fields]
         if unknown_fields:
             cr.add(False, {"file": note_file.name, "unknown_fields": unknown_fields},
-                   error=f"{note_file.name} frontmatter 含未知字段 {', '.join(unknown_fields)}（frontmatter 只放 title/source/citekey/doi/note_type/generated_by/source_kind/source_words/generated_at/lang；abstract/keywords 等非通用内容放正文）",
+                   error=f"{note_file.name} frontmatter 含未知字段 {', '.join(unknown_fields)}（允许：title/doi/source + 旧格式 citekey/note_type/generated_by/source_kind/source_words/generated_at/lang；abstract/keywords 等放正文）",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
                            "instruction": f"删除 {note_file.name} frontmatter 的 {'/'.join(unknown_fields)} 字段；如需保留内容（如摘要/关键词），放入正文对应章节"})
-        # 8. 字段顺序：按 note-guide.md §1.1 模板顺序（title/source/citekey/doi/note_type/generated_by/source_words/generated_at/lang）
-        canon_order = [k for k in allowed_field_list if k in fm]
-        if list(fm.keys()) != canon_order:
-            cr.add(False, {"file": note_file.name, "actual": list(fm.keys()), "expected": canon_order},
-                   error=f"{note_file.name} frontmatter 字段顺序偏离标准模板（应为 title/source/citekey/doi/note_type/generated_by/source_words/generated_at/lang，按存在字段顺序排列）",
+        # 5. 字段顺序：新模型或旧模板二者之一即可（迁移期不倒逼旧笔记改序）
+        actual = list(fm.keys())
+        if not (_is_subsequence(actual, _FIELD_ORDER) or
+                _is_subsequence(actual, _FIELD_ORDER_NEW)):
+            cr.add(False, {"file": note_file.name, "actual": actual},
+                   error=f"{note_file.name} frontmatter 字段顺序偏离标准模板"
+                           "（新格式 title/doi/source；旧格式 title/source/citekey/doi）",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"将 {note_file.name} frontmatter 字段按标准模板顺序排列"})
-        # 8.5 lang 合法值（文献语言：zh/en；缺省时按论文 primary_language）
+                           "instruction": f"将 {note_file.name} frontmatter 字段按新格式 "
+                                          "title/doi/source 或旧模板顺序排列"})
+        # 6. lang 合法值（文献语言：zh/en；缺省时按论文 primary_language）
         lang_val = str(fm.get("lang") or "").strip().lower()
         if lang_val and lang_val not in ("zh", "en"):
             cr.add(False, {"file": note_file.name, "lang": lang_val},
@@ -139,7 +143,7 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
                            "instruction": f"将 {note_file.name} frontmatter 的 lang 改为 zh 或 en"})
-        # 9. 字符串字段值禁止字面 unicode 转义（生成 bug 痕迹，如 source: "...50–80..."
+        # 7. 字符串字段值禁止字面 unicode 转义（生成 bug 痕迹，如 source: "...50–80..."
         #    应写为真正的 en-dash 字符 –；PyYAML 会解释双引号内的 \uXXXX，必须扫原始文本）
         lit_esc_re = re.compile(r"\\[uU][0-9a-fA-F]{4,8}")
         esc_hits = sorted({m.group(0) for m in lit_esc_re.finditer(fm_raw)})
@@ -407,13 +411,20 @@ def check_notes_bib_closure(ctx, bib_keys: set | None = None) -> CheckResult:
 #: 网页条目常缺 language——缺字段不等于"没有外文文献"，虚报不达标比不报更糟。
 def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: dict | None = None) -> CheckResult:
     """证据可用性预统计（被引口径 full/partial/none）
-    
+
     判定规则（唯一实现在 `lib_common.determine_evidence_level`）：
-      full    原文级：证据卡 source_kind ∈ {pdf, web}；L0 文本层 full_text
-      partial 二手：concept_note、证据卡 source_kind=abstract、无笔记但有 abstract
-      none    无笔记 + bib 无 abstract
+      新模型（一份笔记 + 可选节）：
+        full    任一条摘录 locator 为 p.N / p.N-M / URL / pdf；或有 `## 全文`
+        partial 摘录只有 abstract 定位；无摘录但有 `## 要点`；无笔记但有 bib abstract
+        none    只有标题/空的笔记；或既无笔记也无 bib abstract
+      旧格式兼容（迁移期）：带 `note_type` 的笔记仍按 source_kind/generated_by 判。
+
     只统计 paper.md 实际引用的条目（与审查前置步骤的被引 none 口径一致）；
     未引用条目由 check_citation_bidirectional 另行提示，不计入证据缺口。
+
+    **不再按笔记覆盖率硬卡阈值**（摘要够支撑就可以不建摘录，覆盖率不是证据力）。
+    改为列出「有笔记但被引且无摘录」的条目：等级仍按要点/全文判（全文=full），
+    但缺可定位摘录会让审计无法直接回查原文。给一条聚合 warning，不据此判通过/不通过。
 
     两种"没得统计"的情形必须分开记（见 README §三）：
       · paper.md 尚未创建 → 「首次创建前正常」（与同域 check_citation_bidirectional /
@@ -454,11 +465,13 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
     ]
     inventory = build_evidence_inventory(bib_entries, notes_index)
 
-    # ── 笔记覆盖率（并入自 check_note_coverage：paper 引用中有笔记的比例） ──
+    # ── 笔记与摘录分布（仅统计，不用覆盖率卡门禁） ──
     bib_keys = set(bib_abstracts)
     valid_cites = paper_cites & bib_keys
     with_notes = [k for k in sorted(valid_cites) if k in notes_index]
     without_notes = [k for k in sorted(valid_cites) if k not in notes_index]
+    notes_without_excerpt = [k for k in with_notes
+                             if not notes_index[k].get("excerpts")]
     coverage = len(with_notes) / len(valid_cites) if valid_cites else 0
 
     cr.add(True, detail={
@@ -470,6 +483,7 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
         "total_cited": len(valid_cites),
         "with_notes": len(with_notes),
         "without_notes": len(without_notes),
+        "notes_without_excerpt": notes_without_excerpt,
         "coverage_pct": round(coverage * 100, 1),
         "missing_notes": without_notes,
     })
@@ -497,18 +511,17 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
     # 时该分支永不成立），另设阈值只会对同一事实报两次；且引文审计的准入规则
     # 本就是 none > 0 暂停，20% 无独立语义。
 
-    # ── 覆盖率阈值提示（柔性：coverage ≥ warn 干净；[err, warn) 偏低 minor；< err 过低 major） ──
-    if valid_cites:
-        cfg = getattr(ctx, "project_config", {}) or {}
-        warn_ratio = float(cfg.get("note_coverage_warn_ratio", 0.50))
-        err_ratio = float(cfg.get("note_coverage_error_ratio", 0.30))
-        preview = ", ".join(without_notes[:8]) if without_notes else ""
-        missing_preview = f"（无笔记: {preview}{'...' if len(without_notes) > 8 else ''}）" if without_notes else ""
-        if coverage < err_ratio:
-            cr.add(True, warning=f"笔记覆盖率过低（{coverage*100:.0f}%，低于 {err_ratio:.0%}）：被引文献大量缺笔记，AI 应优先为 A 级文献补笔记{missing_preview}",
-                   severity="major")
-        elif coverage < warn_ratio:
-            cr.add(True, warning=f"笔记覆盖率偏低（{coverage*100:.0f}%，低于 {warn_ratio:.0%}）：建议补关键文献笔记{missing_preview}")
+    # ── 「有笔记但被引且无摘录」清单（warning，不按覆盖率硬卡）──
+    # 摘要够支撑就不必建摘录；但既然已有笔记，给它补一条带位置的摘录成本很低，
+    # 也能把该引用从 partial/none 提到可回查的 full。这里只提示，不判不通过。
+    if notes_without_excerpt:
+        preview = "、".join(notes_without_excerpt[:8])
+        more = f" 等 {len(notes_without_excerpt)} 篇" if len(notes_without_excerpt) > 8 else ""
+        cr.add(True, warning=f"被引文献有 {len(notes_without_excerpt)} 篇笔记但无 `## 摘录`："
+                             f"{preview}{more}。证据等级仍按要点/全文判定（全文=full），"
+                             "但这些引用没有可定位摘录，审计时无法直接回查原文；"
+                             "承重引用建议补「位置 + 逐字原文」的摘录",
+               severity="minor")
 
     return cr
 
@@ -528,95 +541,65 @@ def check_notes_flatness(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "无子目录，结构扁平"})
     return cr
 
-# ── 证据卡（note_type: evidence_card）─────────────────────────────────────
+# ── 摘录（有 `## 摘录` 即参与质量核对）─────────────────────────────────
 #
-# 笔记干两件活：**留痕**（PDF 不进 git，换台机器只有笔记能证明原文说过什么）与
-# **读细节**（方法、数据、表）。旧设计让一条笔记同时干这两件——把 PDF 全文重打一遍：
-# 贵（单篇可达 8 万字节）、有损（表题注在、表体没了），而核心只查"抄得像不像原文"，
-# 从不查"这条笔记撑不撑得住正文那句话"；后者一直是审计 Agent 在判。
-#
-# 拆开：笔记只留六块骨架与摘录，细节回 PDF 读。摘录必须带位置（页码／摘要／URL）——
-# 「最终以 PDF 为准」不是一句态度，就是这个位置字段；没有它，回不去。
-EVIDENCE_CARD_SECTIONS = ("研究问题", "方法", "关键发现", "边界", "摘录", "不该用来支撑")
+# 新模型里笔记只需要 title，`## 摘录` 可选。证据力由「摘录条目的位置」定级：
+# 位置能回到原文（p.N／p.N-M／URL／pdf）→ full；只到 abstract → partial。
+# 因此这里只核**格式**：每条摘录至少要有位置与 `>` 逐字原文。六块固定标题、
+# 「支撑：…」都不再强制；没有 `## 摘录` 的笔记不报「缺证据卡」，
+# 它的等级由 evidence_level 如实降级。
 EVIDENCE_CARD_SOURCE_KINDS = {"pdf", "abstract", "web"}
+_CARD_PAGE_RE = re.compile(r"^p\.\d+(?:-\d+)?$")
+# 兼容 check_citation/__init__ 的既有重导出；解析实现已统一到 lib_notes。
 _CARD_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 _CARD_EXCERPT_RE = re.compile(r"^-\s+\*\*(?P<loc>[^*]+?)\*\*\s*(?P<rest>.*)$")
-_CARD_PAGE_RE = re.compile(r"^p\.\d+(?:-\d+)?$")
 
 
 def _card_section_key(title: str) -> str:
-    """节标题归一：只去行首编号与首尾空白（确定性处理，不建同义词表）。"""
+    """兼容旧导出：节标题归一。"""
     return re.sub(r"^[\d.、\s]+", "", title).strip()
 
 
 def _parse_evidence_card(body: str) -> tuple[dict, list]:
-    """切出 {节标题: 行列表} 与摘录条目列表。
-
-    摘录条目形如：
-
-        - **p.12**｜支撑：算法厌恶在解释缺失时显著上升｜2026-11-06
-          > 逐字原文……
-
-    位置在 `**…**` 里，其余用 `｜` 分隔；原文是紧随其后的 `>` 引用块。
-    """
-    sections: dict = {}
-    current = None
-    for line in body.split("\n"):
-        m = _CARD_HEADING_RE.match(line)
-        if m:
-            current = _card_section_key(m.group(1))
-            sections.setdefault(current, [])
-            continue
-        if current is not None:
-            sections[current].append(line)
-
-    excerpts: list = []
-    for raw in sections.get("摘录", []):
-        line = raw.strip()
-        m = _CARD_EXCERPT_RE.match(line)
-        if m:
-            meta = [p.strip() for p in m.group("rest").split("｜") if p.strip()]
-            excerpts.append({"loc": m.group("loc").strip(), "meta": meta, "quotes": []})
-        elif excerpts and line.startswith(">"):
-            quote = line.lstrip(">").strip()
-            if quote:
-                excerpts[-1]["quotes"].append(quote)
-    return sections, excerpts
+    """切出 {节标题: 行列表} 与摘录条目列表（新模型共享解析，见 lib_notes）。"""
+    return parse_note_sections(body), parse_excerpt_entries(body)
 
 
 def _excerpt_problems(entry: dict, source_kind: str) -> list:
-    """单条摘录的问题清单（空 = 合格）。判据都在格式里，不猜内容对不对。"""
+    """单条摘录的问题清单（空 = 合格）。判据都在格式里，不猜内容对不对。
+
+    旧格式带 `source_kind` 时沿用旧口径（pdf→页码、abstract→abstract、web→URL）；
+    新格式没有 `source_kind`，位置接受 p.N / p.N-M / URL / abstract / pdf 任一。
+    """
     problems = []
     loc = entry["loc"]
     if not loc:
         problems.append("缺位置")
-    elif source_kind == "pdf" and not _CARD_PAGE_RE.match(loc):
-        problems.append(f"位置 `{loc}` 不是页码（pdf 来源应写 p.12）")
-    elif source_kind == "abstract" and loc.lower() != "abstract":
-        problems.append(f"位置 `{loc}` 应为 abstract")
-    elif source_kind == "web" and not loc.lower().startswith("http"):
-        problems.append(f"位置 `{loc}` 应为 URL")
+    elif source_kind == "pdf":
+        if not _CARD_PAGE_RE.match(loc):
+            problems.append(f"位置 `{loc}` 不是页码（pdf 来源应写 p.12）")
+    elif source_kind == "abstract":
+        if loc.lower() != "abstract":
+            problems.append(f"位置 `{loc}` 应为 abstract")
+    elif source_kind == "web":
+        if not loc.lower().startswith("http"):
+            problems.append(f"位置 `{loc}` 应为 URL")
+    elif not (_CARD_PAGE_RE.match(loc) or loc.lower().startswith("http")
+              or loc.lower() in ("abstract", "pdf")):
+        problems.append(f"位置 `{loc}` 应为 p.N / p.N-M / URL / abstract")
     if not entry["quotes"]:
         problems.append("缺原文（没有 `>` 引用块）")
-    elif not any(meta.startswith("支撑") for meta in entry["meta"]):
-        problems.append("缺「支撑：…」（这段原文能证明什么）")
     return problems
 
 
 def check_evidence_card(ctx, ) -> CheckResult:
-    """证据卡质量：六块齐、摘录带位置、被引文献至少一条实引原文。
+    """摘录质量：有 `## 摘录` 的笔记，每条摘录至少带位置与逐字原文。
 
-    笔记按**层级**组织，不是一个必须转换的格式（note-guide.md §一）：
-
-    - L0 `full_text`：文本层，全文或整段转写，原文级；
-    - L1 `evidence_card`：证据卡，从 L0 摘录，供引文回证；
-    - L2 `concept_note`：无原文来源的二手概括。
-
-    三层都可以长期存在，也可以随时互相转换。本项只对**已经是证据卡**的笔记
-    判质量；full_text / concept_note 不参与判定，只计入层级分布。检查报告
-    显示实际分布，不把"没有证据卡"当成待办——用哪层由作者按证据需要决定。
+    触发条件是「存在 `## 摘录`」，不再看 `note_type`，也不要求六块固定标题。
+    无 `## 摘录` 的笔记不报「缺证据卡」——等级由 evidence_level 按要点/全文判
+    （全文=full），缺的是可定位摘录这一审计可核性维度；这里不制造待办。
     """
-    cr = CheckResult("证据卡（引用必须有可回查的原文与位置）")
+    cr = CheckResult("摘录（引用必须有可回查的原文与位置）")
     if not ctx.notes_dir.exists():
         cr.add_skipped("文献笔记块未启用：无 references/notes/（不用笔记也能写稿；"
                        "放笔记后此项自动生效）")
@@ -627,24 +610,19 @@ def check_evidence_card(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "未找到笔记文件"})
         return cr
 
-    cards: dict = {}
-    layers = {"full_text": 0, "evidence_card": 0, "concept_note": 0}
+    excerpt_notes: dict = {}
     for note_file in sorted(note_files):
         content = read_file(note_file)
         fm = load_frontmatter(content)
         if fm is None:
             continue
-        note_type = str(fm.get("note_type") or "").strip().lower()
-        if note_type in layers:
-            layers[note_type] += 1
-        if note_type != "evidence_card":
-            continue
         _, body = split_frontmatter(content)
         sections, excerpts = _parse_evidence_card(body)
-        cards[note_file.stem] = {
+        if EXCERPT_SECTION not in sections:
+            continue
+        excerpt_notes[note_file.stem] = {
             "file": note_file.name,
             "source_kind": str(fm.get("source_kind") or "").strip().lower(),
-            "sections": sections,
             "excerpts": excerpts,
         }
 
@@ -654,36 +632,23 @@ def check_evidence_card(ctx, ) -> CheckResult:
 
     if not cited:
         cr.add(True, detail={"note": "正文尚无引用（首次写作前正常）",
-                             "evidence_cards": len(cards)})
+                             "excerpt_notes": len(excerpt_notes)})
         return cr
 
-    text_layer = 0   # 被引文献里用 L0 文本层的篇数
-    concept_layer = 0  # 被引文献里用 L2 概念笔记的篇数
+    without_excerpt = 0
     absent = 0
     broken: list = []
     for citekey in sorted(cited):
-        card = cards.get(citekey)
+        card = excerpt_notes.get(citekey)
         if card is None:
-            note_path = ctx.notes_dir / f"{citekey}.md"
-            if note_path.exists():
-                # 非卡片层：不判内容，只计入层级分布
-                note_fm = load_frontmatter(read_file(note_path)) or {}
-                if str(note_fm.get("note_type") or "").strip().lower() == "concept_note":
-                    concept_layer += 1
-                else:
-                    text_layer += 1
+            if (ctx.notes_dir / f"{citekey}.md").exists():
+                without_excerpt += 1   # 有笔记但无摘录：归 evidence_level 降级
             else:
-                absent += 1          # 无笔记：归 evidence_level 判，不在此重复
+                absent += 1            # 无笔记：归 evidence_level 判，不在此重复
             continue
         problems: list = []
-        missing_sections = [s for s in EVIDENCE_CARD_SECTIONS if s not in card["sections"]]
-        if missing_sections:
-            problems.append("缺节 " + "、".join(missing_sections))
-        if card["source_kind"] not in EVIDENCE_CARD_SOURCE_KINDS:
-            problems.append(f"source_kind=`{card['source_kind'] or '(空)'}` 非法"
-                            f"（应为 {'/'.join(sorted(EVIDENCE_CARD_SOURCE_KINDS))}）")
         if not card["excerpts"]:
-            problems.append("摘录区为空（被引用的文献至少要有一条实引原文）")
+            problems.append("摘录区为空（有 `## 摘录` 但没有任何条目）")
         for idx, entry in enumerate(card["excerpts"], 1):
             entry_problems = _excerpt_problems(entry, card["source_kind"])
             if entry_problems:
@@ -693,39 +658,30 @@ def check_evidence_card(ctx, ) -> CheckResult:
 
     detail = {
         "cited_total": len(cited),
-        "evidence_cards_in_use": len(cited) - text_layer - concept_layer - absent,
-        "text_layer_in_use": text_layer,
-        "concept_layer_in_use": concept_layer,
+        "notes_with_excerpt_in_use": len(cited) - without_excerpt - absent,
+        "notes_without_excerpt_in_use": without_excerpt,
         "no_note": absent,
-        "evidence_cards_total": len(cards),
-        "layers": layers,
+        "excerpt_notes_total": len(excerpt_notes),
         "broken": [{"file": f, "problems": p} for f, p in broken],
     }
 
     if broken:
         for note_name, problems in broken[:8]:
             cr.add(False, {"file": note_name, "problems": problems},
-                   error=f"{note_name} 证据卡不合格：{'；'.join(problems)}",
+                   error=f"{note_name} 摘录不合格：{'；'.join(problems)}",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_name}",
-                           "instruction": f"按笔记规范补齐六块（{'/'.join(EVIDENCE_CARD_SECTIONS)}），"
-                                          f"并为每条摘录补位置（p.N／abstract／URL）、实引原文与「支撑：…」"})
+                           "instruction": "为每条摘录补位置（p.N／p.N-M／URL／abstract）"
+                                          "与其后 `>` 引用块中的逐字原文"})
         if len(broken) > 8:
             cr.add(False, {"omitted": len(broken) - 8},
-                   error=f"另 {len(broken) - 8} 篇证据卡不合格（明细见 "
+                   error=f"另 {len(broken) - 8} 篇摘录不合格（明细见 "
                          f"results/diagnostics/papergate_check.json）", severity="minor")
         return cr
 
-    covered = detail["evidence_cards_in_use"]
-    layer_note = (f"被引文献：证据卡 {covered} 篇、文本层 {text_layer} 篇、"
-                  f"概念笔记 {concept_layer} 篇、无笔记 {absent} 篇")
-    if text_layer or concept_layer or absent:
-        # 不是待办：文本层笔记本身就是原文级证据，L1 卡片只是可选的深化形态。
-        # 无笔记的缺口由 evidence_level 报，这里不重复。
-        cr.add(True, {**detail, "note": layer_note})
-        return cr
-
-    cr.add(True, detail={**detail, "note": f"被引文献均有证据卡（{covered}/{len(cited)}）；{layer_note}"})
+    coverage_note = (f"被引文献：有摘录 {detail['notes_with_excerpt_in_use']} 篇、"
+                     f"有笔记无摘录 {without_excerpt} 篇、无笔记 {absent} 篇")
+    cr.add(True, detail={**detail, "note": coverage_note})
     return cr
 
 # C4-b 重复检测的两个参数。判据只取"**近乎逐字相同**"，不做语义相似——

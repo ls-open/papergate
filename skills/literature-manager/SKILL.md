@@ -83,17 +83,17 @@ python3 ../papergate/papergate.py lit zotero import-pdf
 
 ---
 
-## 二、 建证据卡的标准流程
+## 二、 写文献笔记的标准流程
 
-**先判断要不要建卡**（见 [`note-guide.md`](./note-guide.md) §〇）——摘要够支撑就不建。
-需要正文细节时才走下面 4 步：
+**先判断写哪一节**（见 [`note-guide.md`](./note-guide.md) §一）——摘要够支撑就
+只写 `## 要点`，不必建摘录；需要正文细节时才走下面 4 步：
 
 | # | 步骤 | 做什么 |
 |:--:|:--|:--|
 | 1 | **抽文本层** | `python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.pdf --output tmp/pdf_text/<citekey>/` |
-| 2 | **读那几页** | 六块各自需要的信息在哪页就直读哪页（规范见下）；**不要通读全文再复述** |
-| 3 | **落证据卡** | 六块骨架 + 摘录池，规范见 `note-guide.md` §二。摘录**逐字照抄，带位置** |
-| 4 | **摘录回证** | 每条 `p.N` 摘录回 `tmp/pdf_text/<citekey>/` 对应页做归一化子串比对（`note-guide.md` §2.3）。**对不上就查清**：改写过，还是页码记错 |
+| 2 | **读那几页** | 要引的信息在哪页就直读哪页；**不要通读全文再复述** |
+| 3 | **落摘录** | `## 摘录` 下每条写「位置 + `>` 逐字原文」，源侧命题/边界可选（`note-guide.md` §三） |
+| 4 | **摘录回证** | 每条 `p.N` 摘录回 `tmp/pdf_text/<citekey>/` 对应页做归一化子串比对（`note-guide.md` §三）。**对不上就查清**：改写过，还是页码记错 |
 
 > ⚠ **第 4 步不是可选项。** 摘录只靠自觉就只是一份抄写，核过才算证据。
 
@@ -106,8 +106,8 @@ python3 ../papergate/papergate.py lit zotero import-pdf
 
 ### 没有 PDF 时
 
-`source_kind` 改 `abstract` 或 `web`，位置栏跟着换（见 `note-guide.md` §2.2）；
-都没有才退 `concept_note`——那是 AI 综述，**二手**，不冒充证据。
+只有摘要就把摘录位置写成 `abstract`（判定按**二手**）；网页写 URL。
+没有可回查原文时就只写 `## 要点`，不冒充原文证据。
 
 ---
 
@@ -137,7 +137,7 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 - **凭据**：`OPENALEX_API_KEY` 可选。没配也能查，但公共额度约 **100 次/天**，命令会显式提示；配置方法见 `.env.example`。
 - **缓存**：结果缓存在项目 `tmp/cache/openalex/`，TTL **7 天**，同一请求不重复打 API；`--refresh` 强制重取。
 - **错误**：401/403 = key 无效；429 = 限流（按提示等待或配置 key）；404 = DOI/ID 不存在或未被收录；网络错误会提示检查代理。
-- **引用边界**：OpenAlex 只用于元数据核对与发现线索。引用标准要求候选**回库核验**（`note-sec --search`），不得把 OpenAlex 的摘要当作已读证据。
+- **引用边界**：OpenAlex 只用于元数据核对与发现线索。引用标准要求候选**回库核验**（`note find "<关键词>" --scope 摘录`），不得把 OpenAlex 的摘要当作已读证据。
 
 ---
 
@@ -156,6 +156,7 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | 清理孤儿笔记/PDF | `python3 ../papergate/papergate.py lit prune --orphans [--apply] [--json]`（笔记删除；PDF 移到 `tmp/orphan-pdfs/` 不硬删） |
 | 列出重复文献 | `python3 ../papergate/papergate.py lit zotero duplicates`（**只报告**；清理请到 Zotero 客户端的「重复条目」面板合并——客户端会保留字段并转移子条目） |
 | 导入 PDF 附件 | `python3 ../papergate/papergate.py lit zotero import-pdf` |
+| **结构化读取笔记** | `python3 ../papergate/papergate.py note show <citekey>`（要点+摘录+边界）/ `--section 摘录`；`note excerpt <citekey> --locator p.12`；`note find "<关键词>" --scope 摘录` |
 | **库内找相关文献** | `python3 ../papergate/papergate.py lit related --terms "可复现性\|reproducibility, 数据共享\|data sharing" [--exclude k1,k2]`<br>`\|`＝同一概念的中英/同义写法（任一命中即算）；`,`＝两个概念（要求同段都出现） |
 | **外部查文献元数据** | `python3 ../papergate/papergate.py lit openalex search "<query>" [--max N] [--year 2020-2026] [--oa] [--json]`（英文/有 DOI 文献为主；结果须回 Zotero 核验） |
 | **按 DOI/ID 查单篇** | `python3 ../papergate/papergate.py lit openalex work <10.xxxx/xxx \| W...> [--json]` |
@@ -204,7 +205,8 @@ python3 ../papergate/papergate.py lit prune --orphans [--apply] [--json]
 
 - **`--unused` 预览**：逐条列 `[citekey]`、标题、笔记/PDF 有无、item key、是否还在其他集合。
 - **`--unused --apply`**：把条目**移出项目集合**（复用 collections 的 remove 逻辑；库内条目不删），并顺带执行孤儿清理（删孤儿笔记、移孤儿 PDF）。
-- **`--orphans --apply`**：只处理文件——孤儿笔记删除，孤儿 PDF 移到 `tmp/orphan-pdfs/`（**不硬删**，便于复核）。
+- **`--orphans --apply`**：只处理文件——孤儿笔记删除，孤儿 PDF 移到 `tmp/orphan-pdfs/`（**不硬删**，便于复核）。只扫 `references/notes/`；归档目录 `references/notes-archive/` 不参与。
+- **未引用笔记的归档**：不迁移，原格式移到 `references/notes-archive/`（与 `notes/` 平级）。归档笔记不会被当作活跃笔记或孤儿；日后重新引用时，先迁成新格式再移回 `references/notes/`。
 - **推荐节奏**：`prune --unused --apply` → `lit zotero pull`（bib 随之移除）→ `prune --orphans --apply` 清理对应笔记/PDF。
 - 正文引用扫描**保守**：注释里的 `@key` 也算「用过」，只会少删、不会误删。
 - 所有输出以 citekey 为主键；item key 只作辅助显示。
