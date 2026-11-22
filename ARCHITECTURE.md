@@ -103,7 +103,6 @@ papergate/
 │   ├── lib_config.py      ← .papergate_config 加载、阶段检测
 │   ├── lib_log.py
 │   ├── lib_manifest.py   ← results/manifest.json 与 table_map 解析、stale 判定（§五 列为唯一入口）
-│   ├── check_ledger.py    ← 检查项成本账本（LOC/测试关注/真实命中/误报记录）
 │   ├── rename_notes.py    ← citekey 变更批量重命名 notes/pdfs
 │   ├── revision_new.py    ← 修订轮脚手架（revision.json + 回复信骨架，只补缺失文件）
 │   ├── note_section.py    ← 笔记章节定位

@@ -929,7 +929,6 @@ def show_status(json_output: bool = False):
             "review": {
                 "sessions_count": len(sessions),
                 "latest_session": sessions[-1] if sessions else None,
-                "freshness": status_info.get("review_freshness"),
             },
             "zotero": {
                 "configured": zotero_configured,
@@ -958,13 +957,6 @@ def show_status(json_output: bool = False):
     substage_label = status_info.get("substage_label")
     if substage_label:
         print(f"状态: {substage_label}")
-    freshness = status_info.get("review_freshness")
-    if freshness and freshness.get("flag") != "fresh":
-        days = freshness.get("days_since_audit", 0)
-        if freshness["flag"] == "paper_modified_after_audit":
-            print("⚠ 审查时效: 最新审计后 paper.md 有修改，建议重新审计")
-        else:
-            print(f"⚠ 审查时效: 最新审计距今 {days} 天，建议确认是否需要复审")
     checks = status_info.get("checks", [])
     if checks:
         # 条目本身就是完整参数（`--stage writing`、`--all`），直接拼即可。

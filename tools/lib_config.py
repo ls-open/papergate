@@ -4,7 +4,6 @@ import configparser
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 from typing import Any, Optional
 
@@ -325,39 +324,6 @@ def latest_revision_dir(revisions_dir: Optional[Path]) -> Optional[Path]:
     return max(others, key=lambda d: (d.stat().st_mtime, d.name))
 
 
-# 审查时效阈值：审计超过此天数视为"久远"（温和提示复审）
-AUDIT_STALE_DAYS = 90
-
-
-def _audit_freshness(paper_md: Path, session_dir: Path) -> dict:
-    """计算审查时效信号：审计距今时长 + 论文是否在审计后修改。
-
-    目的：把"流程漂移"风险显性化——审计后改了 paper.md 却未重新审计
-    是最常见的隐性漂移；审计久远则提示确认是否需要复审。
-
-    Returns:
-        {
-            "days_since_audit": int,
-            "paper_modified_after_audit": bool,
-            "flag": "paper_modified_after_audit" | "stale" | "fresh",
-        }
-    """
-    session_mtime = session_dir.stat().st_mtime
-    days = max(0, int((time.time() - session_mtime) // 86400))
-    paper_newer = paper_md.exists() and paper_md.stat().st_mtime > session_mtime
-    if paper_newer:
-        flag = "paper_modified_after_audit"
-    elif days > AUDIT_STALE_DAYS:
-        flag = "stale"
-    else:
-        flag = "fresh"
-    return {
-        "days_since_audit": days,
-        "paper_modified_after_audit": paper_newer,
-        "flag": flag,
-    }
-
-
 def detect_status(project_root: Path) -> dict:
     """推断项目完整状态（阶段 + 子阶段 + 证据文件 + 建议检查项）
 
@@ -657,7 +623,6 @@ def detect_status(project_root: Path) -> dict:
                 "substage_label": "审查会话进行中（审查能力由技能提供，未安装技能时无内置审查检查）",
                 "evidence": evidence,
                 "checks": ["--stage review", "--stage writing", "--stage citation"],
-                "review_freshness": _audit_freshness(paper_md, target),
                 "next_step": "安装审查技能后运行 check --stage review；或按技能说明继续审查",
             }
 
