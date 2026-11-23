@@ -1,6 +1,33 @@
 # 更新记录
 
-## 未发布
+## 1.1.0 — 2026-11-23
+
+### 单源稿与投稿包（破坏性变更）
+
+- **`write/paper.md` 是唯一内容源**：源稿允许 `%%` 注释/样式行（导出时剥离，字数不统计）；
+  删除「投稿副本」与 `submission_manuscript.md` 兼容分支——同一份内容不再有两个真相源
+- **投稿包上移到项目根 `export/<目标>/`**：导出产物、格式要求、生成日志与返修轮次
+  `R<n>/` 同处一包；多包并存用 `[submission] active` 指定当前目标
+- **投稿期检查改单源口径**：当前包解析 + 产物必须晚于 `write/paper.md` 与格式要求；
+  新鲜度按 git 提交顺序优先、mtime 兜底
+- **包就绪单一判据**：`status` 与投稿检查共用 `package_has_deliverable`；包内暂无
+  docx 时记「无法判定」，不再出现「status 说未完成、check 全绿」
+- **阶段判定跟随配置**：`detect_status` 读 `[project] write_dir`，不再硬编码 `write/`
+
+### 模块与工具
+
+- CLI 按命令域拆出 `cmd_*`；`lib_common` 拆为 `lib_text` / `lib_bib` / `lib_notes`
+  （聚合成统一入口）；`check_citation` 拆包；manifest 写入收口 `lib_manifest`
+- 新增 `compare`（项目骨架差异）、分节篇幅占比与源稿引用形态诊断、引文定位与声明件判据
+- `note list/show/find/full/audit/locate` 取代 `note-sec`，按页码/上下文窗口取全文
+- 符号卫生：`paper_polish` 收窄为 `paper_symbols`；模型标记/全角字母/图形 emoji 阻塞，
+  装饰符号（✓ ★ ⚠）与排版笔误提示，标点密度对照文献库中文全文给 info
+- 字数统计剥离 `%%` 样式行；删除 `check_ledger`、`lib_docx_theme` 及对应测试
+- 审查标准移出核心，协议随 `review-audit` 技能；`check --stage review` 只保留目录命名检查
+- **检查结果语义对齐**：`ok` 只表示「不阻塞」，warning 记通过；无 error/skipped/
+  unverifiable 的未通过视为缺陷，新增不变量测试防止静默失败
+
+### 修订、笔记与技能
 
 - **修订期工程支撑**：`papergate.py revision new R1` 在 `export/<目标>/R<n>/` 下生成
   `revision.json`（`round` / `journal` / `base_tag` 等字段）与回复信骨架；只补缺失文件、
@@ -50,7 +77,7 @@
   （`REQUIRED_SKILLS`）——核心检查无条件读它们的产物，缺了报 error 而不是「未启用」；
   审查、检索仍是可选。新检查项 `required_skills`
 - **`writes` 有了约束**：声明的路径必须落在产物区内
-  （`write/` `references/` `results/` `review/` `tmp/`），越界即加载失败。
+  （`write/` `export/` `references/` `results/` `review/` `tmp/`），越界即加载失败。
   技能不能自行开辟产物区——产物位置由目录契约定义，技能只是生产者
 - 新增 `framework/philosophy.md`：设计哲学与「有意不做」的红线，作为改框架时的单一理由来源
 - README 精简：去掉会过时的计数（检查项数、测试数、示例输出），改为给出可自查的命令

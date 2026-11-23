@@ -3,7 +3,7 @@ cff-version: 1.2.0
 title: "PaperGate: a deterministic, check-gated framework for academic writing"
 message: "If you use PaperGate in your research, please cite it as below."
 type: software
-version: "1.0.0"
+version: "1.1.0"
 license: MIT
 abstract: >-
   PaperGate turns the non-deterministic parts of academic writing into deterministic,
