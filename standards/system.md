@@ -22,6 +22,8 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 > **`write/` 与 `export/` 的分界**：前者是「写什么」（唯一源稿、bib、csl、研究方案），后者是「交什么」（每次投稿的全部：产物、要求存档、生成日志、该包的返修轮次）。换刊改投时整包归档，返修记录跟着走。
 
+> **`review/` 放什么**：审查证据与审查相关的项目自留材料。框架唯一读取的是技能生成的 `review/sessions/<会话>/`（只核对目录命名，不设轮次门禁）；旧式审计报告、对标记录等项目自留材料可以放这里，但不进项目根层。**定案的返修材料跟着投稿包走**（`export/<目标>/R<n>/history/`），不要在 `review/` 与投稿包各留一份。审查协议与标准随 `review-audit` 技能，核心不提供审查标准。
+
 `tmp/` 是临时文件收容所（`.gitignore` 排除），按需创建，模板不预建。**改 framework 代码前先读 `ARCHITECTURE.md`**（模块边界/调用关系/关键机制）。
 
 四个工作阶段（写作/审查/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
