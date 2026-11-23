@@ -18,7 +18,7 @@ from lib_common import (
     resolve_manuscript_path,
     split_frontmatter,
 )
-from lib_config import project_tags
+from lib_config import package_has_deliverable, project_tags
 
 
 
@@ -239,7 +239,10 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     2. `export/` 下有投稿包目录；
     3. 能选出**唯一当前包**（`[submission] active` 指定，或未配置且只有一个包）；
        多包并存却未指定 active → error，并给出配置写法；
-    4. `write/paper.md` 存在（导出与提交的唯一内容源）。
+    4. `write/paper.md` 存在（导出与提交的唯一内容源）；
+    5. 包内已有 `.docx` 交付稿。没有则记「无法判定」（单源流程在投稿前才导出），
+       与 `status` 的「包完整」共用 `package_has_deliverable`，不再出现
+       「status 说未完成、check 全绿」的两套口径。
 
     **合并说明**：原 `export_structure`（目录存在 + 根层无散落文件）已并入本检查。
     两项都判「当前投稿包能不能提交」，同阶段、同对象；拆开时目录缺失会被两边各报
@@ -322,6 +325,18 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
         return cr
 
     cr.add(True, {"package": rel_pkg, "paper": "write/paper.md"})
+
+    # 交付稿在不在：与 status 的「包完整」共用 package_has_deliverable。
+    # 单源流程允许包内暂时没有 docx（投稿前才导出），那是「无法判定交付件」，
+    # 不是「已核查通过」——否则 status 说未完成、check 却全绿，两套口径互相打脸。
+    if package_has_deliverable(pkg):
+        cr.add(True, {"package": rel_pkg, "deliverable": "present"})
+    else:
+        cr.add_unverifiable(
+            {"package": rel_pkg, "deliverable": None},
+            reason=(f"{rel_pkg}/ 内暂无 .docx 交付稿：单源流程在投稿前由 write/paper.md "
+                    "生成，本次无法核对交付件本身（status 会显示「尚未准备完整」）；"
+                    "导出后重跑本检查即可判定"))
 
     # 单源之后包内不应再有投稿副本。它不是「多一个文件」，而是同一份内容的第二个
     # 真相源——改了源稿没同步副本，两边就分叉（dissertation 曾整代相差）。

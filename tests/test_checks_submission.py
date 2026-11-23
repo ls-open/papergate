@@ -263,6 +263,34 @@ class TestSubmissionManuscript(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_package_without_deliverable_is_unverifiable_not_silent_pass(self):
+        """包内暂无 docx：记「无法判定」，不能算通过、也不能报 error。
+
+        单源流程允许投稿前才导出；status 此时会说「尚未准备完整」。自检必须
+        与之同口径——否则 status 说没完成、check 却全绿，两套信号互相打脸。
+        """
+        tmp = _copy_fixture()
+        try:
+            ms = tmp / "write" / "paper.md"
+            ms.parent.mkdir(parents=True, exist_ok=True)
+            ms.write_text("# Title\nBody.\n", encoding="utf-8")
+            ctx = _ctx_for(tmp)
+            ctx.stage = "submission"
+            cr = check_submission.check_submission_manuscript(ctx)
+            self.assertEqual(cr.error_items, [])
+            self.assertTrue(
+                any("暂无 .docx 交付稿" in i["message"] for i in cr.unverifiable_items),
+                f"无交付稿应记 unverifiable: {cr.unverifiable_items}")
+            self.assertLess(cr.ok, cr.total, "没有交付稿时不能算全绿")
+
+            # 放入交付稿后转为已判定通过
+            (ctx.export_dir / "sage-open" / "manuscript.docx").write_bytes(b"x")
+            cr2 = check_submission.check_submission_manuscript(ctx)
+            self.assertEqual(cr2.unverifiable_items, [])
+            self.assertEqual(cr2.ok, cr2.total)
+        finally:
+            _shutil.rmtree(tmp, ignore_errors=True)
+
     def test_manuscript_with_declarations_section_passes_without_warning(self):
         """文内已包含声明项（如 Declarations / Funding / 致谢 等）时直接绿灯通过，无声明件警告。"""
         tmp = _copy_fixture()

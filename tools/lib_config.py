@@ -129,6 +129,37 @@ def export_package_dirs_of(project_root: Path) -> list[Path]:
                   if p.is_dir() and not p.name.startswith("."))
 
 
+def package_deliverables(pkg_dir: Path) -> list[Path]:
+    """投稿包顶层的交付稿（`.docx`，排除 Word 锁文件）。
+
+    `R<n>/` 里的 docx 是返修工作台的原件（如送审版 A′），不是当前包的交付稿；
+    单源流程下当前包的主稿在投稿前由 `write/paper.md` 生成。
+    """
+    if not pkg_dir.exists():
+        return []
+    return [p for p in sorted(pkg_dir.glob("*.docx"))
+            if not p.name.startswith("~$")]
+
+
+def package_has_deliverable(pkg_dir: Path) -> bool:
+    """当前投稿包是否已有交付稿。status 的「包完整」与投稿期检查共用此判据。"""
+    return bool(package_deliverables(pkg_dir))
+
+
+def write_dir_of(project_root: Path) -> Path:
+    """`[project] write_dir` 的轻量读取（不经 load_config 的完整路径解析）。
+
+    阶段判定与 status 在只读配置文件时用它，避免把默认的 `write/` 硬编码——
+    `load_config` 支持自定义目录，判定层也必须跟同一处配置走。
+    """
+    config = configparser.ConfigParser()
+    try:
+        config.read(project_root / ".papergate_config", encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError):
+        return project_root / "write"
+    return project_root / config.get("project", "write_dir", fallback="write")
+
+
 def current_package(project_root: Path, active: str = "") -> Optional[Path]:
     """当前投稿包：`active` 命中同名子目录；未指定且恰好一个 → 取它；否则 None。"""
     packages = export_package_dirs_of(project_root)
@@ -449,7 +480,7 @@ def detect_status(project_root: Path) -> dict:
     tags = "\n".join(project_tags(project_root))
 
     # 路径
-    paper_md = project_root / "write" / "paper.md"
+    paper_md = write_dir_of(project_root) / "paper.md"
     sessions_dir = project_root / "review" / "sessions"
     export_dir = export_dir_of(project_root)
     packages = export_package_dirs_of(project_root)
@@ -602,8 +633,9 @@ def detect_status(project_root: Path) -> dict:
         # 单源：包内导出产物本身就是「就绪」证据；空包不算（走 incomplete 分支）。
         candidates: list[tuple[Path, Path | None]] = []
         for d in packages:
-            if any(p.suffix.lower() == ".docx" and not p.name.startswith("~$")
-                   for p in d.glob("*.docx")):
+            # 「包完整」与 check_submission 共用同一判据，避免 status 说未完成、
+            # 自检却全绿的两套口径。
+            if package_has_deliverable(d):
                 candidates.append((d, None))
 
         if candidates:

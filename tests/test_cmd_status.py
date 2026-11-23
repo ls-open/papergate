@@ -8,8 +8,26 @@ import json
 import pytest
 
 import cmd_status
+import lib_config
 
 pytestmark = pytest.mark.smoke
+
+
+def test_detect_status_honors_configured_write_dir(tmp_path):
+    """阶段判定必须跟 `[project] write_dir` 走，不能硬编码 write/paper.md。
+
+    否则把源稿目录改名后，正文已经写了，status 仍判「准备期」。
+    """
+    (tmp_path / ".papergate_config").write_text(
+        "[project]\nname = demo\nwrite_dir = manuscript\n", encoding="utf-8")
+    manuscript = tmp_path / "manuscript"
+    manuscript.mkdir()
+    (manuscript / "paper.md").write_text(
+        "# 1. Introduction\n\nbody text\n", encoding="utf-8")
+
+    status = lib_config.detect_status(tmp_path)
+
+    assert status["stage"] == "写作期", status
 
 
 def test_wordcount_non_utf8_paper_does_not_crash(tmp_path, capsys):
