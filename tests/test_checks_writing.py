@@ -177,10 +177,20 @@ class TestPaperSymbols(unittest.TestCase):
 
     def test_emoji_detected(self):
         tmp = _copy_fixture()
-        _write_paper(tmp, "# T\n\n## Introduction\n\n结论 ✅ 成立。\n")
+        _write_paper(tmp, "# T\n\n## Introduction\n\n结论 🚗 成立。\n")
         cr = check.check_paper_symbols(_ctx_for(tmp))
         self.assertTrue(any("emoji" in e["message"] for e in cr.error_items),
-                        f"emoji 应阻塞: {cr.error_items}")
+                        f"图形 emoji 应阻塞: {cr.error_items}")
+
+    def test_dingbat_is_warning_not_error(self):
+        # ✓ ★ ⚠ ☑ 是两可符号：表格里用 ✓ 表示「有/支持」合法，不应阻塞。
+        tmp = _copy_fixture()
+        _write_paper(tmp, "# T\n\n## Introduction\n\n结论 ✓ 成立。\n")
+        cr = check.check_paper_symbols(_ctx_for(tmp))
+        self.assertEqual(cr.error_items, [], "装饰符号不应阻塞")
+        self.assertTrue(self._hits(cr, "装饰符号"),
+                        f"装饰符号应给 warning: {cr.warning_items}")
+        self.assertTrue(all(w["severity"] == "minor" for w in self._hits(cr, "装饰符号")))
 
     def test_cjk_halfwidth_punct_detected(self):
         tmp = _copy_fixture()
