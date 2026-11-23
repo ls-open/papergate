@@ -79,19 +79,19 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
         gb_val = str(fm.get("generated_by") or "").strip().lower()
         sk_val = str(fm.get("source_kind") or "").strip().lower()
         if nt_val and nt_val not in valid_note_types:
-            cr.add(False, {"file": note_file.name, "field": "note_type", "value": nt_val,
+            cr.add(True, {"file": note_file.name, "field": "note_type", "value": nt_val,
                            "valid": False},
                    warning=f"{note_file.name} note_type='{nt_val}' 不是旧格式合法值"
                            f"（合法: {sorted(valid_note_types)}）；新格式可删除该字段",
                    severity="minor")
         if gb_val and gb_val not in valid_generated_by:
-            cr.add(False, {"file": note_file.name, "field": "generated_by", "value": gb_val,
+            cr.add(True, {"file": note_file.name, "field": "generated_by", "value": gb_val,
                            "valid": False},
                    warning=f"{note_file.name} generated_by='{gb_val}' 不是旧格式合法值"
                            f"（合法: {sorted(valid_generated_by)}）；新格式可删除该字段",
                    severity="minor")
         if sk_val and sk_val not in valid_source_kinds:
-            cr.add(False, {"file": note_file.name, "field": "source_kind", "value": sk_val,
+            cr.add(True, {"file": note_file.name, "field": "source_kind", "value": sk_val,
                            "valid": False},
                    warning=f"{note_file.name} source_kind='{sk_val}' 不是旧格式合法值"
                            f"（合法: {sorted(valid_source_kinds)}）",
@@ -101,7 +101,7 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
                            "concept_note": {"ai_summary"},
                            "full_text": {"pdf_extract"}}.get(nt_val)
             if expected_gb is not None and gb_val not in expected_gb:
-                cr.add(False, {"file": note_file.name, "note_type": nt_val,
+                cr.add(True, {"file": note_file.name, "note_type": nt_val,
                                "generated_by": gb_val},
                        warning=f"{note_file.name} 旧格式 note_type='{nt_val}' 与 "
                                f"generated_by='{gb_val}' 不匹配；新格式可删除这两个字段",

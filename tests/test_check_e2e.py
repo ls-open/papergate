@@ -76,6 +76,26 @@ class TestCheckEndToEnd(unittest.TestCase):
         # --all 下 fixture 自身可能带 error，但 JSON 必须结构合法
         self.assertIn(rc, (0, 1))
 
+    def test_e2e_no_silent_non_pass(self):
+        """没有 error 的检查项不能悄悄算「未通过」。
+
+        ok/total 是「已核查且通过」的计数。若某项 ok < total 却既无 error、
+        也无 skipped/unverifiable，读者拿到的只是一个没有理由的未通过——
+        符号卫生的阻塞项曾因无条件 add(False) 踩过这个坑（干净稿显示 0/1）。
+        合法的未通过只有两种：有 error（阻塞），或明确标了未启用/无法判定。
+        """
+        data, _ = _run_check(FIXTURE, "--all")
+        for c in data["checks"]:
+            if c["ok"] == c["total"]:
+                continue
+            if c.get("skipped_items") or c.get("unverifiable_items"):
+                continue
+            self.assertTrue(
+                c.get("error_items"),
+                f"{c['name']}: {c['ok']}/{c['total']} 通过，但没有任何 error 或 "
+                f"skipped/unverifiable，属于静默未通过；warnings="
+                f"{[w['message'] for w in c.get('warning_items', [])][:2]}")
+
     def test_e2e_default_run_includes_all_basic_checks(self):
         # basic 是基础阶段，默认随运行自动包含（不能用 --stage basic 单独指定，
         # --stage 合法取值仅为 writing/citation/review/submission）。
