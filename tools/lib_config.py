@@ -249,7 +249,7 @@ def detect_stage(project_root: Path) -> str:
     判定规则（与 ARCHITECTURE §3.2 一致），按优先级从上到下取第一个命中：
     1. 正文区一字未写，且无审查会话 / 修订目录 / 投稿包 / 投稿标签 → 准备期
     2. 投稿包内有 R<n>/ 且曾投过稿（任一 tag 含 -submitted） → 修订期
-    3. 投稿包就绪（write/export/ 下有非隐藏子目录） → 投稿期
+    3. 投稿包就绪（export/ 下有非隐藏子目录） → 投稿期
     4. 曾投过稿、无活跃修订、无审查会话 → 写作期（substage=resubmit，退稿重投）
     5. review/sessions/ 非空 → 审查期
     6. 以上均不匹配 → 写作期（默认）
@@ -819,7 +819,7 @@ CONFIG_SCHEMA = {
     "word_count": {"body_min", "body_max", "abstract_max"},
     "citation": {"unused_warn_ratio", "unused_error_ratio", "total_max", "overuse_max"},
     "note_coverage": {"warn_ratio", "error_ratio"},
-    # 投稿包选择：write/export/ 下可有多个目标目录，`active` 指定当前投稿包。
+    # 投稿包选择：export/ 下可有多个目标目录，`active` 指定当前投稿包。
     # 单包时可不配；多包时由它决定修订轮次与 tag 核对盯着哪一个。
     "submission": {"active"},
 }
@@ -878,7 +878,7 @@ def load_config(project_root: Path) -> dict:
         # 笔记覆盖率范围（用户要求：固定 50% 改为可配置范围）
         "note_coverage_warn_ratio": config.getfloat("note_coverage", "warn_ratio", fallback=0.50),
         "note_coverage_error_ratio": config.getfloat("note_coverage", "error_ratio", fallback=0.30),
-        # 当前投稿包目标名（write/export/ 下的子目录名）。空串 = 未指定，
+        # 当前投稿包目标名（export/ 下的子目录名）。空串 = 未指定，
         # 单包时由 check_shared.active_package 自动取唯一子目录。
         "submission_active": config.get("submission", "active", fallback="").strip(),
         # 项目自留路径（相对项目根，逗号/换行分隔）。空列表 = 未声明。

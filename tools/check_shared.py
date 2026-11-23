@@ -148,7 +148,7 @@ def is_submission_period(ctx) -> bool:
 
     判定：
     - 显式投稿阶段（--stage submission，或自动检测投稿期：stage 为 "submission" 或含之的列表）→ 投稿期
-    - --all（stage="all"）→ 按项目实际投稿痕迹判定：write/export/ 已有投稿包产物
+    - --all（stage="all"）→ 按项目实际投稿痕迹判定：export/ 已有投稿包产物
       （非 .gitkeep/.DS_Store）即视为投稿期（单仓库合并后无 submit/ 分支，纯文件驱动）
     - 其余阶段（basic/writing/review）→ 非投稿期
 

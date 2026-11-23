@@ -161,14 +161,14 @@ def describe(project_root, status):
 | :--- | :--- | :-- | :-- |
 | **技能私有** | `skills/<name>/`（协议、模板、缓存、配置） | 随技能 | 只服务该技能，项目不需要它 |
 | **技能工作区** | `tmp/skills/<name>/`（运行时中间物、抽取文本、生成 wrapper） | 否 | 可重建，且没有检查读它 |
-| **项目物证** | `write/`、`references/`、`results/`、`review/sessions/` 等契约子路径 | 是 | 核心检查读它，或审计链要留档 |
+| **项目物证** | `write/`、`export/<目标>/`、`references/`、`results/`、`review/sessions/` 等契约子路径 | 是 | 核心检查读它，或审计链要留档 |
 
 **产物位置由项目目录契约定义，技能只是生产者。** 技能取默认落点时一律调用
 `skill_api.default_output_dir()`（框架调用时读 `PAPERGATE_SKILL_OUT`，否则按项目根拼
 `tmp/skills/<技能名>/`），不要自己拼路径——自己拼会在换项目根或在子目录内运行时漂移。
 `writes:` 声明必须落在上面这些区之内，越界直接当加载错误：
 
-> `manifest.writes 的 'output/' 不在产物区内（write/export/references/results/review/tmp）`
+> `manifest.writes 的 'output/' 不在产物区内（write、export、references、results、review、tmp）`
 
 **外挂技能不得声明区根**（`write/`、`results/`、`review/` 这种单段）。区根会把项目的
 自留物一并认领——`review/` 里既有审查报告，也有项目自己的对标记录、方法论笔记。
