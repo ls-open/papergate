@@ -895,7 +895,9 @@ def check_paper_symbols(ctx, ) -> CheckResult:
         action = {"type": "confirm", "target": "paper.md",
                   "instruction": f"{fix}；涉及 {where}"}
         if blocking:
-            cr.add(False, {key: len(lines), "lines": lines[:5]},
+            # ok 是「本题不阻塞」：有命中才 False，无命中必须是 True，
+            # 否则干净稿会记成「已检查但未通过」（通过 0/1、没有 error 可读）。
+            cr.add(not lines, {key: len(lines), "lines": lines[:5]},
                    error=msg if lines else None,
                    severity="major" if lines else None,
                    action=action if lines else None)

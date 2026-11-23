@@ -141,6 +141,9 @@ class TestPaperSymbols(unittest.TestCase):
         cr = check.check_paper_symbols(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [], f"干净稿不应报错: {cr.error_items}")
         self.assertEqual(cr.warning_items, [], f"干净稿不应有符号提示: {cr.warning_items}")
+        # 无 error 不等于「通过」：阻塞项无命中时必须计入 ok，否则干净稿默默变成
+        # 「已检查但未通过」（console 显示 通过 0/1，且没有可读的错误）。
+        self.assertEqual(cr.ok, cr.total, "干净稿的每条符号规则都应判为通过")
 
     def test_bad_hr_detected(self):
         tmp = _copy_fixture()
