@@ -436,16 +436,55 @@ def _skill_for_command(cmd: str):
     return None
 
 
+def _git_status_z(project_root: Path) -> str | None:
+    """原样返回 `git status --porcelain -z` 的 stdout（非 git 项目返回 None）。
+
+    不能借 `run_git`：它会对 stdout 做 `.strip()`，把首行状态里的前导空格
+    （` M path` 的 X 列）吃掉，后续按 `XY path` 解析就会少切一个字符
+    （`icv-…` → `cv-…`）。
+    """
+    try:
+        res = subprocess.run(
+            ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+            cwd=str(project_root), capture_output=True, text=True,
+        )
+    except OSError:
+        return None
+    return res.stdout if res.returncode == 0 else None
+
+
+def _git_repo_prefix(project_root: Path) -> str:
+    """项目根相对 git 仓库根的路径前缀（带尾斜杠；根即仓库时为空串）。
+
+    `git status` 的路径是**仓库根相对**的。工作区里项目是仓库的子目录时，
+    路径形如 `icv-sentiment-analysis/export/…`；直接拿它和 manifest 的
+    `export/` 比前缀，会把项目内的合法产出误判成越界。
+    """
+    top = run_git(project_root, ["rev-parse", "--show-toplevel"])
+    if not top:
+        return ""
+    try:
+        rel = project_root.resolve().relative_to(Path(top).resolve()).as_posix()
+    except ValueError:
+        return ""
+    return "" if rel in ("", ".") else rel + "/"
+
+
 def _git_changed_paths(project_root: Path) -> set[str]:
-    """`git status --porcelain -z` 里出现的工作区相对路径集合（非 git 项目返回空集）。
+    """`git status --porcelain -z` 里出现的工作区路径集合（项目根相对；非 git 返回空集）。
 
     `-z` 下每条记录以 NUL 分隔：普通项是 `XY <path>`；重命名/复制项是
     `XY <new>\0<old>`——第二段**不带状态前缀**，必须原样取。逐段切前 3 个字符会把
     旧路径截成残片（`old/path.md` → `pth.md`），进而误报成「技能写出的越界文件」。
     """
-    out = run_git(project_root, ["status", "--porcelain", "-z"])
+    out = _git_status_z(project_root)
     if not out:
         return set()
+    prefix = _git_repo_prefix(project_root)
+
+    def rel(path: str) -> str:
+        return path[len(prefix):] if prefix and path.startswith(prefix) else path
+
     paths: set[str] = set()
     items = out.split("\0")
     i = 0
@@ -455,12 +494,12 @@ def _git_changed_paths(project_root: Path) -> set[str]:
             i += 1
             continue
         status, path = item[:2], item[3:]
-        paths.add(path)
+        paths.add(rel(path))
         # 重命名（R）/ 复制（C）会紧跟一段不带前缀的旧路径。
         if "R" in status or "C" in status:
             i += 1
             if i < len(items) and items[i]:
-                paths.add(items[i])
+                paths.add(rel(items[i]))
         i += 1
     return paths
 
