@@ -291,12 +291,17 @@ class TestCommitMsgCLocale(unittest.TestCase):
     def test_legal_message_mixed_cn_en_passes(self):
         """合法 message（中文 domain/type + 英文 summary）在 C locale 下也通过。
 
-        钩子设计：domain/type 必须中文（AGENTS.md §四 白名单），summary 可任意。
+        钩子设计：domain/type 词表开放，summary 可任意。
         本测验证 C locale 下中文 domain/type 不被 sed 截断——和 test 1 形成
         "纯中文 / 中英混合"双覆盖。
         """
         r = self._run_hook("[claude-code] 工具/修正：mixed CN/EN legal message under C locale\n")
         self.assertEqual(r.returncode, 0, f"中英混合合法 message 应通过；stderr: {r.stderr}")
+
+    def test_open_vocabulary_domain_passes(self):
+        """词表开放：不在旧九类里的领域（如 发布）也应按结构规则通过。"""
+        r = self._run_hook("[claude] 发布/修正：release notes for version 1.2.0\n")
+        self.assertEqual(r.returncode, 0, f"开放词表下应通过；stderr: {r.stderr}")
 
     def test_illegal_message_rejected(self):
         """非法 message 在 C locale 下被拒（无 [<id>] 前缀）—— 确保不是 trivially pass。"""

@@ -394,7 +394,7 @@ def check_git_tag_naming(ctx, ) -> CheckResult:
         else:
             # 投稿期检查仅在 --stage submission 或 --all 时运行，直接 error
             cr.add(False, {"tag": tag, "valid": False},
-                   error=f"tag `{tag}` 不符合统一格式 `<项目名>-v<主>.<次>-<目标>-<动作>`（如 {prefix}v1.0-sage-open-submitted）",
+                   error=f"tag `{tag}` 不符合统一格式 `<项目名>-v<主>.<次>-<目标>-<动作>`（如 {prefix}v1.0-<目标>-submitted）",
                    severity="major")
     return cr
 

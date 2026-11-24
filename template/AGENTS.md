@@ -20,12 +20,9 @@
 └── paper-b/
 ```
 
-命令入口，按你在哪一层决定：
+项目目录还包含 `data/`、`processed/`、`scripts/`、`review/` 等，完整清单见 `__PAPERGATE_DIR__/template/`。
 
-| 在哪 | 命令 |
-|:--|:--|
-| 工作区根 | `__PAPERGATE_CMD__ <命令>` |
-| 项目目录内 | `__PAPERGATE_PROJECT_CMD__ <命令>` |
+命令前缀：工作区根用 `__PAPERGATE_CMD__`，项目目录内用 `__PAPERGATE_PROJECT_CMD__`。
 
 ---
 
@@ -47,8 +44,6 @@
 | **投稿** submission | `standards/submission/submission.md` | 投稿包准备、Word 导出、多期刊管理 |
 | **修订** revision | `standards/submission/submission.md §三/§四` + 技能侧审查协议 | 多轮修订 SOP（`revision new` 建轮次目录）+ 复审 |
 
-> **check 什么时候跑**：写作中随时跑（Agent-First 极简输出）；审查启动前跑 `--stage review`。
-
 ### 2.2 框架开发与维护（仅修改/扩展框架时读取）
 
 | 文档 | 用途 |
@@ -67,15 +62,13 @@
 **不自动执行任何启动序列**，需要了解现状时按需跑。
 
 ```bash
-__PAPERGATE_CMD__ new paper-a # 首次：创建论文项目（自带自检）
-cd paper-a
+cd <项目>
+__PAPERGATE_PROJECT_CMD__ status # 阶段 / 状态 / 文献 / 论文 / 上次自检
 __PAPERGATE_PROJECT_CMD__ skills # 有哪些技能可用、各自能做什么
-__PAPERGATE_PROJECT_CMD__ status # 当前项目阶段 / git / 文献 / 上次自检
-__PAPERGATE_PROJECT_CMD__ check --stage writing
 git log --oneline -5
 ```
 
-阶段、状态、待办以 `status` 为准；技能以 `skills` 为准，没列出来的就是没装，不要假设可用。
+阶段、状态、待办以 `status` 为准。
 
 ---
 
@@ -91,7 +84,7 @@ AI 改完代码或文档后及时提交。**`write/paper.md` 的提交必须等�
 [<应用标识>] <领域>/<类型>：<简要说明>
 ```
 
-- **应用标识**：在哪个应用里提交就写哪个应用的标识
+- **应用标识**：1–20 位字母/数字/连字符；在哪个应用里提交就写哪个应用的标识
 - **领域**：常用词即可，**词表开放**（只校验结构，不硬校验用词）。项目目录常用 `写作` / `审查` / `投稿` / `文献` / `数据`；框架目录常用 `框架` / `工具` / `标准` / `技能` / `发布`
 - **类型**：新增 / 修正 / 优化 / 修复 / 清理 / 重构等，同为开放词表
 - **描述要求**：至少 10 个字符，确保有足够的信息量说明做了什么
@@ -104,10 +97,7 @@ AI 改完代码或文档后及时提交。**`write/paper.md` 的提交必须等�
   - **版本号按 `<目标>` 各自起算**（不是全局计数器）：每个目标首投均为 `v1.0`，同一目标内修订升次版本；换目标改投是**新目标、重新从 `v1.0` 起**——`<项目名>-v1.0-<目标A>-submitted` 与 `<项目名>-v1.0-<目标B>-submitted` 是两份互不相干的投稿包。`<主版本>` 留给同一目标内的重大改版，常态不动
 - 框架（`__PAPERGATE_DIR__`）：`v<主版本>.<次版本>.<修订>` 发布标记，不套用论文的目标-动作格式
 
-### 提交后汇报
-
-每次提交后，在回复末尾标注已提交的模块和 commit hash：
-`📦 <模块> 已提交: <hash> <commit 标题>`
+**提交后汇报**：每次提交后，在回复末尾标注 `📦 <模块> 已提交: <hash> <commit 标题>`。
 
 ---
 
@@ -139,12 +129,11 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 ## §六 命令速查表
 
 > **本表只列「跑什么」。读什么见 §二**——两处不重复同一份文档清单。
-> 项目级命令（check / review / note / diff / rename / export）在**项目目录内**运行；
-> 工作区命令（new / list / remove / compare）在工作区根运行。
+> 项目级命令在**项目目录内**运行；工作区命令（new / list / remove / compare）在工作区根运行。
 
 | 场景 | 命令 |
 |:-----|:------|
-| 项目状态 | `__PAPERGATE_PROJECT_CMD__ status [--json]`（阶段/git/文献/论文/上次自检）|
+| 项目状态 | `__PAPERGATE_PROJECT_CMD__ status [--json]`（阶段/状态/文献/论文/上次自检等）|
 | 工作区项目列表 | `__PAPERGATE_CMD__ list [--json]` |
 | 项目骨架对比 | `__PAPERGATE_CMD__ compare [<项目A> <项目B>]`（只列差异，不判对错）|
 | 技能清单 | `__PAPERGATE_PROJECT_CMD__ skills` |
@@ -167,7 +156,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 修订轮脚手架 | `__PAPERGATE_PROJECT_CMD__ revision new R<n> [--journal <目标>] [--date YYYY-MM-DD]`（建目录与回复信骨架，只补缺失、不覆盖）|
 | citekey 同步 | `__PAPERGATE_PROJECT_CMD__ rename`（默认 dry-run，`--apply` 执行）|
 | 发布产物导出 | `cd __PAPERGATE_DIR__ && python3 tools/dist.py [--with-tests]` |
-| 新项目创建 | `__PAPERGATE_CMD__ new <项目名>`（工作区 git + 自检 + 钩子；脚手架标准见 `framework/project-setup.md`）|
+| 新项目创建 | `__PAPERGATE_CMD__ new <项目名>`（工作区 git + 自检；钩子按仓库现状启用；脚手架标准见 `framework/project-setup.md`）|
 | 项目移除 | `__PAPERGATE_CMD__ remove <项目名>`（默认干跑；`--apply` 执行）|
 
 ---
@@ -176,7 +165,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 
 AI 在执行操作时遵循以下准则：
 
-1. **内置工具优先**：框架已内置学术全流程工具链（`lit` / `export` / `check` 等），应 100% 优先调用；技能提供的能力先跑 `skills` 确认已装再调用。
+1. **内置工具优先**：框架自带学术全流程工具链（`lit` / `export` / `check` 等），应 100% 优先调用；技能提供的能力先跑 `skills` 确认已装再调用。
 2. **`.bib` 来源由文献技能负责**：安装了 `literature-manager` 时，`write/references.bib` 是单向同步的编译产物，默认不手改；文献增删改在文献库操作后同步。bib 由 Git 跟踪，误改可 `git checkout -- <bib>` 恢复。
 3. **笔记一律用 `note` 工具读取，不直接读 md**：先 `note list` 看有哪些笔记与结构，`note show <citekey>` 取要点/摘录/边界，`note find "<query>"` 跨库定位，`note full <citekey> --page N` 或 `--around "…"` 取全文窗口；旧全文无页码时用 `note locate --quote "…"` 定位。严禁全量读取笔记 md。
 4. **跨目录命令用绝对路径**：一律写 `cd <绝对路径> && <命令>`，或直接给绝对路径。
@@ -188,8 +177,7 @@ AI 在执行操作时遵循以下准则：
 
 | 变更类型 | 处理方式 |
 |:---------|:---------|
-| 一眼正确的修改 | 直接改 |
-| 影响论文但不改原意 | 直接改 |
+| 一眼正确、不影响原意的修改 | 直接改 |
 | 数据或方法变更 | 先问用户 |
 | 拿不准的文件 | 先问用户 |
 | **框架检查项误报 / 门禁与目标期刊要求冲突** | **严禁削足适履**——先判断「是论文该改、还是规则该改」，向用户说明后按共识行动，绝不为迁就框架而扭曲论文 |

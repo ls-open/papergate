@@ -107,7 +107,7 @@ def skills_cmd(args: list[str]) -> None:
         for note in report.overridden:
             print(f"  - {note}")
     print()
-    print("技能不在 Agent 技能目录；用 `papergate.py skills <name>` 查看用法。")
+    print("技能位于 <框架>/skills/ 与 <项目>/skills/；用 `papergate.py skills <name>` 查看用法。")
     print("接入新技能：把带 SKILL.md 的目录放进 skills/（或项目 skills/），再跑一次本命令。")
 
 

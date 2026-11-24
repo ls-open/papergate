@@ -1,8 +1,7 @@
 #!/bin/bash
 # PaperGate commit-msg hook — 验证提交格式
 # 格式：[<id>] <domain>/<type>：<summary>
-# - domain：必须在白名单中（9个大类）
-# - type：自由填写，只要求非空
+# - domain/type：词表开放，只校验结构（中文或英文均可）
 # - summary：至少10个字符，确保有足够的信息量
 # 跳过：git commit --no-verify
 
@@ -17,15 +16,13 @@ case "$subject" in
   Merge*|Revert*|Initial*) exit 0 ;;
 esac
 
-# 合法 domain（9个大类，与 AGENTS.md §四 同步）
-DOMAINS='写作|审查|投稿|文献|数据|框架|工具|标准|技能'
-
 # 1. 检查基本格式：[<id>] <domain>/<type>：<summary>
-if ! echo "$subject" | grep -qE "^\[[a-zA-Z0-9-]{1,20}\] (${DOMAINS})/[^ /]+[：:]"; then
+# domain/type 词表开放（引用/修正/论文/扩写/适配/发布… 均合法），只校验结构，
+# 与 check_basic 的 commit message 检查同口径；硬白名单会误拦合法提交。
+if ! echo "$subject" | grep -qE "^\[[a-zA-Z0-9-]{1,20}\] [^ /]+/[^ /]+[：:]"; then
   echo "[commit-msg] 格式错误: $subject" >&2
   echo "[commit-msg] 应为: [<id>] <domain>/<type>：<summary>" >&2
-  echo "[commit-msg] domain 必须为: ${DOMAINS}" >&2
-  echo "[commit-msg] type 自由填写（如：新增/修正/优化/修复/清理等）" >&2
+  echo "[commit-msg] domain/type 为开放词表（如：框架/修正、工具/新增）" >&2
   echo "[commit-msg] 跳过: git commit --no-verify" >&2
   exit 1
 fi
