@@ -2,8 +2,6 @@
 
 > 本文件是**工作区级导航的唯一来源**：Agent 从工作区根打开时自动加载。
 > 框架在 `__PAPERGATE_DIR__/`，不进工作区 git；每篇论文是下面的一个项目目录。
->
-> **不要在项目里再放第二份 AGENTS.md。** 导航只有这一份。
 
 ---
 
@@ -11,14 +9,14 @@
 
 ```
 工作区根/（本文件所在目录，工作区 git 仓库）
-├── AGENTS.md              ← 唯一导航入口
-├── __PAPERGATE_DIR__/     ← 框架（独立 git，工作区 .gitignore 忽略）
-├── tmp/                   ← 临时文件（git 忽略）
-├── paper-a/               ← 论文项目（自带 .papergate_config）
-│   ├── write/             ← paper.md、研究方案、references.bib
-│   ├── references/        ← notes/、pdfs/
-│   ├── results/           ← 分析产出 + manifest.json + figures/
-│   └── tmp/skills/        ← 技能默认输出（git 忽略）
+├── AGENTS.md — 唯一导航入口
+├── __PAPERGATE_DIR__/ — 框架（独立 git，工作区 .gitignore 忽略）
+├── tmp/ — 临时文件（git 忽略）
+├── paper-a/ — 论文项目（自带 .papergate_config）
+│   ├── write/ — paper.md、研究方案、references.bib
+│   ├── references/ — notes/、pdfs/
+│   ├── results/ — 分析产出 + manifest.json + figures/
+│   └── tmp/skills/ — 技能默认输出（git 忽略）
 └── paper-b/
 ```
 
@@ -69,10 +67,10 @@
 **不自动执行任何启动序列**，需要了解现状时按需跑。
 
 ```bash
-__PAPERGATE_CMD__ new paper-a           # 首次：创建论文项目（自带自检）
+__PAPERGATE_CMD__ new paper-a # 首次：创建论文项目（自带自检）
 cd paper-a
-__PAPERGATE_PROJECT_CMD__ skills        # 有哪些技能可用、各自能做什么
-__PAPERGATE_PROJECT_CMD__ status        # 当前项目阶段 / git / 文献 / 上次自检
+__PAPERGATE_PROJECT_CMD__ skills # 有哪些技能可用、各自能做什么
+__PAPERGATE_PROJECT_CMD__ status # 当前项目阶段 / git / 文献 / 上次自检
 __PAPERGATE_PROJECT_CMD__ check --stage writing
 git log --oneline -5
 ```
@@ -83,7 +81,7 @@ git log --oneline -5
 
 ## §四 提交规范
 
-AI 改完代码或文档后及时提交。**论文原稿（`write/` 正文）的提交必须等用户确认**，不得自动提交；研究方案、数据、文献、框架、工具等其他改动不受此限。同一主题/同一批的连续小修（如多个单行修正）可合并为一次提交，避免同主题碎片提交刷屏；不同主题仍各自提交。
+AI 改完代码或文档后及时提交。**`write/paper.md` 的提交必须等用户确认**，不得自动提交；研究方案、数据、文献、框架、工具等其他改动不受此限。同一主题/同一批的连续小修（如多个单行修正）可合并为一次提交，避免同主题碎片提交刷屏；不同主题仍各自提交。
 
 **框架与工作区是两个仓库**：论文侧在工作区根 commit；`__PAPERGATE_DIR__/` 侧 `cd __PAPERGATE_DIR__` 再 commit（框架仓有自己的 `.git` 与钩子）。同一批改动若跨两仓，分别提交，不混为一条。
 
@@ -93,7 +91,7 @@ AI 改完代码或文档后及时提交。**论文原稿（`write/` 正文）的
 [<应用标识>] <领域>/<类型>：<简要说明>
 ```
 
-- **应用标识**：在哪个应用里提交就写哪个应用的标识（如 `claude-code`、`cursor`）
+- **应用标识**：在哪个应用里提交就写哪个应用的标识
 - **领域**：常用词即可，**词表开放**（只校验结构，不硬校验用词）。项目目录常用 `写作` / `审查` / `投稿` / `文献` / `数据`；框架目录常用 `框架` / `工具` / `标准` / `技能` / `发布`
 - **类型**：新增 / 修正 / 优化 / 修复 / 清理 / 重构等，同为开放词表
 - **描述要求**：至少 10 个字符，确保有足够的信息量说明做了什么
@@ -118,12 +116,12 @@ AI 改完代码或文档后及时提交。**论文原稿（`write/` 正文）的
 PaperGate 的技能放在 `<框架>/skills/` 与 `<项目>/skills/`，用 `skills` 命令查看与调用（清单由代码生成，不会漂）：
 
 ```bash
-__PAPERGATE_PROJECT_CMD__ skills                 # 列出已安装技能与命令
-__PAPERGATE_PROJECT_CMD__ skills <name>          # 看某个技能怎么用
-__PAPERGATE_PROJECT_CMD__ skills <name> --full   # 打印完整 SKILL.md
+__PAPERGATE_PROJECT_CMD__ skills # 列出已安装技能与命令
+__PAPERGATE_PROJECT_CMD__ skills <name> # 看某个技能怎么用
+__PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 ```
 
-任何带 `SKILL.md` 的目录都能放进来；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准，本文件不复述名单（避免两处名单漂移）。
+任何带 `SKILL.md` 的目录都能放进来；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准。
 
 **技能产出边界**：技能会产出文件，但产物落在哪由目录契约定，技能只能认领、不能开辟。
 
@@ -174,16 +172,15 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full   # 打印完整 SKILL.md
 
 ---
 
-## §七 工具调用规范：内置工具优先与异常升级
+## §七 工具调用规范
 
 AI 在执行操作时遵循以下准则：
 
 1. **内置工具优先**：框架已内置学术全流程工具链（`lit` / `export` / `check` 等），应 100% 优先调用；技能提供的能力先跑 `skills` 确认已装再调用。
-2. **未覆盖场景的升级确认**：框架工具无法满足或执行报错时，**严禁私自手写一次性临时脚本绕过**——先向用户说明原因与拟写脚本的逻辑，**取得确认后再写**；完成后评估是否值得沉淀为框架工具。
-3. **`.bib` 来源由文献技能负责**：安装了 `literature-manager` 时，`write/references.bib` 是单向同步的编译产物，默认不手改；文献增删改在文献库操作后同步。bib 由 Git 跟踪，误改可 `git checkout -- <bib>` 恢复。
-4. **笔记一律用 `note` 工具读取，不直接读 md**：先 `note list` 看有哪些笔记与结构，`note show <citekey>` 取要点/摘录/边界，`note find "<query>"` 跨库定位，`note full <citekey> --page N` 或 `--around "…"` 取全文窗口；旧全文无页码时用 `note locate --quote "…"` 定位。严禁全量读取笔记 md。
-5. **跨目录命令用绝对路径**：一律写 `cd <绝对路径> && <命令>`，或直接给绝对路径。
-6. **产物留档（`record`）触发时机**：当论文数值已写入正文定稿，或仅对脚本做了注释、排版、日志微调导致 `check` 提示脚本变更时，确认数据源与核心算法未变后，直接运行 `record` 留档备查以消除虚警，不盲目重跑管线。
+2. **`.bib` 来源由文献技能负责**：安装了 `literature-manager` 时，`write/references.bib` 是单向同步的编译产物，默认不手改；文献增删改在文献库操作后同步。bib 由 Git 跟踪，误改可 `git checkout -- <bib>` 恢复。
+3. **笔记一律用 `note` 工具读取，不直接读 md**：先 `note list` 看有哪些笔记与结构，`note show <citekey>` 取要点/摘录/边界，`note find "<query>"` 跨库定位，`note full <citekey> --page N` 或 `--around "…"` 取全文窗口；旧全文无页码时用 `note locate --quote "…"` 定位。严禁全量读取笔记 md。
+4. **跨目录命令用绝对路径**：一律写 `cd <绝对路径> && <命令>`，或直接给绝对路径。
+5. **产物留档（`record`）触发时机**：当论文数值已写入正文定稿，或仅对脚本做了注释、排版、日志微调导致 `check` 提示脚本变更时，确认数据源与核心算法未变后，直接运行 `record` 留档备查以消除虚警，不盲目重跑管线。
 
 ---
 

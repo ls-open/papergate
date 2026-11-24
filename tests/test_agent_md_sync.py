@@ -1,17 +1,17 @@
-"""两份 AGENTS.md 的硬条目一致性哨兵。
+"""两份 AGENTS.md 的同源哨兵。
 
 框架里同时存在两份导航文档：
   - 工作区根 `AGENTS.md`（同目录两仓形态，多项目共用）
   - `template/AGENTS.md`（工作区根模板，由 `init` 生成到工作区根）
 
-两份的**布局相关**小节应当不同（目录图、命令路径前缀），这没问题；
-但**与布局无关的硬条目**必须一字不差——它们是人机边界的约定，
-只改一份等于给另一份留了个旧版本，而没有任何外部信号会告诉你。
+约定：**正文必须逐字同源**——工作区那份 = 模板按 `init` 的同一口径替换三个
+占位符后的实例；本地个性化内容只能追加在文末「## 附 本工作区本地约定」一节。
+正文一旦分叉，说明改了一份漏了另一份，开源模板与本地实际使用会悄悄背离。
 
-这里只锁已经稳定的短句。锁多了会让措辞润色变成红灯，锁少了失去意义。
 开源分发出去的框架仓没有上级 `AGENTS.md`，此测试自动跳过。
 """
 
+import difflib
 from pathlib import Path
 
 import pytest
@@ -22,14 +22,18 @@ KIT = Path(__file__).resolve().parent.parent
 WORKSPACE_AGENT = KIT.parent / "AGENTS.md"
 TEMPLATE_AGENT = KIT / "template" / "AGENTS.md"
 
-# 与布局无关的硬条目：提交格式、禁区、脚本升级流程、笔记读取 SOP
-HARD_LINES = {
-    "[<应用标识>] <领域>/<类型>：<简要说明>": "提交信息格式（钩子与 check 同口径）",
-    "严禁削足适履": "门禁与论文冲突时的处置原则",
-    "取得确认后再写": "不手写一次性脚本绕过框架工具的升级流程",
-    "note": "文献笔记定点调阅 SOP",
-    "内置工具优先": "框架工具优先级",
-}
+# 本地个性化内容的唯一入口；其余正文必须与模板实例完全一致
+LOCAL_SECTION_MARKER = "\n---\n\n## 附 本工作区本地约定"
+
+
+def _template_instance(template: str) -> str:
+    """按 `papergate.py _init_workspace` 的同一口径替换占位符。"""
+    return (
+        template
+        .replace("__PAPERGATE_DIR__", KIT.name)
+        .replace("__PAPERGATE_CMD__", f"python3 {KIT.name}/papergate.py")
+        .replace("__PAPERGATE_PROJECT_CMD__", f"python3 ../{KIT.name}/papergate.py")
+    )
 
 
 @pytest.fixture(scope="module")
@@ -42,17 +46,31 @@ def texts() -> tuple[str, str]:
     )
 
 
-@pytest.mark.parametrize("line,what", HARD_LINES.items())
-def test_hard_line_in_both(texts, line, what):
+def test_workspace_body_equals_template_instance(texts):
+    """正文必须同源；只有文末的本地约定一节允许不同。"""
     workspace, template = texts
-    missing = [
-        name
-        for name, text in (("工作区 AGENTS.md", workspace), ("template/AGENTS.md", template))
-        if line not in text
-    ]
-    assert not missing, (
-        f"{what}（`{line}`）在 {' / '.join(missing)} 中缺失。"
-        f"两份 AGENTS.md 的硬条目必须同步；布局相关的部分才可以不同。"
+    expected = _template_instance(template)
+
+    if LOCAL_SECTION_MARKER in workspace:
+        body, local_section = workspace.split(LOCAL_SECTION_MARKER, 1)
+        assert local_section.strip(), "本地约定一节存在但内容为空"
+    else:
+        body = workspace
+
+    if body == expected:
+        return
+
+    diff = "".join(difflib.unified_diff(
+        expected.splitlines(keepends=True),
+        body.splitlines(keepends=True),
+        "template/AGENTS.md（替换占位符后）",
+        "工作区 AGENTS.md（附录之前）",
+        n=2,
+    ))
+    pytest.fail(
+        "工作区 AGENTS.md 正文与模板实例不一致（差异如下）。"
+        "正文必须同源；本地个性化内容只能追加在文末"
+        f"「{LOCAL_SECTION_MARKER.strip()}」之后。\n{diff[:3000]}"
     )
 
 
