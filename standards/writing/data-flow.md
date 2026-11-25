@@ -1,6 +1,6 @@
 # 数据流与图表产出规范
 
-> 适用范围：社会科学实证与数据分析项目（纯写作/理论项目在 `.papergate_config` 设 `has_data = false`、`has_scripts = false` 后跳过本规范中的数据与脚本检查）
+> 适用范围：实证与数据分析项目（纯写作/理论项目在 `.papergate_config` 设 `has_data = false`、`has_scripts = false` 后跳过本规范中的数据与脚本检查）
 
 ---
 

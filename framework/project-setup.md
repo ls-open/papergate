@@ -39,6 +39,9 @@ collection_name = <选中的集合名>
 has_data = true       # false 时跳过表格数据源、数据闭环等检查
 has_scripts = true    # false 时跳过脚本命名与产出登记等检查
 primary_language = en # en（默认）| zh
+
+[document]
+kind = journal        # journal（默认）| dissertation（学位论文，按培养单位档位判引用与字数）
 ```
 
 ## 四、把已有项目搬进来

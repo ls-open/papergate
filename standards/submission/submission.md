@@ -38,7 +38,7 @@ main                                      ← 单一分支：源稿与各期刊�
 
 导出技术命令由必备技能 `md-to-word-academic` 提供（`papergate.py export <稿件.md> -f <格式要求.txt> -o export/<目标>/<输出>.docx --pdf`）；具体排版与 `%%` 样式语法以 `md-to-word --guide` 为准。
 
-**核心自动核对项（`papergate.py check --stage submission`）**：
+**主要自动核对项（`papergate.py check --stage submission`；完整清单以 `check --list` 为准）**：
 
 | 检查项 | 核对内容 |
 |:-------|:---------|

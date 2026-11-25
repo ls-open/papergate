@@ -28,13 +28,13 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 工作阶段（写作/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
 
-### 1.1 文件的三类归属
+### 1.1 文件的四类归属
 
-框架对文件的校验强度，取决于它**是不是框架认识的**。三类：
+框架对文件的校验强度，取决于它**是不是框架认识的**。四类：
 
 | 类别 | 判据 | 典型位置 | 校验强度 |
 |:--|:--|:--|:--|
-| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`export/<目标>/` 的产物与日志、`results/`、`scripts/`、`export/<目标>/R<n>/` | **强**：关键物证位置错即 error（`artifact_contract`），内容格式由核心底线检查核对 |
+| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`references/notes/`、`results/`、`scripts/`、`export/<目标>/` 的产物与日志、`export/<目标>/R<n>/` | **强**：关键物证位置错即 error（`artifact_contract`），内容格式由核心底线检查核对 |
 | **项目自留** | 长期保留、框架不读不判 | 对标记录、答辩材料、方法论笔记——放 `write/` 的子目录或 `export/<目标>/` 内 | **弱**：不校验内容与命名；不进项目根层与 `write/` 根层 |
 | **技能工作区** | 技能运行时中间物，可重建 | `tmp/skills/<name>/` | 不校验，git 忽略 |
 | **临时** | 阶段性产物，可清理 | `tmp/` | 不校验，git 忽略 |
@@ -86,7 +86,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 
 > **关键要求**：所有技能脚本使用相对路径（`$SCRIPT_DIR/csl/` 这类），不依赖调用方的当前目录；凭据属于**用户级配置**，放 `~/.config/papergate/<技能名>.env`，不要放进技能目录——技能目录是 git 追踪的，会被分发出去。
 
-**技能清单（含统一 CLI 入口与触发条件）见 `AGENTS.md` 的技能索引**，本文件不重复。
+**技能清单由 `papergate.py skills` 实时生成**（调用方式见 `AGENTS.md §五`），本文件不重复。
 
 ---
 
@@ -96,7 +96,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 写作期确定性规则（frontmatter / 标题层级 / 禁止语法 / 图片存在与引用闭环 / 表格引用与数据源映射 / bib 闭合与防篡改 / 原始数据存档 / `csl:` 路径）**由 `papergate.py check --stage writing` 自动校验**。
 
 ### 4.2 可选能力与修订流程
-核心专注提供通用的社会科学底线校验与阶段路由；深度引文/叙事/数值审计协议，以及多轮返修脚本、Word 差异对比与投稿标签自动化校验，由**可插拔技能**按需提供（未安装对应技能时核心不强制介入，详见 `skills/README.md` 与 `standards/submission/submission.md §三`）。
+核心专注提供通用的学术底线校验与阶段路由；深度引文/叙事/数值审计协议，以及多轮返修脚本、Word 差异对比与投稿标签自动化校验，由**可插拔技能**按需提供（未安装对应技能时核心不强制介入，详见 `skills/README.md` 与 `standards/submission/submission.md §三`）。
 
 ### 4.3 Zotero 集合多项目隔离
 每个项目对应一个 Zotero 集合，在项目 `.papergate_config` 的 `[zotero]` section 配置 `collection_key`/`collection_name` 实现隔离。文献管理由技能提供；核心只读取配置并在未配置时提示。

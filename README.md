@@ -107,7 +107,7 @@ python3 tools/dist.py --dry-run      # 发布产物会复制哪些文件
 
 ## 参与
 
-最有用的三种贡献：报一条判错的检查、加一条带失败用例的检查、补一个学科的标准。
+最有用的三种贡献：报一条判错的检查、加一条带失败用例的检查、补一份学科参考范例（放 `examples/`，或做成技能）。
 流程和硬要求见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，版本记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## License

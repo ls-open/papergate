@@ -22,8 +22,6 @@
 └── paper-b/
 ```
 
-项目目录分为两类社会科学形态：含数据分析项目（含 `data/`、`processed/`、`scripts/`）与纯写作/理论项目（`new --no-data` 省略数据与脚本目录），完整清单见 `__PAPERGATE_DIR__/template/`；`review/` 为用户或外部审查技能按需使用的可选目录，核心不预建、也不规定或检查其内部结构。
-
 命令前缀：工作区根用 `__PAPERGATE_CMD__`，项目目录内用 `__PAPERGATE_PROJECT_CMD__`。
 
 ---
@@ -38,9 +36,9 @@
 | 阶段 | 文档 | 用途 |
 |:-----|:-----|:-----|
 | **随时** | `standards/system.md` | 体系结构说明（模块边界、通用规则、严重性坐标系、`tmp/` 归属）|
-| | `examples/academic-design.md` | 实证社科论文设计范式参考示例（非通用强制规范，按需阅读）|
+| | `examples/academic-design.md` | 学科写作范式参考示例（非强制，按需阅读）|
 | **写作** writing | `standards/writing/research-plan.md` | 研究方案指南（项目起点）|
-| | `standards/writing/data-flow.md` | 数据流与图表契约（`raw_data_archive` / `table_map.json` / 入库边界；`--no-data` 跳过数据检查）|
+| | `standards/writing/data-flow.md` | 数据流与图表契约（`raw_data_archive` / `table_map.json` / 入库边界；纯写作项目跳过）|
 | | `standards/writing/citation-standards.md` | 引用标准（正文语法、证据纪律、核心闭合底线与单笔记模型）|
 | **投稿** submission | `standards/submission/submission.md` | 投稿包准备、单源 Word 导出、多期刊管理 |
 | **修订** revision | `standards/submission/submission.md §三` + 可选技能 | 同一期刊修订（R&R）与被拒换刊重投SOP |
@@ -103,7 +101,7 @@ AI 改完代码或文档后及时提交。**`write/paper.md` 的提交必须等�
 
 ---
 
-## §五 技能索引
+## §五 技能使用与产出边界
 
 PaperGate 的技能放在 `<框架>/skills/` 与 `<项目>/skills/`，用 `skills` 命令查看与调用（清单由代码生成，不会漂）：
 
@@ -115,16 +113,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 
 任何带 `SKILL.md` 的目录都能放进 `<框架>/skills/<技能名>/` 或 `<项目>/skills/<技能名>/`；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `__PAPERGATE_DIR__/tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准。
 
-**技能产出边界**：技能会产出文件，但产物落在哪由目录契约定，技能只能认领、不能开辟；技能本身与核心检查完全解耦（不修改核心目录与既有配置结构即可插拔）。
-
-| 位置 | 放什么 | 是否进 git |
-|:--|:--|:--|
-| `tmp/skills/<技能名>/` | 技能默认输出；随便写 | 否（`tmp/` 已忽略） |
-| `write/`、`export/`、`references/`、`results/`、`review/` | 正式产物，只放**提升过**或技能约定保留的内容 | 是 |
-
-1. 外来技能默认只能写 `tmp/skills/<技能名>/`；
-2. `manifest.yaml` 的 `writes:` 只能声明上述产物区内的**具体子路径**（如 `review/<自定义子目录>/`）；外挂技能不得占用区根本身，越界直接加载失败（必备技能例外）；核心对 `review/` 不预建、不校验其内部命名；
-3. 要让未认领的临时技能产物进入正式目录，必须**显式提升**：复核 → 复制到 `write/`、`results/` 或 `export/` → 跑 `check`。
+**技能产出边界**：产物位置由目录契约定，技能只能认领、不能开辟。外来技能默认只写 `tmp/skills/<技能名>/`（不进 git）；`manifest.yaml` 的 `writes:` 只能声明 `write/`、`export/`、`references/`、`results/`、`review/<子目录>/` 内的**具体子路径**——区根留给核心与项目自留物，必备技能例外；临时产物要进正式目录，须复核、复制、跑 `check`。完整契约见 `skills/README.md §4.3`。
 
 ---
 
@@ -138,23 +127,18 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 项目状态 | `__PAPERGATE_PROJECT_CMD__ status [--json]`（阶段/状态/文献/论文/上次自检等）|
 | 工作区项目列表 | `__PAPERGATE_CMD__ list [--json]` |
 | 项目骨架对比 | `__PAPERGATE_CMD__ compare [<项目A> <项目B>]`（只列差异，不判对错）|
-| 技能清单 | `__PAPERGATE_PROJECT_CMD__ skills` |
-| 技能扩展命令 | `__PAPERGATE_PROJECT_CMD__ skills <name>`（查看已安装技能提供的命令，如导出/文献等）|
+| 技能清单与命令 | `__PAPERGATE_PROJECT_CMD__ skills [<name> [--full]]`（无参数列出技能；带名字看命令与说明；`--full` 打完整说明）|
 | 体系自检 | `__PAPERGATE_PROJECT_CMD__ check`（`--all` 全量；全量异常见 `results/diagnostics/papergate_check.json`）|
 | 自检问题先修再进 | `check --stage writing`（看全部）→ `--fixable` / `--severity <级别>` / `--priority required` → `--fix` |
 | 框架自检 | `cd __PAPERGATE_DIR__ && python3 papergate.py check --framework` |
 | 检查项权威清单 | `check --list`（含技能贡献的检查项）|
-| 仿真项目（演示/测试）| `__PAPERGATE_DIR__/tests/fixtures/demo_project*`，说明见 `tests/README.md` |
-| 框架测试 | `cd __PAPERGATE_DIR__ && python3 -m pytest -q` |
 | 产物定稿留档 | `__PAPERGATE_PROJECT_CMD__ record [--all \| <产物路径>]`（封存环境与产物，消除过期提示）|
 | 字数统计 | `__PAPERGATE_PROJECT_CMD__ wordcount [--json]` |
 | 提交格式钩子 | `__PAPERGATE_PROJECT_CMD__ hooks install`（格式校验/暂存区门卫/测试守卫；状态：`hooks status`）|
-| 笔记结构化读取 | `__PAPERGATE_PROJECT_CMD__ note list [--has-excerpt\|--no-excerpt\|--full]`；`note show <citekey> [--section 要点\|摘录\|全文\|边界]`；`note find "<query>" [--scope 摘录\|要点\|全文]`；`note excerpt <citekey> [--locator "p.12"]`；`note full <citekey> (--page N \| --around "<query>") [--chars N]`；`note audit <citekey>`；`note locate <citekey> --quote "..."` |
-| 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> [-f <格式要求.txt>] [-o <输出.docx>]`（默认输出：配置了 `[submission] active` 时 `export/<目标>/<稿件名>.docx`，否则 `export/<稿件名>.docx`；格式要求取同目录唯一 `.txt`；`--pdf` 出抽查件）|
-| 从参考 docx 反推格式要求 | `md-to-word-template <参考.docx> -o <草稿.txt>`（末尾列「需人工确认」项，逐条核对）|
-| 查导出能力与写法 | `md-to-word --guide` / `md-to-word --contract` |
+| 笔记结构化读取 | `__PAPERGATE_PROJECT_CMD__ note <子命令>`（list / show / find / excerpt / full / audit / locate；参数见 `note --help`）|
+| 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> [-f <格式要求.txt>] [-o <输出.docx>] [--pdf]`（默认落点与格式要求取法见 `standards/submission/submission.md §二`）|
+| 导出配套工具 | `md-to-word-template <参考.docx> -o <草稿.txt>`（反推格式要求）；`md-to-word --guide` / `--contract`（引擎手册与格式词表）|
 | citekey 同步 | `__PAPERGATE_PROJECT_CMD__ rename`（默认 dry-run，`--apply` 执行）|
-| 发布产物导出 | `cd __PAPERGATE_DIR__ && python3 tools/dist.py [--with-tests]` |
 | 新项目创建 | `__PAPERGATE_CMD__ new <项目名> [--no-data]`（工作区 git + 自检；纯写作项目加 `--no-data`；脚手架标准见 `framework/project-setup.md`）|
 | 项目移除 | `__PAPERGATE_CMD__ remove <项目名>`（默认干跑；`--apply` 执行）|
 
@@ -166,7 +150,7 @@ AI 在执行操作时遵循以下准则：
 
 1. **内置工具优先**：框架自带学术全流程工具链（`lit` / `export` / `check` 等），应 100% 优先调用；技能提供的能力先跑 `skills` 确认已装再调用。
 2. **`.bib` 来源由文献技能负责**：安装了 `literature-manager` 时，`write/references.bib` 是单向同步的编译产物，默认不手改；文献增删改在文献库操作后同步。bib 由 Git 跟踪，误改可 `git checkout -- <bib>` 恢复。
-3. **笔记一律用 `note` 工具读取，不直接读 md**：先 `note list` 看有哪些笔记与结构，`note show <citekey>` 取要点/摘录/边界，`note find "<query>"` 跨库定位，`note full <citekey> --page N` 或 `--around "…"` 取全文窗口；旧全文无页码时用 `note locate --quote "…"` 定位。严禁全量读取笔记 md。
+3. **笔记一律用 `note` 工具读取，不直接读 md**：先 `note list` 看有哪些笔记与结构，`note show <citekey>` 取要点/摘录/适用边界，`note find "<query>"` 跨库定位，`note full <citekey> --page N` 或 `--around "…"` 取全文窗口；旧全文无页码时用 `note locate --quote "…"` 定位。严禁全量读取笔记 md。
 4. **跨目录命令用绝对路径**：一律写 `cd <绝对路径> && <命令>`，或直接给绝对路径。
 5. **产物留档（`record`）触发时机**：当论文数值已写入正文定稿，或仅对脚本做了注释、排版、日志微调导致 `check` 提示脚本变更时，确认数据源与核心算法未变后，直接运行 `record` 留档备查以消除虚警，不盲目重跑管线。
 
@@ -196,7 +180,4 @@ AI 在执行操作时遵循以下准则：
 | 一次性任务简报 / 提示词 | 同样进 `tmp/`，不单列文件夹 |
 | git 备份 / bundle | **禁止进 `tmp/`**，放单独 `backups/` 或外置 |
 
-规则：
-1. 所有 `tmp/` 由根目录 `.gitignore` 统一排除，不进版本控制。
-2. 清理是**阶段性**的（一个工作阶段结束后统一清），不把 `tmp/` 当永久存档，也不放正式产物。
-3. 不确定某文件是否临时 → 默认进对应项目 `tmp/`，不要丢在仓库根目录未跟踪。
+所有 `tmp/` 由根目录 `.gitignore` 统一排除；清理是**阶段性**的，不放永久存档或正式产物；不确定是否临时，就进对应项目 `tmp/`，不要丢在仓库根目录未跟踪。

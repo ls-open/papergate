@@ -81,7 +81,7 @@
 ```
 papergate/
 ├── .github/workflows/      ← CI
-├── examples/               ← demo-paper（可跑 check 的示例项目）
+├── examples/               ← demo-paper（可跑 check）+ 学科写作范例
 ├── papergate.py            ← 统一入口（COMMANDS 转发到 tools/ 脚本与 skills/ 技能）
 ├── framework/             ← 🅰️ 框架设计与维护（project-setup / philosophy）
 ├── standards/             ← 🅱️ 核心标准（writing/submission，清单见 system.md）
@@ -186,11 +186,11 @@ action_items: [{error, severity, priority, instruction, action:{type, target}}]
 
 ### 3.5 框架自检模式（--framework）
 
-框架仓库本身没有 `.papergate_config`，普通 `check` 入口会拒绝。`--framework`（或自动识别：
+框架仓库本身没有 `.papergate_config`，项目上下文不适用。`--framework`（或在框架根自动识别：
 cwd/祖先目录同时含 `tools/check.py` 与 `VERSION`）以「无配置全 fallback + `papergate_dir=root`」
 构造上下文，只跑 `FRAMEWORK_CHECK_KEYS`（框架专属检查 + 中性检查），跳过项目向检查
 （papergate_config / top_dirs / gitignore / gitattributes / bib_not_ignored / hardcoded_paths）；
-默认不落盘（`--json` / `--save-to`）。
+`--all` / `--stage` 会被忽略（模式固定），默认不落盘（`--json` / `--save-to`）。
 
 ---
 
