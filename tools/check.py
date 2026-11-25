@@ -390,7 +390,7 @@ def main():
     parser.add_argument("--quiet", action="store_true", help="只输出错误，不输出 OK 项")
     parser.add_argument("--progress", action="store_true", help="显示进度指示")
     parser.add_argument("--save-to", type=str, default=None,
-                        help="额外保存一份到指定路径（如 review/sessions/R3_xxx/papergate_check.json）")
+                        help="额外保存一份到指定路径（如 tmp/skills/<技能>/papergate_check.json）")
     parser.add_argument("--fix", action="store_true",
                         help="AI-native：自动执行 type=auto 的 action_items，修复后重跑验证")
     parser.add_argument("--severity", type=str, default=None,

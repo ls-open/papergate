@@ -186,8 +186,8 @@ def check_top_dirs(ctx, ) -> CheckResult:
         }
         # 项目自留路径（[project] extra_paths）：框架不认识、但项目长期保留的东西。
         # 只按根层第一段匹配——声明 `notes/` 即允许根层那个目录，声明 `NOTES.md` 即
-        # 允许那个文件。这是「结构即契约」的唯一逃生阀，不鼓励滥用：review/、
-        # write/ 子目录、export/<目标>/ 内的自留物本来就无需登记。
+        # 允许那个文件。这是「结构即契约」的唯一逃生阀，不鼓励滥用：
+        # `write/` 子目录、`export/<目标>/` 内的自留物本来就无需登记。
         extra_roots = {(p.split("/")[0]) for p in ctx.project_config.get("extra_paths", []) if p}
         allowed |= {name for name in extra_roots if not Path(name).suffix}
         for d in sorted(ctx.root_dir.iterdir()) if ctx.root_dir.exists() else []:

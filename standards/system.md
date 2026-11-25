@@ -18,11 +18,11 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 **两方向分块**（按"处理对象"在物理目录层完全分离）：
 
 - **框架侧**（改 framework 才读）：`papergate/framework/` + `papergate/tools/` + `papergate/tests/` + `ARCHITECTURE.md`
-- **论文侧**（处理论文才读）：`papergate/standards/`（核心分 `writing/`、`submission/`）+ `papergate/skills/` + 项目内 `write/` / `export/` / `references/` / `review/` / `scripts/` / `data/` / `processed/` / `results/` / `tmp/`
+- **论文侧**（处理论文才读）：`papergate/standards/`（核心分 `writing/`、`submission/`）+ `papergate/skills/` + 项目内 `write/` / `export/` / `references/` / `scripts/` / `data/` / `processed/` / `results/` / `tmp/`
 
 > **`write/` 与 `export/` 的分界**：前者是「写什么」（唯一源稿、bib、csl、研究方案），后者是「交什么」（每次投稿的全部：产物、要求存档、生成日志、该包的返修轮次）。换刊改投时整包归档，返修记录跟着走。
 
-> **`review/` 放什么**：审查证据与审查相关的项目自留材料。框架唯一读取的是技能生成的 `review/sessions/<会话>/`（只核对目录命名，不设轮次门禁）；旧式审计报告、对标记录等项目自留材料可以放这里，但不进项目根层。**定案的返修材料跟着投稿包走**（`export/<目标>/R<n>/history/`），不要在 `review/` 与投稿包各留一份。审查协议与标准随 `review-audit` 技能，核心不提供审查标准。
+> **关于审查目录（可选）**：核心模板不再预建 `review/`；审查能力由外部审查技能提供（未安装技能时 `check --stage review` 显示「未启用」）。若所安装的审查技能在 `manifest.yaml` 中声明了 `writes: review/sessions/`，核心才据此识别其会话目录，**核心本身不内置审查标准、也不预建该目录**。定案的返修材料跟着投稿包走（`export/<目标>/R<n>/history/`），不要在多处重复留档。
 
 `tmp/` 是临时文件收容所（`.gitignore` 排除），按需创建，模板不预建。**改 framework 代码前先读 `ARCHITECTURE.md`**（模块边界/调用关系/关键机制）。
 
@@ -34,8 +34,8 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 | 类别 | 判据 | 典型位置 | 校验强度 |
 |:--|:--|:--|:--|
-| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`export/<目标>/` 的产物与要求存档、`results/`、`scripts/`、`review/sessions/`、`export/<目标>/R<n>/` | **强**：位置错即 error（`artifact_contract`），内容格式有专门检查 |
-| **项目自留** | 长期保留、框架不读不判 | 对标记录、答辩材料、方法论笔记、过程审计——放 `review/`、`write/` 的子目录、`export/<目标>/` 内 | **弱**：不校验内容与命名；不进项目根层与 `write/` 根层 |
+| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`export/<目标>/` 的产物与要求存档、`results/`、`scripts/`、`export/<目标>/R<n>/` | **强**：关键物证位置错即 error（`artifact_contract`），内容格式有专门检查 |
+| **项目自留** | 长期保留、框架不读不判 | 对标记录、答辩材料、方法论笔记——放 `write/` 的子目录或 `export/<目标>/` 内 | **弱**：不校验内容与命名；不进项目根层与 `write/` 根层 |
 | **技能工作区** | 技能运行时中间物，可重建 | `tmp/skills/<name>/` | 不校验，git 忽略 |
 | **临时** | 阶段性产物，可清理 | `tmp/` | 不校验，git 忽略 |
 
@@ -50,7 +50,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 extra_paths = notes/, write/notes.md
 ```
 
-框架按根层第一段放行（`notes/` 放行根层那个目录，`write/notes.md` 放行 write 根层那个文件）。**这是唯一为「未注册文件」开的配置，不当万能豁免用**——多数自留物放 `review/` 或 `write/` 子目录即可，无需声明。
+框架按根层第一段放行（`notes/` 放行根层那个目录，`write/notes.md` 放行 write 根层那个文件）。**这是唯一为「未注册文件」开的配置，不当万能豁免用**——多数自留物放 `write/` 子目录或 `export/<目标>/` 即可，无需声明。
 
 **注册物的反向约束不因自留区放松**：名为 `paper.md` / `research-plan.md` / `response_letter.md` / `revision.json` / `journal_letter.*` / `submission_requirements.md` / `generation_log.md` 的文件一旦存在，必须落在契约位置；放错地方不是「没检查到」，而是 `artifact_contract` 的 error。
 

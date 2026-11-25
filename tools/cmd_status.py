@@ -26,8 +26,8 @@ from lib_config import (
 def _apply_skill_status(project_root: Path, status_info: dict, report=None) -> dict:
     """把已装技能的状态补充钩子合进 status_info。
 
-    核心只判粗阶段（有 review/ 目录 → 审查期）；审查目录内部怎么解读属于技能知识，
-    不该写进核心的 detect_status。技能没装就用核心的粗判定，不报错。
+    核心只判粗阶段（如配置声明 `stage = review` 或外部技能目录 `review/sessions/` 非空 → 审查期）；
+    审查内部进度怎么解读属于技能知识，不该写进核心的 detect_status。技能没装就用核心的粗判定，不报错。
     """
     from skill_loader import load_entry_function
 

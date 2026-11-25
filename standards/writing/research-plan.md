@@ -28,7 +28,7 @@
 |:--|:--|
 | 结果数值表、图表清单、章节结构索引 | 正文与 `results/`（`manifest.json`、`table_map.json`、README） |
 | 导出格式、学校模板、交稿清单 | `export/<目标>/submission_requirements.md` |
-| 审查过程与逐条意见 | `review/sessions/` 与 git 历史 |
+| 审查过程与逐条意见 | 外部审查技能记录（若已安装）与 git 历史 |
 | 一次性排查、校订明细 | git 历史 |
 | 答辩与外审问答 | `write/defense/` |
 

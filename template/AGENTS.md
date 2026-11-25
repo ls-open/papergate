@@ -20,7 +20,7 @@
 └── paper-b/
 ```
 
-项目目录还包含 `data/`、`processed/`、`scripts/`、`review/` 等，完整清单见 `__PAPERGATE_DIR__/template/`。
+项目目录还包含 `data/`、`processed/`、`scripts/`（纯写作项目可用 `new --no-data` 省略）等，完整清单见 `__PAPERGATE_DIR__/template/`；`review/` 为外部审查技能按需使用的可选目录，模板不再预建。
 
 命令前缀：工作区根用 `__PAPERGATE_CMD__`，项目目录内用 `__PAPERGATE_PROJECT_CMD__`。
 
@@ -36,7 +36,7 @@
 | 阶段 | 文档 | 用途 |
 |:-----|:-----|:-----|
 | **随时** | `standards/system.md` | 体系结构说明（模块边界、通用规则、严重性坐标系、`tmp/` 归属）|
-| | `standards/academic-design.md` | 学术论文高级设计范式与审美指南（架构动线/样本/话语/图表/引文）|
+| | `examples/academic-design.md` | 实证社科论文设计范式参考示例（非通用强制规范，按需阅读）|
 | **写作** writing | `standards/writing/research-plan.md` | 研究方案指南（项目起点）|
 | | `standards/writing/data-flow.md` | 数据流与分析脚本规范（含**原始数据存档**门禁与**入库边界**：git 只放原始事实与论文物证）|
 | | `standards/writing/citation-standards.md` | 引用标准（A/B/C 等级、密度基准、语境匹配）——**引用类判决的唯一权威** |
@@ -118,7 +118,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 位置 | 放什么 | 是否进 git |
 |:--|:--|:--|
 | `tmp/skills/<技能名>/` | 技能默认输出；随便写 | 否（`tmp/` 已忽略） |
-| `write/`、`export/`、`references/`、`results/`、`review/` | 正式产物，只放**提升过**的内容 | 是 |
+| `write/`、`export/`、`references/`、`results/`（及技能按需声明的 `review/`） | 正式产物，只放**提升过**的内容 | 是 |
 
 1. 外来技能默认只能写 `tmp/skills/<技能名>/`；
 2. `manifest.yaml` 的 `writes:` 只能声明上述产物区内的**具体子路径**（如 `review/sessions/`）；外挂技能不得占用区根本身，越界直接加载失败（必备技能例外）；
