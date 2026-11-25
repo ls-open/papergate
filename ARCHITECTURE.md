@@ -58,7 +58,7 @@
 | ⑦ 任意技能 | 可选 | 任何带 `SKILL.md` 的技能目录，可声明命令与检查项，产物按约定放对应目录 | 不出现在 `skills` 列表 |
 
 **必备 ≠ 内置**：⑤⑥ 仍住 `skills/`、仍可被替换实现，只是不允许缺席——判据是「核心检查读不读
-它产出的东西」，不是「它重不重要」。名单与缺失行为见 [`skills/README.md` §4.4](skills/README.md)。
+它产出的东西」，不是「它重不重要」。名单与缺失行为见 [`skills/README.md` §4.5](skills/README.md)。
 
 **技能能贡献什么**：`commands` / `checks` / `status` / `writes` 四项，字段语义与接线规则见
 [`skills/README.md` §四](skills/README.md)。

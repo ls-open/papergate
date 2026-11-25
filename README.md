@@ -63,7 +63,7 @@ pip install -e "papergate[all]"    # 连导出、文献管理、Word 对比一�
 
 ## 核心与技能的分界
 
-**核心不在，项目开不了工；技能不在，开得了工，只是少一块能力。**判据是核心检查读不读技能产物：读的是**必备**（缺了报 error），否则为**可选**（缺了显示「未启用」）。分界见 [`framework/philosophy.md` §三](framework/philosophy.md)，必备名单与缺失行为见 [`skills/README.md` §4.4](skills/README.md)。
+**核心不在，项目开不了工；技能不在，开得了工，只是少一块能力。**判据是核心检查读不读技能产物：读的是**必备**（缺了报 error），否则为**可选**（缺了就没有对应命令/检查，不影响核心）。分界见 [`framework/philosophy.md` §三](framework/philosophy.md)，必备名单与缺失行为见 [`skills/README.md` §4.5](skills/README.md)。
 
 ---
 
