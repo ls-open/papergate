@@ -1,5 +1,26 @@
 # 更新记录
 
+## 未发布 — 2026-11-25
+
+### 架构与模块化
+
+- **框架自检与生命周期拆解**：框架自身校验拆入 `tools/check_framework.py`，阶段状态机与修订判据拆入 `tools/lib_lifecycle.py`（`lib_config.py` 保留兼容重导出）
+- **配置解析与正文读取收敛**：统一 `_read_config_parser` 入口，`ProjectContext.read_paper()` / `read_paper(ctx)` 缓存减少多检查重复 IO
+- **独立仓钩子适配**：`tools/git-hooks/pre-commit` 与 `pre-push` 适配框架独立仓库与工作区仓库两种路径
+
+### 精简与去耦
+
+- **去除 `review/` 预建契约**：删除 `template/review/.gitkeep`，`review` 不再在新建项目时预建或纳入目录强制契约；`check_top_dirs` 对齐 `has_data` / `has_scripts` 开关
+- **`new --no-data`**：支持创建纯写作/理论项目（跳过 `data/` / `processed/` / `scripts/` 并关闭对应数据检查）
+- **精简 `note` 与移除孤儿 `gist` 机制**：移除 `note --at/--abstract/--list/--search` 旧低层参数模式及无消费方的笔记节摘要（`gist`）解析与统计逻辑
+- **学科范式与私有技能引用解耦**：`academic-design.md` 移入 `examples/` 作为实证社科领域参考范例；清理公开标准与模板中对 `review-audit` 的直接引用
+
+### 修复与文档对齐
+
+- 对齐隐藏目录过滤、`check --list` 修订期分组展示、审查门禁警告透传、内建命令表同步
+- 修正 `note-guide.md`、`project-setup.md`、`CLAIMS.md`、`tests/fixtures/README.md`、`CONTRIBUTING.md`、`md-to-word-academic/SKILL.md` 中的过时描述
+- 为 `examples/demo-paper` 的 15 篇示例笔记补齐 `## 摘录`，实现写作与引用检查 0 error / 0 warning
+
 ## 1.1.0 — 2026-11-23
 
 ### 单源稿与投稿包（破坏性变更）

@@ -3,6 +3,11 @@ title: "Merge Conflicts and Their Cost"
 source: "Software Practice and Experience"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：冲突带来的返工成本随并发度上升，且集中在少数区域。
+  > 冲突带来的返工成本随并发度上升，且集中在少数区域。
+
 ## 全文
 
 页码：未标（旧转录）

@@ -3,6 +3,11 @@ title: "Batch Size and Review Turnaround in Open Projects"
 source: "Empirical Software Engineering"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：批次越大，单条修订等待批次关闭的时间越长。
+  > 批次越大，单条修订等待批次关闭的时间越长。
+
 ## 全文
 
 页码：未标（旧转录）

@@ -3,6 +3,11 @@ title: "Measuring End-to-End Document Latency"
 source: "Journal of Information Systems"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：端到端文档时延应以“编辑到批准”的区间为口径。
+  > 端到端文档时延应以“编辑到批准”的区间为口径。
+
 ## 全文
 
 页码：未标（旧转录）

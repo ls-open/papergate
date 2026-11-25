@@ -3,6 +3,11 @@ title: "Performance Modeling of Service Systems"
 source: "Northfield Press"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：批量服务系统的有效服务时间取决于批次大小与固定开销。
+  > 批量服务系统的有效服务时间取决于批次大小与固定开销。
+
 ## 全文
 
 页码：未标（旧转录）

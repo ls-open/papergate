@@ -3,6 +3,11 @@ title: "Measuring Throughput in Parallel Editing Workflows"
 source: "Proceedings of the Symposium on Group Work"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：把吞吐定义为单位时间内被批准的修订数，而非被写入的字数。
+  > 把吞吐定义为单位时间内被批准的修订数，而非被写入的字数。
+
 ## 全文
 
 页码：未标（旧转录）

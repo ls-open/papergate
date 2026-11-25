@@ -3,6 +3,11 @@ title: "Document Versioning Under Concurrent Authorship"
 source: "Journal of Documentation"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：版本历史在多人同时写作时容易出现分叉，需要显式合并。
+  > 版本历史在多人同时写作时容易出现分叉，需要显式合并。
+
 ## 全文
 
 页码：未标（旧转录）

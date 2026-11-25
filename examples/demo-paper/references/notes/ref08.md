@@ -3,6 +3,11 @@ title: "A Note on Queue Length and Waiting Time"
 source: "Operations Research Letters"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：利特尔法则把系统内修订数、到达率与停留时间联系起来。
+  > 利特尔法则把系统内修订数、到达率与停留时间联系起来。
+
 ## 全文
 
 页码：未标（旧转录）

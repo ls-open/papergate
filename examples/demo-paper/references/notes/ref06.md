@@ -3,6 +3,11 @@ title: "The Review Queue as a Bottleneck in Software Teams"
 source: "Proceedings of the Conference on Computer-Supported Cooperative Work"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：多个团队的实测显示，评审队列而非编码速度决定交付周期。
+  > 多个团队的实测显示，评审队列而非编码速度决定交付周期。
+
 ## 全文
 
 页码：未标（旧转录）

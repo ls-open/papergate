@@ -3,6 +3,11 @@ title: "Reviewer Assignment Under Capacity Constraints"
 source: "Decision Support Systems"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：评审人分配规则直接影响队列长度与平均等待时间。
+  > 评审人分配规则直接影响队列长度与平均等待时间。
+
 ## 全文
 
 页码：未标（旧转录）

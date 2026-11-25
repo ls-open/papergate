@@ -3,6 +3,11 @@ title: "Asynchronous Collaboration in Shared Editors"
 source: "Computer Supported Cooperative Work"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：异步协作改变了团队的协调节奏，也放大了等待的可见性。
+  > 异步协作改变了团队的协调节奏，也放大了等待的可见性。
+
 ## 全文
 
 页码：未标（旧转录）

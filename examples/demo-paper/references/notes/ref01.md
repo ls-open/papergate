@@ -3,6 +3,11 @@ title: "Coordination Costs in Distributed Document Work"
 source: "Journal of Collaborative Systems"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：协调成本随并行编辑者数量上升，且难以从总交付时间中单独剥离。
+  > 协调成本随并行编辑者数量上升，且难以从总交付时间中单独剥离。
+
 ## 全文
 
 页码：未标（旧转录）

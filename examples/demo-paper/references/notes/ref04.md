@@ -3,6 +3,11 @@ title: "Convergence Properties of Concurrent Edit Histories"
 source: "Transactions on Office Systems"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：并发编辑只有在合并规则确定的条件下才能收敛到唯一文档状态。
+  > 并发编辑只有在合并规则确定的条件下才能收敛到唯一文档状态。
+
 ## 全文
 
 页码：未标（旧转录）

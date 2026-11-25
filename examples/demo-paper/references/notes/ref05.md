@@ -3,6 +3,11 @@ title: "Replicated Document State Without Central Coordination"
 source: "Distributed Computing"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：去中心化副本可以保持一致，但一致性协议不解决审批延迟。
+  > 去中心化副本可以保持一致，但一致性协议不解决审批延迟。
+
 ## 全文
 
 页码：未标（旧转录）

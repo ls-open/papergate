@@ -3,6 +3,11 @@ title: "Waiting for Approval: A Field Study of Review Queues"
 source: "Information Systems Research"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：修订在评审队列中的等待时长通常超过撰写时长本身。
+  > 修订在评审队列中的等待时长通常超过撰写时长本身。
+
 ## 全文
 
 页码：未标（旧转录）

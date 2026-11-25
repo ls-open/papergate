@@ -3,6 +3,11 @@ title: "Latency in Asynchronous Review"
 source: "Information Management"
 ---
 
+## 摘录
+
+- **p.1**｜源侧命题：把撰写延迟与评审延迟分开测量，才能判断真正的瓶颈。
+  > 把撰写延迟与评审延迟分开测量，才能判断真正的瓶颈。
+
 ## 全文
 
 页码：未标（旧转录）
