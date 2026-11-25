@@ -97,7 +97,7 @@ def page_quality_hints(metas):
     """按页给出两类清单，不做自动多模型路由。
 
     - must：影响正文/表格可信度，建议直读核对；
-    - optional：公式/图片内文字，只有笔记确实需要该公式时才读（正文通常已有文字说明）。
+    - optional：公式/图片内文字，需要时再读。
     """
     must, optional = {}, {}
     for i, meta in enumerate(metas, 1):
@@ -141,7 +141,7 @@ def main():
     if optional:
         shown = "、".join(f"p{n}" for n in list(optional)[:10])
         more = f" 等 {len(optional)} 页" if len(optional) > 10 else ""
-        logger.info(f"公式/图片内文字：{shown}{more}；需要公式时再直读，正文通常已有文字说明")
+        logger.info(f"公式/图片内文字：{shown}{more}；需要时直读")
 
     out_name = os.path.splitext(os.path.basename(args.pdf))[0] + ".md"
     os.makedirs(args.output, exist_ok=True)
