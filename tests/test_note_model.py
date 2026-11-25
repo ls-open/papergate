@@ -72,26 +72,6 @@ class TestDetermineEvidenceLevelNewModel(unittest.TestCase):
         self.assertEqual(self._level(body), ("full", "excerpt p.3"))
 
 
-class TestDetermineEvidenceLevelLegacy(unittest.TestCase):
-    def test_legacy_evidence_card_pdf_is_full(self):
-        info = {"note_type": "evidence_card", "generated_by": "card_extract",
-                "source_kind": "pdf"}
-        self.assertEqual(lib_notes.determine_evidence_level(False, info),
-                         ("full", "evidence card from pdf"))
-
-    def test_legacy_concept_note_is_partial(self):
-        info = {"note_type": "concept_note", "generated_by": "ai_summary",
-                "source_kind": ""}
-        self.assertEqual(lib_notes.determine_evidence_level(False, info),
-                         ("partial", "concept note (AI summary, not original text)"))
-
-    def test_legacy_full_text_is_full(self):
-        info = {"note_type": "full_text", "generated_by": "pdf_extract",
-                "source_kind": ""}
-        self.assertEqual(lib_notes.determine_evidence_level(False, info),
-                         ("full", "full note available"))
-
-
 class TestBuildNotesIndex(unittest.TestCase):
     def test_new_format_analysis_is_indexed(self):
         tmp = _copy_fixture()
@@ -101,7 +81,6 @@ class TestBuildNotesIndex(unittest.TestCase):
                 _note("## 要点\n概述。\n## 摘录\n- **p.12**｜源命题：甲\n  > 原文。\n"),
                 encoding="utf-8")
             idx = lib_notes.build_notes_index(tmp / "references" / "notes", tmp)
-            self.assertEqual(idx["Smith2020"]["note_type"], "")
             self.assertTrue(idx["Smith2020"]["has_points"])
             self.assertEqual([e["loc"] for e in idx["Smith2020"]["excerpts"]], ["p.12"])
             self.assertEqual(idx["Smith2020"]["full_excerpt_locs"], ["p.12"])

@@ -40,9 +40,7 @@ source: "作者 (年). 题. 刊."  # 可选，人可读著录
 ```
 
 
-字符串字段一律双引号；`title` 会与 bib 标题比对。旧格式字段
-（`citekey`/`note_type`/`generated_by`/`source_kind`/`source_words`/
-`generated_at`/`lang`）迁移期仍接受，不再必填，新笔记不必写。
+`title` 会与 bib 标题比对（唯一必填；`doi` / `source` 可选，YAML 合法写法均接受）。
 
 ## 三、 摘录条目
 摘录是**源侧原文的池子**，逐条追加，只增不改：
@@ -106,8 +104,5 @@ python3 ../papergate/papergate.py note find "关键词" --scope 摘录          
 归档目录与 `notes/` 平级，不在 `notes/` 下——检查与 `prune` 只扫
 `references/notes/`，归档笔记不会被误报为孤儿或未引用。
 
-归档笔记日后要重新引用，先按本规范迁移为新格式，再移回 `references/notes/`。
+归档笔记日后要重新引用，移回 `references/notes/` 即可。
 覆盖率与证据统计只按活跃（被引）笔记算，不把归档数量计入分母。
-
-迁移期旧格式照常可用（`note_type`/`generated_by`/`source_kind` 仍被识别），
-旧笔记不会因此报 error；一次性迁移由专门的迁移流程处理。

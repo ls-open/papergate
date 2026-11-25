@@ -430,59 +430,15 @@ class TestNotesFrontmatter(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_bad_bare_string_values_fail(self):
-        # 引号风格统一：字符串字段裸值（如 note_type: full_text）必须报错
+    def test_unquoted_yaml_strings_and_custom_fields_pass(self):
+        # 放宽格式洁癖：合法 YAML 裸字符串与自定义字段不应阻塞写作
         tmp = _copy_fixture()
         try:
             _clear_notes(tmp)
-            note = (_NOTE_GOOD.replace('note_type: "full_text"', "note_type: full_text")
-                              .replace('generated_by: "pdf_extract"', "generated_by: vlm_ocr")
-                              .replace('citekey: "Good2020"', "citekey: Good2020"))
+            note = "---\ntitle: Plain Title\ntags: [demo]\n---\n\n## 要点\n概述。\n"
             (tmp / "references" / "notes" / "Good2020.md").write_text(note, encoding="utf-8")
             cr = check.check_notes_frontmatter(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "裸字符串字段必须报错（引号风格统一）")
-            self.assertTrue(any("引号" in e["message"] for e in cr.error_items),
-                            f"报错应指出引号风格问题: {cr.error_items}")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_unknown_field_fails(self):
-        # frontmatter 只放通用字段：abstract/keywords 等非通用字段必须报错
-        tmp = _copy_fixture()
-        try:
-            _clear_notes(tmp)
-            note = _NOTE_GOOD.replace(
-                "---\n",
-                '---\nabstract: "legacy abstract"\nkeywords: "a, b"\n',
-                1,
-            )
-            (tmp / "references" / "notes" / "Good2020.md").write_text(note, encoding="utf-8")
-            cr = check.check_notes_frontmatter(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "未知字段必须报错")
-            self.assertTrue(
-                any("未知字段" in e["message"] for e in cr.error_items),
-                f"报错应指出未知字段: {cr.error_items}",
-            )
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_field_order_fails(self):
-        # 字段顺序统一：必须按标准模板 title/source/citekey/doi/note_type/... 排列
-        tmp = _copy_fixture()
-        try:
-            _clear_notes(tmp)
-            note = _NOTE_GOOD.replace(
-                'citekey: "Good2020"\n',
-                'doi: "10.1/abc"\ncitekey: "Good2020"\n',
-                1,
-            )
-            (tmp / "references" / "notes" / "Good2020.md").write_text(note, encoding="utf-8")
-            cr = check.check_notes_frontmatter(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "字段顺序偏离必须报错")
-            self.assertTrue(
-                any("顺序" in e["message"] for e in cr.error_items),
-                f"报错应指出字段顺序问题: {cr.error_items}",
-            )
+            self.assertEqual(cr.error_items, [], f"合法 YAML 不应报错: {cr.error_items}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -684,19 +640,6 @@ class TestEvidenceLevel(unittest.TestCase):
         ctx = _ctx_for(tmp)
         cr = check.check_evidence_level(ctx)
         self.assertEqual(cr.warning_items, [], f"有 abstract + 带摘录笔记不应告警: {cr.warning_items}")
-
-    def test_deprecated_pdf_ocr_warns_not_errors(self):
-        # 旧格式取值手误：迁移期给 warning，不再阻塞
-        tmp = _copy_fixture()
-        (tmp / "write" / "references.bib").write_text(_BIB_ABSTRACT, encoding="utf-8")
-        _clear_notes(tmp)
-        note = _NOTE_FULL.replace('generated_by: "pdf_extract"', 'generated_by: "pdf_ocr"')
-        (tmp / "references" / "notes" / "Smith2020.md").write_text(note, encoding="utf-8")
-        ctx = _ctx_for(tmp)
-        cr = check.check_notes_frontmatter(ctx)
-        self.assertEqual(cr.error_items, [], f"pdf_ocr 迁移期不应阻塞: {cr.error_items}")
-        self.assertTrue(any("pdf_ocr" in w["message"] for w in cr.warning_items),
-                        f"pdf_ocr 应给 warning: {cr.warning_items}")
 
     def test_bad_no_abstract_no_note_warns(self):
         tmp = _copy_fixture()
@@ -1091,43 +1034,6 @@ class TestCitationDensity(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-class TestNotesFrontmatterReverseFixes(unittest.TestCase):
-    def test_bad_ai_cognitive_warns_not_errors(self):
-        # 旧格式取值手误：迁移期给 warning，不阻塞
-        tmp = _copy_fixture()
-        try:
-            _clear_notes(tmp)
-            note = (
-                "---\n"
-                'title: "Cognitive Note"\n'
-                'source: "Smith2020"\n'
-                'citekey: "Cog2020"\n'
-                'note_type: "full_text"\n'
-                'generated_by: "ai_cognitive"\n'
-                "---\n"
-                "AI 认知合成笔记正文。\n"
-            )
-            (tmp / "references" / "notes" / "Cog2020.md").write_text(note, encoding="utf-8")
-            ctx = _ctx_for(tmp)
-            cr = check.check_notes_frontmatter(ctx)
-            self.assertEqual(cr.error_items, [], f"迁移期不应阻塞: {cr.error_items}")
-            self.assertTrue(any("ai_cognitive" in w["message"] for w in cr.warning_items),
-                            f"warning 应指出 ai_cognitive 非法: {cr.warning_items}")
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_deprecated_pdf_ocr_full_text_warns_not_errors(self):
-        tmp = _copy_fixture()
-        try:
-            _clear_notes(tmp)
-            note = _NOTE_GOOD.replace('generated_by: "pdf_extract"', 'generated_by: "pdf_ocr"')
-            (tmp / "references" / "notes" / "Good2020.md").write_text(note, encoding="utf-8")
-            cr = check.check_notes_frontmatter(_ctx_for(tmp))
-            self.assertEqual(cr.error_items, [], f"pdf_ocr 迁移期不应阻塞: {cr.error_items}")
-            self.assertTrue(any("pdf_ocr" in w["message"] for w in cr.warning_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
 class TestChapterExtractionReverseFixes(unittest.TestCase):
     def test_extract_excludes_subsections(self):
         import lib_common
@@ -1428,15 +1334,10 @@ class TestEvidenceCard(unittest.TestCase):
         cr = self._check(note)
         self.assertEqual(cr.error_items, [], f"新格式只有 title + 摘录应合格: {cr.error_items}")
 
-    def test_pdf_source_needs_page_number(self):
+    def test_invalid_locator_is_error(self):
         cr = self._check(_CARD_OK.replace("**p.12**", "**第 12 页**"))
-        self.assertTrue(cr.error_items, "pdf 来源的摘录位置必须是 p.N")
-        self.assertTrue(any("不是页码" in e["message"] for e in cr.error_items))
-
-    def test_abstract_source_needs_abstract_location(self):
-        cr = self._check(_CARD_OK.replace('source_kind: "pdf"', 'source_kind: "abstract"'))
-        self.assertTrue(cr.error_items, "abstract 来源写页码是自相矛盾的")
-        self.assertTrue(any("应为 abstract" in e["message"] for e in cr.error_items))
+        self.assertTrue(cr.error_items, "无效摘录位置格式应报错")
+        self.assertTrue(any("应为 p.N" in e["message"] for e in cr.error_items))
 
     def test_excerpt_without_quote_is_error(self):
         cr = self._check(_CARD_OK.replace(

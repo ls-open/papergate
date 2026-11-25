@@ -117,13 +117,12 @@ def test_build_notes_index_uses_yaml_semantics(tmp_path):
     notes = tmp_path / "notes"
     notes.mkdir()
     (notes / "smith2020.md").write_text(
-        "---\nnote_type: full_text  # 行内注释\n"
-        'generated_by: "ai_summary"\n---\nBody\n',
+        '---\ntitle: "Paper"  # 行内注释\n---\n\n## 要点\n核心贡献。\n',
         encoding="utf-8",
     )
     idx = lib_common.build_notes_index(notes, tmp_path)
-    assert idx["smith2020"]["note_type"] == "full_text"
-    assert idx["smith2020"]["generated_by"] == "ai_summary"
+    assert idx["smith2020"]["has_points"] is True
+    assert idx["smith2020"]["path"].endswith("smith2020.md")
 
 def test_bib_citekey_lines_loose_and_comment_aware():
     bib = "% @article{old, title={x}}\n@article {space_key,\n  title = {Y}\n}\n@book{bare_key}"

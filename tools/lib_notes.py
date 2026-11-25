@@ -29,7 +29,7 @@ except ImportError:  # pragma: no cover - 环境缺 pyyaml 时给出明确错误
     raise RuntimeError("缺少 PyYAML 依赖，请先安装: pip install pyyaml")
 
 
-from lib_text import load_frontmatter, read_file, split_frontmatter
+from lib_text import read_file, split_frontmatter
 
 _NOTE_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+)")
 
@@ -172,38 +172,23 @@ def build_notes_index(notes_dir: Path, root_dir: Path) -> dict:
             continue
         citekey = note_file.stem
         content = read_file(note_file)
-        fm = load_frontmatter(content)
         _, body = split_frontmatter(content)
         analysis = analyze_note_content(body)
         index[citekey] = {
             "path": str(note_file.relative_to(root_dir)),
-            "note_type": str(fm.get("note_type") or "").strip().lower() if fm else "",
-            "generated_by": str(fm.get("generated_by") or "").strip().lower() if fm else "",
-            "source_kind": str(fm.get("source_kind") or "").strip().lower() if fm else "",
             **analysis,
         }
     return index
 
 
 def determine_evidence_level(has_abstract: bool, note_info):
-    """判定单条 citekey 的证据等级。
+    """判定单条 citekey 的证据等级（单一模型：一份笔记 + 可选节）。
 
-    **新模型（一份笔记 + 可选节）**：等级看「读到了什么」，与「有没有可定位摘录」
-    是两个维度（后者由 evidence_card / 「被引但无摘录」清单管）。
       任一条摘录 locator 为 `p.N` / `p.N-M` / URL / `pdf` → full
       有 `## 全文`（逐字全文）                              → full（与要点并存也取 full）
       摘录只有 `abstract` 定位                              → partial
       只有 `## 要点`                                        → partial（概述）
       只有标题/空                                            → none
-
-    **旧格式兼容（迁移期）**：笔记带 `note_type` 时仍按原规则判——
-      full    证据卡 source_kind ∈ {pdf, web}；或 full_text + pdf_extract
-      partial concept_note + ai_summary；证据卡 source_kind=abstract；
-              无笔记但 bib 有 abstract
-      none    无笔记 + bib 无 abstract
-
-    **levels 是给审计判「措辞强度允不允许」用的**，所以"哪里来的"决定等级：
-    摘要概括与原文摘录即使都"有笔记"，证据力不同。
 
     返回 (level, reason)
     """
@@ -212,54 +197,24 @@ def determine_evidence_level(has_abstract: bool, note_info):
             return ("partial", "no note, has abstract")
         return ("none", "no note, no abstract")
 
-    note_type = note_info.get("note_type", "")
-    generated_by = note_info.get("generated_by", "")
-    source_kind = note_info.get("source_kind", "")
-
-    # ── 新格式：notetype 已不再要求，按摘录条目判 ──
-    if not note_type:
-        full_locs = note_info.get("full_excerpt_locs") or []
-        if full_locs:
-            return ("full", f"excerpt {full_locs[0]}")
-        if note_info.get("has_full_text"):
-            return ("full", "full text cached")
-        excerpts = note_info.get("excerpts") or []
-        if excerpts:
-            if note_info.get("excerpt_only_abstract"):
-                return ("partial", "excerpt abstract only")
-            locs = ", ".join((e.get("loc") or "(no locator)") for e in excerpts[:3])
-            return ("partial", f"excerpt locator not verifiable: {locs}")
-        if note_info.get("has_points"):
-            return ("partial", "points only")
-        return ("none", "note has no excerpts or points")
-
-    # ── 旧格式兼容：迁移完成后可删 ──
-    if note_type == "evidence_card":
-        if source_kind in ("pdf", "web"):
-            return ("full", f"evidence card from {source_kind}")
-        if source_kind == "abstract":
-            return ("partial", "evidence card from abstract only")
-        return ("partial", f"evidence card with unknown source_kind: {source_kind or '(missing)'}")
-    if note_type == "full_text" and generated_by == "pdf_extract":
-        return ("full", "full note available")
-    if note_type == "concept_note" and generated_by == "ai_summary":
-        return ("partial", "concept note (AI summary, not original text)")
-    if note_type in ("full_text", "concept_note"):
-        return ("partial", f"note with unknown generated_by: {generated_by or '(missing)'}")
-
-    return ("partial", f"unexpected combination: type={note_type}, gen={generated_by}")
+    full_locs = note_info.get("full_excerpt_locs") or []
+    if full_locs:
+        return ("full", f"excerpt {full_locs[0]}")
+    if note_info.get("has_full_text"):
+        return ("full", "full text cached")
+    excerpts = note_info.get("excerpts") or []
+    if excerpts:
+        if note_info.get("excerpt_only_abstract"):
+            return ("partial", "excerpt abstract only")
+        locs = ", ".join((e.get("loc") or "(no locator)") for e in excerpts[:3])
+        return ("partial", f"excerpt locator not verifiable: {locs}")
+    if note_info.get("has_points"):
+        return ("partial", "points only")
+    return ("none", "note has no excerpts or points")
 
 
 def build_evidence_inventory(bib_entries: list, notes_index: dict) -> dict:
-    """构建证据清单（full/partial/none 三级）。
-
-    Args:
-        bib_entries: [{"citekey": str, "has_abstract": bool}, ...]
-        notes_index: {citekey: {note_type, generated_by, path}}
-    Returns:
-        {"total_citekeys": int, "by_level": {full/partial/none: int},
-         "none_items": [str], "items": {citekey: {...}}}
-    """
+    """构建证据清单（full/partial/none 三级）。"""
     items = {}
     by_level = {"full": 0, "partial": 0, "none": 0}
     none_items = []
@@ -275,8 +230,6 @@ def build_evidence_inventory(bib_entries: list, notes_index: dict) -> dict:
             "has_abstract": entry["has_abstract"],
             "has_note": citekey in notes_index,
             "note_path": note_info["path"] if note_info else None,
-            "note_type": note_info.get("note_type", "") if note_info else "",
-            "generated_by": note_info.get("generated_by", "") if note_info else "",
             "has_excerpts": bool(note_info.get("excerpts")) if note_info else False,
             "excerpt_locators": [e.get("loc", "") for e in note_info.get("excerpts", [])]
                                 if note_info else [],

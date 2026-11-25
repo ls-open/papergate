@@ -26,8 +26,8 @@ from lib_notes import (EXCERPT_SECTION, parse_excerpt_entries,
 #: 单篇文献被引次数上限：超过只提醒（同一篇撑起多段论证通常是论证单一）
 
 def check_notes_frontmatter(ctx, ) -> CheckResult:
-    """references/notes/ 下笔记的 frontmatter 字段完整性 + 值合法性"""
-    cr = CheckResult("笔记 frontmatter（必填字段 + 值合法性）")
+    """references/notes/ 下笔记的 frontmatter 基本有效性（必填 title + 标题对照）。"""
+    cr = CheckResult("笔记 frontmatter（必填 title 与标题对照）")
     if not ctx.notes_dir.exists():
         cr.add_skipped("文献笔记块未启用：无 references/notes/（不用笔记也能写稿，"
                        "引用闭合由 citation_bidirectional 保证；放笔记后此项自动生效）")
@@ -38,122 +38,39 @@ def check_notes_frontmatter(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "未找到笔记文件"})
         return cr
 
-    # 新模型只强制 title；doi/source 可选。旧格式字段（citekey/note_type/
-    # generated_by/source_kind/...）仍接受，迁移期不报「缺字段」。
-    required_fields = ["title"]
-    # 旧格式的取值仍在被识别时给 warning——不阻塞迁移，但能发现手误。
-    valid_note_types = {"evidence_card", "concept_note", "full_text"}
-    valid_generated_by = {"card_extract", "ai_summary", "pdf_extract"}
-    valid_source_kinds = {"pdf", "abstract", "web"}
-    # 两种可接受的字段顺序：新模型（title/doi/source）与旧模板（title/source/citekey/doi）。
-    # 迁移期两套并存，不能为倒逼迁移把旧笔记判 error。
-    _FIELD_ORDER = ["title", "source", "citekey", "doi", "note_type",
-                    "generated_by", "source_kind", "source_words",
-                    "generated_at", "lang"]
-    _FIELD_ORDER_NEW = ["title", "doi", "source", "citekey", "note_type",
-                        "generated_by", "source_kind", "source_words",
-                        "generated_at", "lang"]
-    allowed_fields = set(_FIELD_ORDER)
-
-    def _is_subsequence(keys: list, order: list) -> bool:
-        it = iter(order)
-        return all(any(k == o for o in it) for k in keys)
-
+    lit_esc_re = re.compile(r"\\[uU][0-9a-fA-F]{4,8}")
     for note_file in sorted(note_files):
         content = read_file(note_file)
         fm = load_frontmatter(content)
         if fm is None:
             cr.add(False, {"file": note_file.name, "has_frontmatter": False},
-                   error=f"{note_file.name} 缺少 YAML frontmatter 或 frontmatter 非法（新格式必填：title）",
+                   error=f"{note_file.name} 缺少 YAML frontmatter 或 frontmatter 非法（必填：title）",
                    severity="major")
             continue
-        # 1. 字段存在性：新模型只强制 title
-        for field in required_fields:
-            has = field in fm
-            cr.add(has, {"file": note_file.name, "field": field, "exists": has},
-                   error=f"{note_file.name} frontmatter 缺少 `{field}`" if not has else None,
-                   severity="major" if not has else None,
-                   action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"在 {note_file.name} frontmatter 中补充 `{field}` 字段。"} if not has else None)
-        # 2. 旧格式字段若仍存在，取值手误给 warning（不再是必填/绑定强制）
-        nt_val = str(fm.get("note_type") or "").strip().lower()
-        gb_val = str(fm.get("generated_by") or "").strip().lower()
-        sk_val = str(fm.get("source_kind") or "").strip().lower()
-        if nt_val and nt_val not in valid_note_types:
-            cr.add(True, {"file": note_file.name, "field": "note_type", "value": nt_val,
-                           "valid": False},
-                   warning=f"{note_file.name} note_type='{nt_val}' 不是旧格式合法值"
-                           f"（合法: {sorted(valid_note_types)}）；新格式可删除该字段",
-                   severity="minor")
-        if gb_val and gb_val not in valid_generated_by:
-            cr.add(True, {"file": note_file.name, "field": "generated_by", "value": gb_val,
-                           "valid": False},
-                   warning=f"{note_file.name} generated_by='{gb_val}' 不是旧格式合法值"
-                           f"（合法: {sorted(valid_generated_by)}）；新格式可删除该字段",
-                   severity="minor")
-        if sk_val and sk_val not in valid_source_kinds:
-            cr.add(True, {"file": note_file.name, "field": "source_kind", "value": sk_val,
-                           "valid": False},
-                   warning=f"{note_file.name} source_kind='{sk_val}' 不是旧格式合法值"
-                           f"（合法: {sorted(valid_source_kinds)}）",
-                   severity="minor")
-        if nt_val and gb_val:
-            expected_gb = {"evidence_card": {"card_extract"},
-                           "concept_note": {"ai_summary"},
-                           "full_text": {"pdf_extract"}}.get(nt_val)
-            if expected_gb is not None and gb_val not in expected_gb:
-                cr.add(True, {"file": note_file.name, "note_type": nt_val,
-                               "generated_by": gb_val},
-                       warning=f"{note_file.name} 旧格式 note_type='{nt_val}' 与 "
-                               f"generated_by='{gb_val}' 不匹配；新格式可删除这两个字段",
-                       severity="minor")
-        # 3. 引号风格统一（note-guide.md）：字符串字段一律双引号，
-        #    纯数字字段（source_words/year 等）不引号
-        fm_raw, _ = split_frontmatter(content)
-        quote_issues = _frontmatter_quote_issues(fm_raw)
-        if quote_issues:
-            cr.add(False, {"file": note_file.name, "quote_issues": quote_issues},
-                   error=f"{note_file.name} frontmatter 引号风格不统一（字符串字段应使用双引号，如 title: \"论文标题\"）: {', '.join(quote_issues)}",
-                   severity="major",
-                   action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"将 {note_file.name} frontmatter 的 {'/'.join(quote_issues)} 字段改为双引号字符串；纯数字字段（source_words/year）保持不引号"})
-        # 4. 字段集合：新格式 title/doi/source + 旧格式字段；摘要/关键词等内容放正文
-        unknown_fields = [k for k in fm if k not in allowed_fields]
-        if unknown_fields:
-            cr.add(False, {"file": note_file.name, "unknown_fields": unknown_fields},
-                   error=f"{note_file.name} frontmatter 含未知字段 {', '.join(unknown_fields)}（允许：title/doi/source + 旧格式 citekey/note_type/generated_by/source_kind/source_words/generated_at/lang；abstract/keywords 等放正文）",
-                   severity="major",
-                   action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"删除 {note_file.name} frontmatter 的 {'/'.join(unknown_fields)} 字段；如需保留内容（如摘要/关键词），放入正文对应章节"})
-        # 5. 字段顺序：新模型或旧模板二者之一即可（迁移期不倒逼旧笔记改序）
-        actual = list(fm.keys())
-        if not (_is_subsequence(actual, _FIELD_ORDER) or
-                _is_subsequence(actual, _FIELD_ORDER_NEW)):
-            cr.add(False, {"file": note_file.name, "actual": actual},
-                   error=f"{note_file.name} frontmatter 字段顺序偏离标准模板"
-                           "（新格式 title/doi/source；旧格式 title/source/citekey/doi）",
-                   severity="major",
-                   action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"将 {note_file.name} frontmatter 字段按新格式 "
-                                          "title/doi/source 或旧模板顺序排列"})
-        # 6. lang 合法值（文献语言：zh/en；缺省时按论文 primary_language）
+
+        has_title = bool(str(fm.get("title") or "").strip())
+        cr.add(has_title, {"file": note_file.name, "field": "title", "exists": has_title},
+               error=f"{note_file.name} frontmatter 缺少 `title`" if not has_title else None,
+               severity="major" if not has_title else None,
+               action={"type": "confirm", "target": f"references/notes/{note_file.name}",
+                       "instruction": f"在 {note_file.name} frontmatter 中补充 `title` 字段。"} if not has_title else None)
+
         lang_val = str(fm.get("lang") or "").strip().lower()
         if lang_val and lang_val not in ("zh", "en"):
             cr.add(False, {"file": note_file.name, "lang": lang_val},
-                   error=f"{note_file.name} frontmatter lang 取值 [{lang_val}] 非法（应为 zh/en；文献语言保留原始语言，Zotero 同步时从 language 字段填入）",
+                   error=f"{note_file.name} frontmatter lang 取值 [{lang_val}] 非法（应为 zh/en）",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
                            "instruction": f"将 {note_file.name} frontmatter 的 lang 改为 zh 或 en"})
-        # 7. 字符串字段值禁止字面 unicode 转义（生成 bug 痕迹，如 source: "...50–80..."
-        #    应写为真正的 en-dash 字符 –；PyYAML 会解释双引号内的 \uXXXX，必须扫原始文本）
-        lit_esc_re = re.compile(r"\\[uU][0-9a-fA-F]{4,8}")
+
+        fm_raw, _ = split_frontmatter(content)
         esc_hits = sorted({m.group(0) for m in lit_esc_re.finditer(fm_raw)})
         if esc_hits:
             cr.add(False, {"file": note_file.name, "literal_escapes": esc_hits},
-                   error=f"{note_file.name} frontmatter 含字面 unicode 转义序列（生成 bug 痕迹，如 source: \"...50\\u201380...\" 应写为真正的 en-dash 字符 –）: {', '.join(esc_hits)}",
+                   error=f"{note_file.name} frontmatter 含字面 unicode 转义序列: {', '.join(esc_hits)}",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_file.name}",
-                           "instruction": f"将 {note_file.name} frontmatter 中的字面转义 {'/'.join(esc_hits)} 替换为对应 Unicode 字符（如 \\u2013 → –）"})
+                           "instruction": f"将 {note_file.name} frontmatter 中的字面转义 {'/'.join(esc_hits)} 替换为真实 Unicode 字符"})
     _check_note_title_vs_bib(cr, ctx, note_files)
     return cr
 
@@ -208,145 +125,23 @@ def _check_note_title_vs_bib(cr, ctx, note_files: list) -> None:
            warning=msg)
 
 
-def _frontmatter_quote_issues(yaml_text: str) -> list[str]:
-    """frontmatter 引号风格一致性检查：返回违规字段名列表。
-
-    统一标准：字符串字段一律双引号；纯数字（source_words/year/volume 等）、
-    `|` 块、流集合（`[a, b]`）与空值豁免。
-    """
-    issues = []
-    for line in yaml_text.splitlines():
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*):(.*)$", line)
-        if not m:
-            continue
-        key, val = m.group(1), m.group(2).strip()
-        # 剥离行内 YAML 注释（`key: "v" # 备注`），否则行尾判引号会误报
-        if " #" in val:
-            val = val.split(" #", 1)[0].strip()
-        if val == "" or val == "|" or val.startswith("|"):
-            continue
-        if re.fullmatch(r"-?\d+", val):
-            continue
-        if val.startswith("[") or val.startswith("{"):
-            continue
-        if val.startswith('"') and val.endswith('"') and len(val) >= 2:
-            continue
-        issues.append(key)
-    return issues
-
-# ── 笔记 frontmatter 著录 ↔ bib 一致性 ──────────────────────────────
-# 笔记 frontmatter 的 `source:` 是自由文本著录（"作者 (年). 标题. 期刊, 卷, 页."），
-# 与 bib 的 year / 出版出处（journal / booktitle / publisher）比对。
-#
-# 著录细节比对属于纯确定性检查，不涉及主观语义判断。
-# 出处比对采用显著 token 重合判定，容忍刊名缩写与全称并存差异；低于阈值提示确认，不硬性阻塞。
 # 笔记 title 与 bib title 的相似度分层线（归一化后的字符级相似度）。
-# ≥ 此值视为"措辞微差"（副标题、版次等）；< 此值视为"疑似另一篇论文"。
+# ≥ 此值视为"措辞微差"（副标题、版次等），不点名；< 此值视为"疑似另一篇论文"。
 _TITLE_DRIFT_SOFT_RATIO = 0.8
-
-_VENUE_STOPWORDS = frozenset({
-    "journal", "of", "the", "and", "for", "in", "on", "part",
-    "series", "a", "an", "to", "with", "&",
-})
-# 判定：**显著 token 零重合**即告警。刻意不用比例阈值——刊名缩写是常见写法
-# （如 frontmatter 写 "Transportation Research Part F, 35"，bib 写全称
-# "Transportation Research Part F: Traffic Psychology and Behaviour"，重合率仅 40%），
-# 用比例阈值会把这些**正确著录**判成问题。本项要抓的是「**根本是另一个刊物**」
-# （如 bib 为 Transportation Research Part D、frontmatter 写成 Energy Policy，重合 0）。
-# 代价是"同一刊不同分辑"（Part D vs Part F）这类细差抓不到——可接受的漏报。
-_VENUE_MIN_OVERLAP = 0      # 允许的显著 token 重合数下限（>0 即视为同一出处）
-_YEAR_IN_SOURCE = re.compile(r"[（(]\s*((?:19|20)\d{2})\s*[)）]")
-
-
-def _venue_tokens(text: str) -> set:
-    """出版出处的显著 token 集（去功能词、去标点、转小写、取长度 ≥3）。"""
-    words = re.findall(r"[A-Za-z]{3,}", text or "")
-    return {w.lower() for w in words if w.lower() not in _VENUE_STOPWORDS}
-
-
-def _bib_venue(fields: dict) -> str:
-    """bib 条目的出版出处：期刊 → 会议集 → 出版社（按此优先级取第一个非空）。"""
-    for f in ("journal", "booktitle", "publisher"):
-        v = str(fields.get(f) or "").strip()
-        if v:
-            return v
-    return ""
-
-
-def _year_from_source(source: str) -> str | None:
-    """从自由文本著录里取年份：优先 `(YYYY)` 形式，退化到首个 19xx/20xx。"""
-    m = _YEAR_IN_SOURCE.search(source or "")
-    if m:
-        return m.group(1)
-    m = re.search(r"\b((?:19|20)\d{2})\b", source or "")
-    return m.group(1) if m else None
-
-
-def _check_note_bibliography(cr, note_name: str, fm_data: dict, bib_fields: dict) -> None:
-    """笔记 frontmatter 著录（年份 / 出版出处）↔ bib 比对。
-
-    两项均**只提示不阻塞**：著录错不影响引文内容判定，但会让"这篇到底发在哪"失去可溯源性。
-    任一侧缺字段即跳过（缺字段是"查不了"，不是"有问题"）。
-    """
-    source = str(fm_data.get("source") or "").strip()
-    if not source:
-        cr.add(True, {"file": note_name, "note": "frontmatter 无 source 字段，跳过著录比对"})
-        return
-
-    # ── 年份 ──
-    # 容差 ±1：在线首发年与纸版见刊年常相差 1 年，两边均属有效著录。
-    # 容差后仍能准确拦截相差多岁或录入错误的异常年份。
-    bib_year = str(bib_fields.get("year") or "").strip()
-    note_year = _year_from_source(source)
-    if bib_year and note_year:
-        try:
-            ok = abs(int(bib_year) - int(note_year)) <= 1
-        except ValueError:
-            ok = (bib_year == note_year)
-        cr.add(ok, {"file": note_name, "field": "year", "bib": bib_year, "note": note_year},
-               warning=f"笔记 `{note_name}` 的年份与 bib 不一致：frontmatter 著录为 {note_year}，bib 为 {bib_year}"
-                       if not ok else None,
-               severity="minor" if not ok else None)
-    else:
-        cr.add(True, {"file": note_name, "field": "year", "note": "任一侧缺年份，跳过"})
-
-    # ── 出版出处（journal / booktitle / publisher）──
-    bib_venue = _bib_venue(bib_fields)
-    if not bib_venue:
-        cr.add(True, {"file": note_name, "field": "venue", "note": "bib 无出处字段（如纯 @misc），跳过"})
-        return
-    toks = _venue_tokens(bib_venue)
-    if not toks:
-        cr.add(True, {"file": note_name, "field": "venue", "note": "出处名无显著 token，跳过"})
-        return
-    shared = toks & _venue_tokens(source)
-    ok = len(shared) > _VENUE_MIN_OVERLAP
-    cr.add(ok, {"file": note_name, "field": "venue", "bib": bib_venue,
-                "shared_tokens": sorted(shared)},
-           warning=f"笔记 `{note_name}` 的出版出处与 bib **完全不同**（显著词零重合）："
-                   f"bib 为 `{bib_venue}`；frontmatter 著录为 `{source[:120]}`。"
-                   f"请核对是否为著录错误（如 `zhao_exploring_2023` 曾把 Transportation Research Part D 写成 Energy Policy）"
-                   if not ok else None,
-           severity="minor" if not ok else None)
 
 
 def check_notes_bib_closure(ctx, bib_keys: set | None = None) -> CheckResult:
-    """references/ 闭环（合并自 notes_bib_closure + pdfs_naming）：
-    notes/*.md 与 pdfs/*.pdf 文件名（= citekey）都须在 bib 中存在；
-    另查笔记 frontmatter 的著录（年份 / 出版出处）与 bib 是否一致。"""
+    """references/ 闭环（notes + pdfs 文件名 = citekey 且在 bib 中存在）。"""
     cr = CheckResult("references ↔ bib 闭环（notes + pdfs 文件名 = citekey 且在 bib 中存在）")
 
-    # bib 全文解析：著录比对需要字段值，而 `bib_keys` 可能是调用方传入的（只含键集）——
-    # 故**无条件**解析一次，不放在 `if bib_keys is None` 分支里（曾因此使著录比对静默失效）。
     bib_content = read_file(ctx.bib_file)
     if not bib_content:
         cr.add(True, detail={"note": "references.bib 不存在或为空"})
         return cr
-    bib_full = parse_bib_full(bib_content)
     if bib_keys is None:
         bib_keys = parse_bib_entries(bib_content)
 
-    # ── notes 部分（含 frontmatter citekey 一致性） ──
+    # ── notes 部分 ──
     if not ctx.notes_dir.exists():
         cr.add_skipped("文献笔记块未启用：无 references/notes/（本项只核对 notes↔pdfs 对齐）")
     else:
@@ -357,17 +152,16 @@ def check_notes_bib_closure(ctx, bib_keys: set | None = None) -> CheckResult:
         for note_file in sorted(note_files):
             citekey_from_name = note_file.stem
 
-            # 文件名合法性检查（citekey 规范：字母开头，仅含字母数字下划线连字符）
             name_valid = bool(re.match(CITEKEY_PATTERN + r"$", citekey_from_name))
             if not name_valid:
                 cr.add(False, {"file": note_file.name, "citekey": citekey_from_name, "name_valid": False},
-                       error=f"{note_file.name} 文件名不符合 citekey 规范（应为 {CITEKEY_PATTERN}，字母开头仅含字母数字下划线连字符）",
+                       error=f"{note_file.name} 文件名不符合 citekey 规范（应为 {CITEKEY_PATTERN}）",
                        severity="major")
                 continue
 
             in_bib = citekey_from_name in bib_keys
             cr.add(in_bib, {"file": note_file.name, "citekey": citekey_from_name, "in_bib": in_bib},
-                   error=f"{note_file.name} 的 citekey `{citekey_from_name}` 不在 references.bib 中（孤儿笔记）。AI 应删除该笔记或将其 citekey 加入 bib" if not in_bib else None,
+                   error=f"{note_file.name} 的 citekey `{citekey_from_name}` 不在 references.bib 中（孤儿笔记）" if not in_bib else None,
                    severity="major" if not in_bib else None)
 
             content = read_file(note_file)
@@ -378,9 +172,6 @@ def check_notes_bib_closure(ctx, bib_keys: set | None = None) -> CheckResult:
                     consistent = (citekey_from_fm == citekey_from_name)
                     cr.add(consistent, {"file": note_file.name, "fm_citekey": citekey_from_fm, "name_citekey": citekey_from_name, "consistent": consistent},
                            error=f"笔记 `{note_file.name}` frontmatter citekey=`{citekey_from_fm}` 与文件名 citekey=`{citekey_from_name}` 不一致" if not consistent else None)
-
-                _check_note_bibliography(cr, note_file.name, fm_data,
-                                         bib_full.get(citekey_from_name, {}).get("fields", {}))
 
     # ── pdfs 部分 ──
     if not ctx.pdfs_dir.exists():
@@ -566,40 +357,25 @@ def _parse_evidence_card(body: str) -> tuple[dict, list]:
     return parse_note_sections(body), parse_excerpt_entries(body)
 
 
-def _excerpt_problems(entry: dict, source_kind: str) -> list:
-    """单条摘录的问题清单（空 = 合格）。判据都在格式里，不猜内容对不对。
-
-    旧格式带 `source_kind` 时沿用旧口径（pdf→页码、abstract→abstract、web→URL）；
-    新格式没有 `source_kind`，位置接受 p.N / p.N-M / URL / abstract / pdf 任一。
-    """
+def _excerpt_problems(entry: dict, _source_kind: str = "") -> list:
+    """单条摘录的问题清单（空 = 合格）：位置接受 p.N / p.N-M / URL / abstract / pdf，且须有逐字原文。"""
     problems = []
     loc = entry["loc"]
     if not loc:
         problems.append("缺位置")
-    elif source_kind == "pdf":
-        if not _CARD_PAGE_RE.match(loc):
-            problems.append(f"位置 `{loc}` 不是页码（pdf 来源应写 p.12）")
-    elif source_kind == "abstract":
-        if loc.lower() != "abstract":
-            problems.append(f"位置 `{loc}` 应为 abstract")
-    elif source_kind == "web":
-        if not loc.lower().startswith("http"):
-            problems.append(f"位置 `{loc}` 应为 URL")
-    elif not (_CARD_PAGE_RE.match(loc) or loc.lower().startswith("http")
-              or loc.lower() in ("abstract", "pdf")):
-        problems.append(f"位置 `{loc}` 应为 p.N / p.N-M / URL / abstract")
+    elif not (
+        _CARD_PAGE_RE.match(loc)
+        or loc.lower().startswith("http")
+        or loc.lower() in ("abstract", "pdf")
+    ):
+        problems.append(f"位置 `{loc}` 应为 p.N / p.N-M / URL / abstract / pdf")
     if not entry["quotes"]:
         problems.append("缺原文（没有 `>` 引用块）")
     return problems
 
 
 def check_evidence_card(ctx, ) -> CheckResult:
-    """摘录质量：有 `## 摘录` 的笔记，每条摘录至少带位置与逐字原文。
-
-    触发条件是「存在 `## 摘录`」，不再看 `note_type`，也不要求六块固定标题。
-    无 `## 摘录` 的笔记不报「缺证据卡」——等级由 evidence_level 按要点/全文判
-    （全文=full），缺的是可定位摘录这一审计可核性维度；这里不制造待办。
-    """
+    """摘录质量：有 `## 摘录` 的笔记，每条摘录至少带位置与逐字原文。"""
     cr = CheckResult("摘录（引用必须有可回查的原文与位置）")
     if not ctx.notes_dir.exists():
         cr.add_skipped("文献笔记块未启用：无 references/notes/（不用笔记也能写稿；"
@@ -623,7 +399,6 @@ def check_evidence_card(ctx, ) -> CheckResult:
             continue
         excerpt_notes[note_file.stem] = {
             "file": note_file.name,
-            "source_kind": str(fm.get("source_kind") or "").strip().lower(),
             "excerpts": excerpts,
         }
 
@@ -643,15 +418,15 @@ def check_evidence_card(ctx, ) -> CheckResult:
         card = excerpt_notes.get(citekey)
         if card is None:
             if (ctx.notes_dir / f"{citekey}.md").exists():
-                without_excerpt += 1   # 有笔记但无摘录：归 evidence_level 降级
+                without_excerpt += 1
             else:
-                absent += 1            # 无笔记：归 evidence_level 判，不在此重复
+                absent += 1
             continue
         problems: list = []
         if not card["excerpts"]:
             problems.append("摘录区为空（有 `## 摘录` 但没有任何条目）")
         for idx, entry in enumerate(card["excerpts"], 1):
-            entry_problems = _excerpt_problems(entry, card["source_kind"])
+            entry_problems = _excerpt_problems(entry)
             if entry_problems:
                 problems.append(f"第 {idx} 条摘录：" + "；".join(entry_problems))
         if problems:
@@ -672,7 +447,7 @@ def check_evidence_card(ctx, ) -> CheckResult:
                    error=f"{note_name} 摘录不合格：{'；'.join(problems)}",
                    severity="major",
                    action={"type": "confirm", "target": f"references/notes/{note_name}",
-                           "instruction": "为每条摘录补位置（p.N／p.N-M／URL／abstract）"
+                           "instruction": "为每条摘录补位置（p.N／p.N-M／URL／abstract／pdf）"
                                           "与其后 `>` 引用块中的逐字原文"})
         if len(broken) > 8:
             cr.add(False, {"omitted": len(broken) - 8},

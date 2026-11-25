@@ -26,11 +26,10 @@ from lib_text import parse_frontmatter_dict
 
 NOTE_SUBCOMMANDS = ("list", "show", "find", "excerpt", "full", "audit", "locate")
 
-# 新格式的规范节名 → 旧格式里承担同一角色的节名。归一化后按小写精确匹配。
-_POINT_ALIASES = ("要点", "核心贡献", "关键发现", "研究问题", "方法", "摘要", "abstract")
-_EXCERPT_ALIASES = ("摘录", "证据摘录")
-_FULL_ALIASES = ("全文",)
-_BOUNDARY_ALIASES = ("边界", "不该用来支撑", "局限", "适用范围")
+_POINT_TITLES = ("要点",)
+_EXCERPT_TITLES = ("摘录",)
+_FULL_TITLES = ("全文",)
+_BOUNDARY_TITLES = ("不该用来支撑", "边界")
 
 _DEFAULT_FULL_CHARS = 3000
 _MAX_FULL_CHARS = 6000
@@ -162,19 +161,9 @@ def _split_sections(body: str) -> list[dict]:
     return out
 
 
-def _sections_matching(sections: list[dict], aliases: tuple) -> list[dict]:
-    wanted = {a.lower() for a in aliases}
+def _sections_matching(sections: list[dict], titles: tuple) -> list[dict]:
+    wanted = {a.lower() for a in titles}
     return [s for s in sections if _norm_title(s["title"]) in wanted]
-
-
-def _preferred_sections(sections: list[dict], primary: str, aliases: tuple) -> list[dict]:
-    """优先取标准节名；没有才回退旧别名。
-
-    旧笔记可能只有 `## 核心贡献` 等别名节；新格式一律用标准节名。
-    标准节存在时只取标准节，避免同时命中父节与旧别名。
-    """
-    primary_match = _sections_matching(sections, (primary,))
-    return primary_match or _sections_matching(sections, aliases)
 
 
 def _parse_excerpts(section_content: str) -> list[dict]:
@@ -242,21 +231,14 @@ def _note_model(path: Path) -> dict:
     fm_text, body = split_frontmatter(raw)
     fm = parse_frontmatter_dict(fm_text) or {}
     sections = _split_sections(body)
-    note_type = str(fm.get("note_type") or "").strip().lower()
-    fmt = "legacy" if note_type else "new"
 
     excerpts: list[dict] = []
-    for sec in _sections_matching(sections, _EXCERPT_ALIASES):
+    for sec in _sections_matching(sections, _EXCERPT_TITLES):
         excerpts.extend(_parse_excerpts(sec["content"]))
 
-    full_parts = [s["content"] for s in _sections_matching(sections, _FULL_ALIASES)
+    full_parts = [s["content"] for s in _sections_matching(sections, _FULL_TITLES)
                   if s["content"].strip()]
-    if full_parts:
-        full_text = "\n\n".join(full_parts)
-    elif fmt == "legacy" and note_type == "full_text":
-        full_text = body.strip("\n")
-    else:
-        full_text = ""
+    full_text = "\n\n".join(full_parts) if full_parts else ""
 
     return {
         "path": path,
@@ -265,25 +247,18 @@ def _note_model(path: Path) -> dict:
         "doi": str(fm.get("doi") or "").strip(),
         "source": str(fm.get("source") or "").strip(),
         "frontmatter": fm,
-        "format": fmt,
-        "note_type": note_type,
         "sections": sections,
         "excerpts": excerpts,
         "full_text": full_text,
-        "point_sections": _preferred_sections(sections, "要点", _POINT_ALIASES),
-        "boundary_sections": _preferred_sections(sections, "不该用来支撑", _BOUNDARY_ALIASES),
+        "point_sections": _sections_matching(sections, _POINT_TITLES),
+        "boundary_sections": _sections_matching(sections, _BOUNDARY_TITLES),
     }
 
 
-def _frontmatter_info(fm: dict, fmt: str) -> dict:
+def _frontmatter_info(fm: dict) -> dict:
     fields = list(fm.keys())
     valid = [k for k in fields if fm.get(k) not in (None, "")]
-    if fmt == "legacy":
-        required = ["title", "source", "citekey", "note_type", "generated_by"]
-        if str(fm.get("note_type") or "").strip().lower() == "evidence_card":
-            required.append("source_kind")
-    else:
-        required = ["title"]
+    required = ["title"]
     missing = [k for k in required if not str(fm.get(k) or "").strip()]
     return {
         "fields": fields,
@@ -420,14 +395,9 @@ def _full_index(model: dict) -> dict:
     if not full_text.strip():
         return {"available": False, "segmentation": "none", "total_chars": 0,
                 "pages": [], "page_status": "none",
-                "hint": "本篇无全文节（旧 evidence_card/concept_note 通常没有）。"}
+                "hint": "本篇无 `## 全文` 节。"}
     pages, kind = _page_segments(full_text)
-    if model["format"] == "legacy" and kind == "unmarked":
-        page_status = "未标（旧转录）"
-    elif kind == "unmarked":
-        page_status = "未标"
-    else:
-        page_status = "有"
+    page_status = "未标" if kind == "unmarked" else "有"
     return {
         "available": True,
         "segmentation": kind,
@@ -484,7 +454,6 @@ def _cmd_list(args: list) -> None:
         _emit_json([{
             "citekey": m["citekey"],
             "path": str(m["path"]),
-            "format": m["format"],
             "title": m["title"],
             "sections": [s["title"] for s in m["sections"]],
             "excerpt_count": len(m["excerpts"]),
@@ -499,7 +468,7 @@ def _cmd_list(args: list) -> None:
         return
     for m in shown:
         full = "有" if m["full_text"].strip() else "无"
-        print(f"- {m['citekey']}  {m['format']}  摘录:{len(m['excerpts'])}  全文:{full}"
+        print(f"- {m['citekey']}  摘录:{len(m['excerpts'])}  全文:{full}"
               f"  {m['title']}")
     if remaining > 0:
         print(f"还有 {remaining} 篇，用 --limit 查看。")
@@ -530,7 +499,6 @@ def _cmd_show(args: list) -> None:
             _emit_json({
                 "citekey": citekey,
                 "path": str(model["path"]),
-                "format": model["format"],
                 "title": model["title"],
                 "doi": model["doi"],
                 "source": model["source"],
@@ -545,7 +513,7 @@ def _cmd_show(args: list) -> None:
                 "truncated": False,
             })
             return
-        print(f"# {citekey}（{model['format']}）")
+        print(f"# {citekey}")
         print()
         print(_render_full_index(model, idx))
         return
@@ -568,7 +536,6 @@ def _cmd_show(args: list) -> None:
         _emit_json({
             "citekey": citekey,
             "path": str(model["path"]),
-            "format": model["format"],
             "title": model["title"],
             "doi": model["doi"],
             "source": model["source"],
@@ -584,7 +551,7 @@ def _cmd_show(args: list) -> None:
         })
         return
 
-    lines = [f"# {citekey}（{model['format']}）"]
+    lines = [f"# {citekey}"]
     if model["title"]:
         lines.append(f"标题: {model['title']}")
     if model["doi"]:
@@ -807,7 +774,6 @@ def _cmd_full(args: list) -> None:
         _emit_json({
             "citekey": model["citekey"],
             "path": str(model["path"]),
-            "format": model["format"],
             "mode": "page" if page_raw is not None else "around",
             "page": page if page_raw is not None else page,
             "around": around,
@@ -839,20 +805,15 @@ def _cmd_audit(args: list) -> None:
     if path is None:
         _note_die(f"未找到笔记: {pos[0]}", code=1)
     model = _note_model(path)
-    fm_info = _frontmatter_info(model["frontmatter"], model["format"])
+    fm_info = _frontmatter_info(model["frontmatter"])
     missing_locator = sum(1 for e in model["excerpts"] if not e["locator"])
     has_full = bool(model["full_text"].strip())
     pages, kind = _page_segments(model["full_text"]) if has_full else ([], "none")
-    legacy = model["format"] == "legacy"
-    page_status = ("none" if not has_full else
-                   ("未标（旧转录）" if legacy and kind == "unmarked" else
-                    ("有" if kind == "marked" else "未标")))
+    page_status = ("none" if not has_full else ("有" if kind == "marked" else "未标"))
 
     issues = []
-    if legacy:
-        issues.append("旧格式，待迁移")
-    if legacy and has_full and kind == "unmarked":
-        issues.append("旧格式全文无页码（页码：未标（旧转录）），可按需用 note locate --quote 定位")
+    if has_full and kind == "unmarked":
+        issues.append("全文无页码标记，可按需用 note locate --quote 定位")
     if missing_locator:
         issues.append(f"{missing_locator} 条摘录缺定位")
     if not model["excerpts"]:
@@ -865,9 +826,6 @@ def _cmd_audit(args: list) -> None:
     payload = {
         "citekey": model["citekey"],
         "path": str(model["path"]),
-        "format": model["format"],
-        "legacy": legacy,
-        "note_type": model["note_type"] or None,
         "frontmatter": fm_info,
         "frontmatter_valid_fields": fm_info["valid_fields"],
         "sections": [s["title"] for s in model["sections"]],
@@ -888,7 +846,6 @@ def _cmd_audit(args: list) -> None:
         return
 
     print(f"# {model['citekey']}")
-    print(f"格式: {'旧格式（待迁移）' if legacy else '新格式'}")
     print(f"frontmatter 有效字段: {', '.join(fm_info['valid_fields']) or '（无）'}")
     if fm_info["missing_required"]:
         print(f"frontmatter 缺必填: {', '.join(fm_info['missing_required'])}")

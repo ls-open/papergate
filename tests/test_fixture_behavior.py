@@ -56,23 +56,14 @@ class TestCitationDensityBehavior(unittest.TestCase):
         )
 
 class TestNotesFrontmatterBehavior(unittest.TestCase):
-    """notes_frontmatter：pdf_extract 合法（良样）、ai_cognitive/tots_fake 非法。"""
+    """notes_frontmatter：合法笔记通过校验。"""
 
     def test_pdf_extract_note_accepted(self):
         cr = check.check_notes_frontmatter(_ctx_for(FIXTURE))
         msgs = _messages(cr)
         self.assertFalse(
             any("ai_cognitive_note.md" in m for m in msgs),
-            f"合法 pdf_extract 笔记不应报错: {msgs}",
-        )
-
-    def test_bad_generated_by_flagged(self):
-        cr = check.check_notes_frontmatter(_ctx_for(FIXTURE))
-        msgs = _messages(cr)
-        hit = [m for m in msgs if "bad_note.md" in m and "generated_by='tots_fake'" in m]
-        self.assertTrue(
-            hit,
-            f"非法 generated_by=tots_fake 未被识别: {msgs}",
+            f"合法笔记不应报错: {msgs}",
         )
 
 class TestTableReferencesBehavior(unittest.TestCase):

@@ -56,23 +56,14 @@ Results text with the same LOCATE ME phrase appearing again.
 - 不能说明因果。
 """
 
-_NOTE_OLD_FULL = """---
+_NOTE_UNMARKED_FULL = """---
 title: "Old Paper"
 source: "Old (2019). Old Paper."
-citekey: "old_note_2019"
-note_type: "full_text"
-generated_by: "pdf_extract"
 ---
 
-# Old Paper
+## 全文
 
-## Abstract
-
-Legacy abstract about gamma.
-
-## Introduction
-
-Legacy introduction without page markers. The legacy quote is here.
+Unmarked introduction without page markers. The legacy quote is here.
 """
 
 _NOTE_PLAIN = """---
@@ -90,7 +81,7 @@ def _make_project(root: Path) -> Path:
     notes = root / "references" / "notes"
     notes.mkdir(parents=True)
     (notes / "new_note_2024.md").write_text(_NOTE_NEW, encoding="utf-8")
-    (notes / "old_note_2019.md").write_text(_NOTE_OLD_FULL, encoding="utf-8")
+    (notes / "old_note_2019.md").write_text(_NOTE_UNMARKED_FULL, encoding="utf-8")
     (notes / "plain_note_2020.md").write_text(_NOTE_PLAIN, encoding="utf-8")
     (notes / "README.md").write_text("index\n", encoding="utf-8")
     return notes
@@ -157,7 +148,7 @@ def test_list_limit_reports_remaining(project):
 def test_list_json_fields(project):
     item = _json("list", cwd=project)[0]
     assert set(item) == {
-        "citekey", "path", "format", "title", "sections",
+        "citekey", "path", "title", "sections",
         "excerpt_count", "has_excerpt", "has_full_text",
     }
 
@@ -196,11 +187,10 @@ def test_show_section_full_returns_index_not_body(project):
     assert [p["page"] for p in data["full_text"]["pages"]] == [1, 2, 3]
 
 
-def test_show_legacy_concept_note_does_not_crash(project):
+def test_show_points_only_note_does_not_crash(project):
     notes = project / "references" / "notes"
     (notes / "concept_2018.md").write_text(
-        '---\ntitle: "C"\ncitekey: "concept_2018"\nnote_type: "concept_note"\n'
-        'generated_by: "ai_summary"\n---\n\n## 核心贡献\n\n二手概括。\n',
+        '---\ntitle: "C"\n---\n\n## 要点\n\n二手概括。\n',
         encoding="utf-8",
     )
     proc = _run("show", "concept_2018", cwd=project)
@@ -326,32 +316,25 @@ def test_excerpt_limit_reports_remaining(project):
     assert "还有 3 条，用 --limit" in proc.stdout
 
 
-# ── audit：新旧格式 ─────────────────────────────────────────────────
+# ── audit：单模型审计输出 ──────────────────────────────────────────
 
 def test_audit_new_format(project):
     data = _json("audit", "new_note_2024", cwd=project)
-    assert data["format"] == "new"
-    assert data["legacy"] is False
     assert data["excerpts"] == {"count": 4, "missing_locator": 1}
     assert data["has_full_text"] is True
     assert data["full_text_pages"] == "有"
     assert data["has_boundary"] is True
-    assert "旧格式，待迁移" not in data["issues"]
 
 
-def test_audit_legacy_format(project):
+def test_audit_unmarked_full_text(project):
     data = _json("audit", "old_note_2019", cwd=project)
-    assert data["format"] == "legacy"
-    assert data["legacy"] is True
-    assert data["note_type"] == "full_text"
     assert data["has_full_text"] is True
-    assert data["full_text_pages"] == "未标（旧转录）"
-    assert "旧格式，待迁移" in data["issues"]
+    assert data["full_text_pages"] == "未标"
+    assert any("全文无页码标记" in issue for issue in data["issues"])
 
 
-def test_audit_legacy_without_excerpt_is_readable(project):
+def test_audit_without_excerpt_is_readable(project):
     data = _json("audit", "plain_note_2020", cwd=project)
-    assert data["format"] == "new"
     assert data["has_excerpt"] is False
     assert data["has_full_text"] is False
     assert data["frontmatter"]["missing_required"] == []
