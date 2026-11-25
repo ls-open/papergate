@@ -148,7 +148,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 字数统计 | `__PAPERGATE_PROJECT_CMD__ wordcount [--json]` |
 | 提交格式钩子 | `__PAPERGATE_PROJECT_CMD__ hooks install`（格式校验/暂存区门卫/测试守卫；状态：`hooks status`）|
 | 笔记结构化读取 | `__PAPERGATE_PROJECT_CMD__ note list [--has-excerpt\|--no-excerpt\|--full]`；`note show <citekey> [--section 要点\|摘录\|全文\|边界]`；`note find "<query>" [--scope 摘录\|要点\|全文]`；`note excerpt <citekey> [--locator "p.12"]`；`note full <citekey> (--page N \| --around "<query>") [--chars N]`；`note audit <citekey>`；`note locate <citekey> --quote "..."` |
-| 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> [-f <格式要求.txt>] [-o <输出.docx>]`（默认输出 `export/<稿件名>.docx`，格式要求取同目录唯一 `.txt`；`--pdf` 出抽查件）|
+| 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> [-f <格式要求.txt>] [-o <输出.docx>]`（默认输出：配置了 `[submission] active` 时 `export/<目标>/<稿件名>.docx`，否则 `export/<稿件名>.docx`；格式要求取同目录唯一 `.txt`；`--pdf` 出抽查件）|
 | 从参考 docx 反推格式要求 | `md-to-word-template <参考.docx> -o <草稿.txt>`（末尾列「需人工确认」项，逐条核对）|
 | 查导出能力与写法 | `md-to-word --guide` / `md-to-word --contract` |
 | citekey 同步 | `__PAPERGATE_PROJECT_CMD__ rename`（默认 dry-run，`--apply` 执行）|

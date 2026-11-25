@@ -11,14 +11,18 @@ sys.path.insert(0, str(_SCRIPT_DIR))
 from bib_op import BibNotFoundError, list_bib_entries  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
-from skill_api import configure_logging, get_logger  # noqa: E402
+from skill_api import configure_logging, find_project_root, get_logger, load_config  # noqa: E402
 
 logger = get_logger(__name__)
 
 
 def cmd_list(args):
     """列出 .bib 条目"""
-    bib_path = Path(args.bib) if args.bib else Path.cwd() / "write" / "references.bib"
+    if args.bib:
+        bib_path = Path(args.bib)
+    else:
+        root = find_project_root(Path.cwd()) or Path.cwd()
+        bib_path = Path(load_config(root)["bib_file"])
     try:
         entries = list_bib_entries(bib_path)
     except BibNotFoundError as e:

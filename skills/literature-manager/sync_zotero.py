@@ -223,7 +223,7 @@ def _resolve_citekey_targets(args, citekeys: list[str],
     """
     if not citekeys:
         return [], []
-    bib_path = _project_root() / "write" / "references.bib"
+    bib_path = _bib_path(_project_root())
     index = _load_bib_entry_index(bib_path) if bib_path.exists() else {}
     targets: list[dict] = []
     errors: list[str] = []
@@ -422,26 +422,44 @@ def _cited_citekeys(paper_text: str) -> set[str]:
     return set(_PAPER_CITE_RE.findall(paper_text))
 
 
-def _write_dir(root: Path) -> Path:
-    """写稿目录：`.papergate_config [project] write_dir`，缺省 `write/`。"""
+def _config_path(root: Path, key: str, fallback: str) -> Path:
+    """项目路径配置（`[project] write_dir / notes_dir / pdfs_dir`），缺省按骨架路径。"""
     import configparser
 
     cfg = root / ".papergate_config"
-    write_dir = "write"
+    value = fallback
     if cfg.is_file():
         try:
             cp = configparser.ConfigParser()
             cp.read(cfg, encoding="utf-8")
-            write_dir = cp.get("project", "write_dir", fallback=write_dir).strip() or write_dir
+            value = cp.get("project", key, fallback=fallback).strip() or fallback
         except configparser.Error:
             pass
-    return root / write_dir
+    return root / value
+
+
+def _write_dir(root: Path) -> Path:
+    """写稿目录：`.papergate_config [project] write_dir`，缺省 `write/`。"""
+    return _config_path(root, "write_dir", "write")
+
+
+def _notes_dir(root: Path) -> Path:
+    return _config_path(root, "notes_dir", "references/notes")
+
+
+def _pdfs_dir(root: Path) -> Path:
+    return _config_path(root, "pdfs_dir", "references/pdfs")
+
+
+def _bib_path(root: Path) -> Path:
+    """bib 位置与核心同口径：`[project] bib_file`，缺省 `write/references.bib`。"""
+    return _config_path(root, "bib_file", "write/references.bib")
 
 
 def _scan_orphan_files(root: Path, bib_keys: set[str]) -> dict[str, list[Path]]:
     """bib 里没有对应 citekey 的笔记/PDF。笔记文件名 = citekey（note-guide 约定）。"""
-    notes_dir = root / "references" / "notes"
-    pdfs_dir = root / "references" / "pdfs"
+    notes_dir = _notes_dir(root)
+    pdfs_dir = _pdfs_dir(root)
     notes = sorted(p for p in notes_dir.glob("*.md")
                    if p.name != "README.md" and p.stem not in bib_keys) if notes_dir.is_dir() else []
     pdfs = sorted(p for p in pdfs_dir.glob("*.pdf")
@@ -513,7 +531,7 @@ def _fmt_other_collections(cols: list[str], names: dict[str, str]) -> str:
 def _collect_unused(root: Path, collection_key: str, keep: set[str]) -> tuple[list[dict], list[dict]]:
     """返回 (未引用条目详情, 集合顶层 items)。"""
     paper_path = _write_dir(root) / "paper.md"
-    bib_path = root / "write" / "references.bib"
+    bib_path = _bib_path(root)
     if not paper_path.is_file():
         raise FileNotFoundError(f"未找到正文 {_rel(paper_path, root)}")
     if not bib_path.is_file():
@@ -544,8 +562,8 @@ def _collect_unused(root: Path, collection_key: str, keep: set[str]) -> tuple[li
             "title": str(fields.get("title") or "").strip(),
             "item_key": item_key,
             "locate_error": locate_error,
-            "has_note": (root / "references" / "notes" / f"{citekey}.md").is_file(),
-            "has_pdf": (root / "references" / "pdfs" / f"{citekey}.pdf").is_file(),
+            "has_note": (_notes_dir(root) / f"{citekey}.md").is_file(),
+            "has_pdf": (_pdfs_dir(root) / f"{citekey}.pdf").is_file(),
             "other_collections": other,
             "in_project_collection": bool(data),
         })
@@ -560,7 +578,7 @@ def cmd_prune(args):
     """
     apply = bool(getattr(args, "apply", False))
     root = _project_root()
-    bib_path = root / "write" / "references.bib"
+    bib_path = _bib_path(root)
     if not bib_path.is_file():
         print(f"❌ 未找到 bib：{_rel(bib_path, root)}（先 lit zotero pull）", file=sys.stderr)
         return 1
@@ -870,7 +888,7 @@ def cmd_pull(args):
     --json 时 stdout 只有**一个** JSON 文档（含自动修正 citekey 的结果）：凡人类
     可读的进度/提示一律走 stderr（_emit），否则 AI 解析 stdout 会踩到半截 JSON。
     """
-    bib_path = Path(args.output) if args.output else _project_root() / "write" / "references.bib"
+    bib_path = Path(args.output) if args.output else _bib_path(_project_root())
     payload = _run_pull_inner(args, bib_path, depth=0)
     _print_json(args, payload)
 
@@ -1324,7 +1342,7 @@ def cmd_delete(args):
     """
     item_key = args.key
     bib_needed = getattr(args, "citekey", None) and not args.key
-    bib_path = _project_root() / "write" / "references.bib"
+    bib_path = _bib_path(_project_root())
     if bib_needed and not bib_path.exists():
         print(f"❌ 未找到项目 bib（{bib_path}）——--citekey 定位依赖它做交叉校验；"
               f"先 lit zotero pull，或改用 search 定位后 --key 删除")
@@ -1337,7 +1355,7 @@ def cmd_delete(args):
             return
         logger.info(f"定位方式：{how}")
     elif not item_key and args.doi:
-        bib_index = _load_bib_entry_index(_project_root() / "write" / "references.bib")
+        bib_index = _load_bib_entry_index(_bib_path(_project_root()))
         item_key, how = _locate_item_locally(args, bib_index, doi=args.doi)
         if not item_key:
             print(f"❌ 按 DOI 未定位到条目：{args.doi}（{how}）；可先 lit zotero pull 同步，或用 search 定位后 --key 删除")
@@ -1399,11 +1417,11 @@ def cmd_delete(args):
             candidate_citekeys.add(extra_match.group(1).strip())
 
         orphans = []
+        root = _project_root()
         for ck in sorted(candidate_citekeys):
-            for rel in (f"references/notes/{ck}.md", f"references/pdfs/{ck}.pdf"):
-                p = _project_root() / rel
+            for p in (_notes_dir(root) / f"{ck}.md", _pdfs_dir(root) / f"{ck}.pdf"):
                 if p.is_file():
-                    orphans.append((rel, p))
+                    orphans.append((_rel(p, root), p))
         if orphans and getattr(args, "clean_local", False):
             for rel, p in orphans:
                 try:
@@ -1527,7 +1545,7 @@ def cmd_import_pdf(args):
         print("❌ 未找到 Zotero storage 目录（默认 ~/Zotero/storage，可用环境变量 ZOTERO_STORAGE_DIR 指定）")
         return
 
-    bib_map_path = _project_root() / "write" / "references.bib"
+    bib_map_path = _bib_path(_project_root())
     bib_map = _load_bib_citekey_map(bib_map_path) if bib_map_path.exists() else {}
 
     targets = []  # [(src_path, citekey_or_None)]
@@ -1555,7 +1573,7 @@ def cmd_import_pdf(args):
             print("❌ storage 中未找到与项目 bib 匹配的 PDF（单篇可用 --key 直接指定）")
             return
 
-    project_pdfs = Path(args.pdfs_dir) if args.pdfs_dir else _project_root() / "references" / "pdfs"
+    project_pdfs = Path(args.pdfs_dir) if args.pdfs_dir else _pdfs_dir(_project_root())
     project_pdfs.mkdir(parents=True, exist_ok=True)
     # 内容校验反查表：citekey → 归一化标题（能对应到 bib 条目时才校验）
     ck2title = {v: k for k, v in bib_map.items()}
@@ -1588,7 +1606,8 @@ def cmd_import_pdf(args):
     print(f"\n导入完成: {imported} 篇新导入, {skipped} 篇已存在")
     if imported:
         print("  下一步推荐（PDF 提取标准管线）：")
-        print("  1. 文本层提取（首选，纯本地毫秒级）：python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.pdf --output tmp/pdf_text/<citekey>/")
+        pdfs_rel = _rel(_pdfs_dir(_project_root()), _project_root())
+        print(f"  1. 文本层提取（首选，纯本地毫秒级）：python3 ../papergate/papergate.py lit pdf2text --pdf {pdfs_rel}/<citekey>.pdf --output tmp/pdf_text/<citekey>/")
         print("  2. 异常页与公式/图表密集页：AI 直读 PDF 对应页（须带 pages 参数，如 pages: \"3,5\"）")
 
 

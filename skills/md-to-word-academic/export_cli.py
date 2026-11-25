@@ -42,7 +42,8 @@ USAGE = USAGE_BRIEF + """
 
   -f, --format         格式要求文件；默认取与稿件同目录（给了底模则与底模同目录）下唯一的 .txt
   --base-template      学校/期刊底模（.docx）：正文灌进它，保留它自己的封面、声明等版式
-  -o, --output         输出路径（默认：项目根下 export/<稿件名>.docx，目录不存在会创建）
+  -o, --output         输出路径（默认：配了 [submission] active 时为 export/<目标>/<稿件名>.docx，
+                       否则 export/<稿件名>.docx；目录不存在会创建）
   --preset             引擎内置预设（zh-academic / en-nature，与 -f 互斥）；
                        只用于"要一份可读副本"，投稿与送审一律用格式要求文件
   --lang               引擎消息语言 auto|zh|en（默认 auto，按稿件语种）
@@ -212,14 +213,35 @@ def _project_root(manuscript: Path) -> Optional[Path]:
     return None
 
 
+def _active_target(root: Path) -> str:
+    """`[submission] active`：当前投稿包目标名；未配置返回空串。"""
+    import configparser
+
+    cfg = root / ".papergate_config"
+    if not cfg.is_file():
+        return ""
+    try:
+        cp = configparser.ConfigParser()
+        cp.read(cfg, encoding="utf-8")
+        return cp.get("submission", "active", fallback="").strip()
+    except configparser.Error:
+        return ""
+
+
 def _default_output(manuscript: Path) -> Path:
     """缺省落到项目 `export/`——manifest 的 writes 声明区，也是 `record`/`.gitignore`
-    认的交付目录。独立运行且找不到项目根时，退回稿件旁（没有项目就没有项目根）。"""
+    认的交付目录。配了当前投稿包（`[submission] active`）就直接进包内，避免产物
+    落在 `export/` 根层（投稿期检查会把根层文件判为散落物）。独立运行且找不到
+    项目根时，退回稿件旁（没有项目就没有项目根）。"""
     root = _project_root(manuscript)
     if root is None:
         return manuscript.with_suffix(".docx")
-    export_dir = root / "export"
+    target = _active_target(root)
+    export_dir = root / "export" / target if target else root / "export"
     export_dir.mkdir(parents=True, exist_ok=True)
+    if not target:
+        print("提示：未配置 [submission] active，默认导出到 export/ 根层（仅供预览）；"
+              "投稿请用 -o export/<目标>/<名字>.docx", file=sys.stderr)
     return export_dir / (manuscript.stem + ".docx")
 
 

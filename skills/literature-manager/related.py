@@ -70,7 +70,7 @@ _TOOLS = Path(__file__).resolve().parent.parent.parent / "tools"
 sys.path.insert(0, str(_TOOLS))
 
 from skill_api import read_file, split_frontmatter, load_frontmatter  # noqa: E402
-from skill_api import configure_logging  # noqa: E402
+from skill_api import configure_logging, find_project_root, load_config  # noqa: E402
 
 # 参考文献节不是证据，其中的字符串命中一律不算（标题词表按中英两套）
 _REF_TITLES = frozenset({
@@ -189,7 +189,7 @@ def main():
     ap.add_argument("--exclude", default="",
                     help="跳过的 citekey，逗号分隔（通常是当前正要核的那几篇）")
     ap.add_argument("--top", type=int, default=15, help="最多显示几条（默认 15）")
-    ap.add_argument("--notes-dir", default="references/notes", help="笔记目录")
+    ap.add_argument("--notes-dir", default=None, help="笔记目录（缺省取项目配置 notes_dir）")
     args = ap.parse_args()
 
     groups = parse_term_groups(args.terms)
@@ -202,7 +202,11 @@ def main():
         return 2
     exclude = {k.strip() for k in args.exclude.split(",") if k.strip()}
 
-    notes_dir = Path(args.notes_dir)
+    if args.notes_dir:
+        notes_dir = Path(args.notes_dir)
+    else:
+        root = find_project_root(Path.cwd()) or Path.cwd()
+        notes_dir = Path(load_config(root)["notes_dir"])
     if not notes_dir.is_dir():
         print(f"错误：笔记目录不存在 [{notes_dir}]", file=sys.stderr)
         return 2
