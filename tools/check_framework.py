@@ -233,7 +233,7 @@ def check_skill_contract(ctx, ) -> CheckResult:
                            error=f"{skill.name}: manifest.writes 非法——{exc}。"
                                  f"修法：把每个写入点改成 "
                                  f"{'/'.join(WRITABLE_ROOTS)} 下的具体子路径；"
-                                 f"区根（如 write/、review/）留给核心与项目自留物（tmp/ 除外）",
+                                 f"区根（如 write/）留给核心与项目自留物（tmp/ 除外）",
                            severity="major")
                 else:
                     cr.add(True, {"skill": skill.name, "field": "writes"})
@@ -250,7 +250,7 @@ def check_standards_completeness(ctx, ) -> CheckResult:
     if not ctx.standards_dir.exists():
         cr.add(False, error="papergate/standards/ 目录不存在")
         return cr
-    # 核心标准与框架核心文件（审查等能力块由技能提供，不在核心必需清单内）
+    # 核心标准与框架核心文件（能力块由技能提供，不在核心必需清单内）
     required_standards = [
         "system.md",
         "writing/research-plan.md",

@@ -217,7 +217,6 @@ class TestStageCombinationIdempotency(unittest.TestCase):
             for stage, expected in [
                 ("submission", True),
                 ("writing", False),
-                ("review", False),
                 ("citation", False),
                 ("basic", False),
             ]:
@@ -268,7 +267,7 @@ class TestCheckAllIdempotency(unittest.TestCase):
         免得普通项目每跑一次 check 都背一组「框架自身完整性」检查。
         """
         union = set()
-        for stage in ("basic", "writing", "citation", "review", "submission", "framework"):
+        for stage in ("basic", "writing", "citation", "submission", "revision", "framework"):
             union |= {name for name, _ in check.get_checks_for_stage(stage)}
         missing = sorted(set(check.CHECK_REGISTRY) - union)
         self.assertEqual(missing, [],

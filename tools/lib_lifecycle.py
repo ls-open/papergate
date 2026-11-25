@@ -89,7 +89,6 @@ def project_tags(project_root: Path) -> list:
 STAGE_KEY_MAP = {
     "准备期": "prepare",
     "写作期": "writing",
-    "审查期": "review",
     "投稿期": "submission",
     # 修订期是一个**位置**，不是一个检查域：它照跑 writing + citation 的检查，
     # 再加自己的几项（见 check_shared.STAGE_INHERITS）。过去这里写 "writing"，
@@ -213,12 +212,10 @@ def revision_package_of(project_root: Path, active: str = "") -> Optional[Path]:
 _DECLARED_STAGES = {
     "writing": ("写作期", "writing", "写作中（配置声明）",
                 ["--stage writing", "--stage citation"], "继续写作与引用整理"),
-    "review": ("审查期", "auditing", "审查中（配置声明）",
-               ["--stage review", "--stage writing"], "按审查技能继续审计"),
     "submission": ("投稿期", "ready", "投稿准备（配置声明）",
-                   ["--stage review", "--stage submission"], "核对投稿包并打 tag"),
+                   ["--stage submission"], "核对投稿包并打 tag"),
     "revision": ("修订期", "revising", "修订中（配置声明）",
-                 ["--stage revision", "--stage review"], "逐条处理审稿意见，修改 paper.md"),
+                 ["--stage revision"], "逐条处理审稿意见，修改 paper.md"),
 }
 
 
@@ -319,7 +316,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage": "revision_exported",
                     "substage_label": "修订稿已导出，待复核并打 revised 标签",
                     "evidence": evidence,
-                    "checks": checks + ["--stage review"],
+                    "checks": checks,
                     "next_step": ("复核导出件与回复信逐条对应后，打 "
                                   "`<项目名>-v<主>.<次>-<目标>-revised-R<n>` 标签"),
                 }
@@ -329,7 +326,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage": "revision_drafted",
                     "substage_label": "回复信已写、正稿已改，待导出",
                     "evidence": evidence,
-                    "checks": checks + ["--stage review"],
+                    "checks": checks,
                     "next_step": "按回复信逐条核对改动，重新导出投稿包",
                 }
             return {
@@ -337,7 +334,7 @@ def detect_status(project_root: Path) -> dict:
                 "substage": "response_done",
                 "substage_label": "回复信已写，待修订 paper",
                 "evidence": evidence,
-                "checks": checks + ["--stage review"],
+                "checks": checks,
                 "next_step": "逐条处理审稿意见，修改 paper.md",
             }
         if letter_state["exists"]:
@@ -429,7 +426,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage": "submitted",
                     "substage_label": f"已投稿至 {active['journal']}（tag: {active['tag']}），审稿中",
                     "evidence": evidence,
-                    "checks": ["--stage review", "--stage submission"],
+                    "checks": ["--stage submission"],
                     "next_step": f"等待期刊审稿意见；若收到返修意见在 `{export_dir.name}/{active['journal']}/R1/` 开始修订",
                 }
             elif active["status_kind"] == "updated":
@@ -438,7 +435,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage": "ready",
                     "substage_label": f"投稿包已更新（距上次投稿 tag: {active['tag']} 有新修改），待打新 tag 后提交",
                     "evidence": evidence,
-                    "checks": ["--stage review", "--stage submission"],
+                    "checks": ["--stage submission"],
                     "next_step": "确认投稿包完整性 → 打新版本 tag（如升级次版本号）→ 提交期刊系统",
                 }
             elif active["status_kind"] == "new_journal":
@@ -447,7 +444,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage": "ready",
                     "substage_label": f"新期刊（{active['journal']}）投稿包就绪，待打 tag 后提交",
                     "evidence": evidence,
-                    "checks": ["--stage review", "--stage submission"],
+                    "checks": ["--stage submission"],
                     "next_step": f"确认投稿包完整性 → 打 git tag ({project_root.name}-v1.0-{active['journal']}-submitted) → 提交期刊系统",
                 }
             else:
@@ -456,7 +453,7 @@ def detect_status(project_root: Path) -> dict:
                     "substage": "ready",
                     "substage_label": "投稿包完整，待打 tag 后提交",
                     "evidence": evidence,
-                    "checks": ["--stage review", "--stage submission"],
+                    "checks": ["--stage submission"],
                     "next_step": f"确认投稿包完整性 → 打 git tag ({project_root.name}-v1.0-{active['journal']}-submitted) → 提交期刊系统",
                 }
         else:
@@ -466,7 +463,7 @@ def detect_status(project_root: Path) -> dict:
                 "substage": "incomplete",
                 "substage_label": "投稿包已开始，但尚未准备完整",
                 "evidence": evidence,
-                "checks": ["--stage review", "--stage submission"],
+                "checks": ["--stage submission"],
                 "next_step": "完成投稿包准备（Read papergate/standards/submission/submission.md）",
             }
 
@@ -482,7 +479,7 @@ def detect_status(project_root: Path) -> dict:
             "substage_label": f"前次投稿已完成（tag: {tag_info['tag'] if tag_info else '未标记'}）。修改后准备投下一个期刊",
             "evidence": evidence,
             "checks": ["--stage writing", "--stage citation"],
-            "next_step": "根据新期刊要求修改 paper.md → 写完后走标准流程（审查 → 投稿）",
+            "next_step": "根据新期刊要求修改 paper.md → 写完后走标准流程（准备 → 投稿）",
         }
 
     # ── 写作期（默认） ──

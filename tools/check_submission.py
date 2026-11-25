@@ -163,7 +163,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     CSL 是否挂载/存在归 `csl_path` 检查。声明件无法自动判定，保留一条上位概念提醒；
     源稿或包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
 
-    阶段感知：非投稿期静默跳过，避免审查期项目被"未投稿却被问投稿包"误报 error。
+    阶段感知：非投稿期静默跳过，避免写作/修订期项目被"未投稿却被问投稿包"误报 error。
     """
     cr = CheckResult("投稿包就绪检查（目录 + 当前包 + write/paper.md + 声明件提醒）")
     if not is_submission_period(ctx):

@@ -162,7 +162,7 @@ def build_notes_index(notes_dir: Path, root_dir: Path) -> dict:
     """扫描 notes 目录，返回 {citekey: {path, frontmatter 字段, 摘录分析}}。
 
     摘录分析由 `analyze_note_content` 给出，`determine_evidence_level`
-    与审查前置的 evidence_inventory 都从这里取，避免各自再解析一遍。
+    与技能前置的 evidence_inventory 都从这里取，避免各自再解析一遍。
     """
     index: dict = {}
     if not notes_dir.exists():

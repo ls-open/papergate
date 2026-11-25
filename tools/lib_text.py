@@ -517,7 +517,7 @@ def strip_non_prose(body: str) -> str:
 def count_paper_body_words(content: str, reference_titles: tuple[str, ...] | None = None) -> int:
     """论文正文字数（统一口径：剥离 frontmatter/References/表格与图注后 count_words）。
 
-    status、可选审查技能的字数统计、is_early_draft 共用，消除口径漂移。
+    status、可选技能的字数统计、is_early_draft 共用，消除口径漂移。
 
     顺序固定为 **先 mask_comments 再 split_at_references**：注释是内部说明，
     导出时整块剔除；注释里独占一行的 `# References` 若参与切分，会把正文腰斩，

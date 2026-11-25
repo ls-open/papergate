@@ -54,7 +54,7 @@ DOC_KIND_PROFILES: dict[str, dict[str, Any]] = {
 #: 项目骨架的契约目录（`template/` 的根层目录）。缺一个就是骨架没铺全。
 #: 单一真相源：check_framework 的模板完整性检查与 cmd_compare 的骨架对比都引用它，
 #: 两处各写一份清单迟早会分叉（一处加目录、另一处不知道）。
-#: 注：review/ 随审查技能按需创建，不再作为核心必需骨架目录。
+#: 注：review/ 不在核心骨架内（技能按约定使用，见 system.md）。
 CONTRACT_DIRS = ("data", "processed", "references", "results", "scripts", "write")
 
 

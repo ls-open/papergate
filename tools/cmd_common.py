@@ -55,7 +55,7 @@ COMMANDS = {
     "note": TOOLS_DIR / "note_section.py",
 }
 
-# 审查、文献等能力由 skills/ 提供，核心不保留对应命令；知网检索不附带。
+# 能力命令由 skills/ 提供，核心不保留对应命令。
 # 技能契约见 skills/README.md。
 
 

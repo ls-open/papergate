@@ -68,13 +68,13 @@ def test_check_declared_in_manifest(tmp_path):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
         """, {"checks.py": CHECK_MODULE})
     report = load_skills([(tmp_path, "framework")])
     assert report.errors == []
     (spec,) = report.skills[0].checks
     assert spec.name == "demo_check"
-    assert spec.stage == "review"
+    assert spec.stage == "writing"
     assert spec.entry.is_file()
 
 
@@ -86,11 +86,11 @@ def test_multi_stage_check_keeps_both_stages(tmp_path):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: [review, submission]
+            stage: [citation, submission]
         """, {"checks.py": CHECK_MODULE})
     report = load_skills([(tmp_path, "framework")])
-    assert report.skills[0].checks[0].stage == ("review", "submission")
-    assert report.stage_coverage() == {"review", "submission"}
+    assert report.skills[0].checks[0].stage == ("citation", "submission")
+    assert report.stage_coverage() == {"citation", "submission"}
 
 
 def test_check_without_stage_is_rejected(tmp_path):
@@ -131,7 +131,7 @@ def test_check_entry_must_exist(tmp_path):
           - name: demo_check
             entry: nope.py
             function: check_demo
-            stage: review
+            stage: writing
         """)
     report = load_skills([(tmp_path, "framework")])
     assert report.skills == []
@@ -146,7 +146,7 @@ def test_duplicate_check_names_rejected(tmp_path):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
           - name: demo_check
             entry: checks.py
             function: check_demo
@@ -167,16 +167,16 @@ def test_build_registry_merges_skill_checks(tmp_path, monkeypatch):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
         """, {"checks.py": CHECK_MODULE})
     _isolate_roots(monkeypatch, tmp_path)
     registry, report, errors = check.build_registry(None)
     assert errors == []
     assert "demo_check" in registry
     func, stage = registry["demo_check"]
-    assert stage == "review"
+    assert stage == "writing"
     assert callable(func)
-    assert report.stage_coverage() == {"review"}
+    assert report.stage_coverage() == {"writing"}
 
 
 def test_skill_check_selected_by_stage_like_core_check(tmp_path, monkeypatch):
@@ -187,14 +187,14 @@ def test_skill_check_selected_by_stage_like_core_check(tmp_path, monkeypatch):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: citation
         """, {"checks.py": CHECK_MODULE})
     _isolate_roots(monkeypatch, tmp_path)
     registry, _, _ = check.build_registry(None)
 
-    review_names = [name for name, _ in check.get_checks_for_stage("review", registry=registry)]
+    citation_names = [name for name, _ in check.get_checks_for_stage("citation", registry=registry)]
     writing_names = [name for name, _ in check.get_checks_for_stage("writing", registry=registry)]
-    assert "demo_check" in review_names
+    assert "demo_check" in citation_names
     assert "demo_check" not in writing_names
 
 
@@ -224,7 +224,7 @@ def test_broken_skill_module_is_reported(tmp_path, monkeypatch):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
         """, {"checks.py": "this is not python\n"})
     _isolate_roots(monkeypatch, tmp_path)
     registry, _, errors = check.build_registry(None)
@@ -240,7 +240,7 @@ def test_missing_function_is_reported(tmp_path, monkeypatch):
           - name: demo_check
             entry: checks.py
             function: check_other
-            stage: review
+            stage: writing
         """, {"checks.py": CHECK_MODULE})
     _isolate_roots(monkeypatch, tmp_path)
     registry, _, errors = check.build_registry(None)
@@ -374,11 +374,11 @@ def test_status_hook_fills_substage_but_not_stage(tmp_path):
     pg = load_papergate("pg_status_hook")
     pg._skill_report = lambda: _status_report(tmp_path)
 
-    out = pg._apply_skill_status(tmp_path, {"stage": "审查期", "substage": None})
+    out = pg._apply_skill_status(tmp_path, {"stage": "写作期", "substage": None})
     assert out["substage"] == "auditing_citation"
     assert out["substage_label"] == "引文审计进行中"
     assert out["next_step"] == "跑 citation-audit.md"
-    assert out["stage"] == "审查期"  # 技能不许改阶段：阶段状态机归核心
+    assert out["stage"] == "写作期"  # 技能不许改阶段：阶段状态机归核心
 
 
 def test_broken_status_hook_does_not_break_status(tmp_path, capsys):
@@ -394,8 +394,8 @@ def test_broken_status_hook_does_not_break_status(tmp_path, capsys):
     pg = load_papergate("pg_status_broken")
     pg._skill_report = lambda: load_skills([(tmp_path, "framework")])
 
-    out = pg._apply_skill_status(tmp_path, {"stage": "审查期"})
-    assert out == {"stage": "审查期"}
+    out = pg._apply_skill_status(tmp_path, {"stage": "写作期"})
+    assert out == {"stage": "写作期"}
     assert "状态钩子执行失败" in capsys.readouterr().err
 
 
@@ -424,26 +424,23 @@ def _run_check(project_dir: Path, *args):
     return payload, {c.get("check_key") for c in payload["checks"]}
 
 
-def test_review_capability_notice_toggles_with_installed_skill(tmp_path):
-    """没装审查技能 → 报「未启用」；装上 → 提示消失，且声明的检查项真的跑起来。"""
+def test_skill_check_runs_with_its_declared_stage(tmp_path):
+    """技能把检查挂到某个阶段后，该阶段运行时真的跑起来。"""
     project = tmp_path / "proj"
     shutil.copytree(FIXTURE, project)
 
-    _, keys_before = _run_check(project, "--stage", "review")
-    assert "review_capability" in keys_before
-
-    _skill(project / "skills", "review-demo", """
-        name: review-demo
-        description: "演示审查技能"
+    _skill(project / "skills", "demo-skill", """
+        name: demo-skill
+        description: "演示技能"
         checks:
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
         """, {"checks.py": CHECK_MODULE})
 
-    _, keys_after = _run_check(project, "--stage", "review")
-    assert "review_capability" not in keys_after
+    _, keys_after = _run_check(project, "--stage", "writing")
+    assert "demo_check" in keys_after
 
     # 单独跑该项：技能检查项与核心检查项走同一条执行/汇报链路
     _, keys_single = _run_check(project, "--check", "demo_check")

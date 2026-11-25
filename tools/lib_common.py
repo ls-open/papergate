@@ -217,10 +217,10 @@ def file_digest(path, chunk: int = 1 << 20) -> str:
 def fingerprint_evidence_inputs(bib_file: Path, paper_md: Path, notes_dir: Path) -> dict:
     """引文审计输入指纹：bib / paper / 笔记内容各自 sha256。
 
-    供审查技能写入 evidence_inventory.json 的 inputs_fingerprint 字段，
+    供技能写入 evidence_inventory.json 的 inputs_fingerprint 字段，
     由技能自行比对判断快照是否过期（笔记/bib/paper 任一变更
     都会使指纹不同）——把"审计用的快照"与"当前输入"的时效性变成确定性信号，
-    不再依赖 AI 记得重跑审查前置步骤。
+    不再依赖 AI 记得重跑技能前置步骤。
     """
     notes_index = build_notes_index(notes_dir, notes_dir.parent.parent)
     note_texts = []

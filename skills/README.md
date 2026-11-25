@@ -110,7 +110,7 @@ checks:
   - name: my_check                 # 注册名，与核心检查键同形
     entry: checks.py               # 技能目录内的模块
     function: check_my_rule        # 该模块里的函数名
-    stage: [review, submission]    # 必填；取值同 check.py --stage
+    stage: [writing, submission]   # 必填；取值同 check.py --stage
     help: "技能自定义检查"          # 可选
 ```
 
@@ -127,8 +127,8 @@ checks:
 - 入口不存在、模块导不进、函数名写错 → 该技能加载失败，`check` 里单列一项
   「技能加载」（警告）报出来。**装坏的技能比没装更危险，因为它看起来装好了。**
 
-没装任何技能覆盖某个阶段时，核心在该阶段报「未启用」（`skipped`），
-**绝不计为通过**。`python3 papergate.py check --list` 会打印含技能检查项的完整清单。
+没装技能时该阶段就是 **0 项检查**——核心不为任何特定技能做特判，也不替技能声明能力状态。
+`python3 papergate.py check --list` 只打印已注册的检查项。
 
 ### 4.2 状态钩子（`status`）
 
@@ -171,7 +171,7 @@ def describe(project_root, status):
 > `manifest.writes 的 'output/' 不在产物区内（write、export、references、results、review、tmp）`
 
 **外挂技能不得声明区根**（`write/`、`results/`、`review/` 这种单段）。区根会把项目的
-自留物一并认领——例如用户在 `review/` 下放审查类技能的报告或自己的对标笔记时，
+自留物一并认领——例如用户在 `review/` 下放技能报告或自己的对标笔记时，
 外挂技能只应在 `writes:` 中声明具体子路径（如 `review/my_skill/`）。核心对 `review/`
 不预建、不检查内部结构；区根留给核心与项目自留物；`tmp/` 不在此限。必备技能是稿件契约的生产者，也不受限（现状本来就在具体路径上）。
 
@@ -201,7 +201,7 @@ def describe(project_root, status):
 | `md-to-word-academic` | `export/<目标>/` 投稿包 | 投稿期检查读不到产物，且无法重新生成 |
 
 缺失时 `check` 报 **error**（不是「未启用」）：能力缺失必须说成「缺」。「未启用」留给
-审查、检索这类真正的可选能力（见 4.1）。
+检索这类真正的可选能力（见 4.1）。
 
 名字为什么由核心声明、而不由技能自报？**技能没装，谁也报不出自己该在。**
 

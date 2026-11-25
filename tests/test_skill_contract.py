@@ -90,7 +90,7 @@ def test_valid_manifest_passes(tmp_path, monkeypatch):
           - name: demo_rule
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
         status:
           entry: status.py
           function: describe
@@ -171,7 +171,7 @@ def test_missing_check_function_reported(tmp_path, monkeypatch):
           - name: demo_rule
             entry: checks.py
             function: check_absent
-            stage: review
+            stage: writing
         """, {"checks.py": CHECK_MODULE})
     cr = _run(tmp_path, monkeypatch)
     message = _errors(cr)
@@ -209,7 +209,7 @@ def test_duplicate_check_name_across_skills_reported(tmp_path, monkeypatch):
               - name: shared_rule
                 entry: checks.py
                 function: check_demo
-                stage: review
+                stage: writing
             """, {"checks.py": CHECK_MODULE})
     cr = _run(tmp_path, monkeypatch)
     message = _errors(cr)
@@ -284,7 +284,7 @@ def test_syntax_error_in_entry_is_reported_not_raised(tmp_path, monkeypatch):
           - name: demo_rule
             entry: checks.py
             function: check_demo
-            stage: review
+            stage: writing
         """, {"checks.py": "def check_demo(:\n    pass\n"})
     cr = _run(tmp_path, monkeypatch)
     message = _errors(cr)

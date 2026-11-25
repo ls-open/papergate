@@ -40,7 +40,6 @@
 | **写作** writing | `standards/writing/research-plan.md` | 研究方案指南（项目起点）|
 | | `standards/writing/data-flow.md` | 数据流与图表契约（`raw_data_archive` / `table_map.json` / 入库边界；`--no-data` 跳过数据检查）|
 | | `standards/writing/citation-standards.md` | 引用标准（正文语法、证据纪律、核心闭合底线与单笔记模型）|
-| **审查** review | `skills/<技能名>/`（若已安装） | 审查协议随**技能**走（输出可放 `review/` 下的技能子目录）。**未装该技能时 `check --stage review` 显示「未启用」，不是通过** |
 | **投稿** submission | `standards/submission/submission.md` | 投稿包准备、单源 Word 导出、多期刊管理 |
 | **修订** revision | `standards/submission/submission.md §三` + 可选技能 | 同一期刊修订（R&R）与被拒换刊重投SOP |
 
@@ -137,10 +136,10 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 工作区项目列表 | `__PAPERGATE_CMD__ list [--json]` |
 | 项目骨架对比 | `__PAPERGATE_CMD__ compare [<项目A> <项目B>]`（只列差异，不判对错）|
 | 技能清单 | `__PAPERGATE_PROJECT_CMD__ skills` |
-| 技能扩展命令 | `__PAPERGATE_PROJECT_CMD__ skills <name>`（查看已安装技能提供的命令，如导出/文献/审查/返修等）|
+| 技能扩展命令 | `__PAPERGATE_PROJECT_CMD__ skills <name>`（查看已安装技能提供的命令，如导出/文献等）|
 | 体系自检 | `__PAPERGATE_PROJECT_CMD__ check`（`--all` 全量；全量异常见 `results/diagnostics/papergate_check.json`）|
 | 自检问题先修再进 | `check --stage writing --stage citation`（看全部）→ `--fixable` / `--severity <级别>` / `--priority required` → `--fix` |
-| 审查期自检 | `check --stage review --quiet`（未装审查技能显示「未启用」）|
+
 | 框架自检 | `cd __PAPERGATE_DIR__ && python3 papergate.py check --framework` |
 | 检查项权威清单 | `check --list`（含技能贡献的检查项）|
 | 仿真项目（演示/测试）| `__PAPERGATE_DIR__/tests/fixtures/demo_project*`，说明见 `tests/README.md` |

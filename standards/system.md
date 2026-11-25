@@ -22,11 +22,11 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 > **`write/` 与 `export/` 的分界**：前者是「写什么」（唯一源稿、bib、csl、研究方案），后者是「交什么」（每次投稿的全部：产物、要求存档、生成日志、该包的返修轮次）。换刊改投时整包归档，返修记录跟着走。
 
-> **关于审查目录（可选）**：核心模板不再预建 `review/`；审查能力由外部审查技能提供（未安装技能时 `check --stage review` 显示「未启用」）。若用户安装了审查类技能，可在 `manifest.yaml` 的 `writes:` 中声明 `review/` 下的自定义子路径作为产物区，**核心不预建该目录，也不规定或检查其内部结构**。定案的返修材料推荐跟着投稿包走（`export/<目标>/R<n>/`）。
+> **关于审查目录（约定，非契约）**：核心模板不预建 `review/`。做审查的第三方技能约定把产物放在 `review/` 下的自定义子路径（在 `manifest.yaml` 的 `writes:` 中声明），目录命名与流程由技能自己定；**核心不预建、不规定、不检查其内部结构，也不特判任何审查技能**。定案的返修材料推荐跟着投稿包走（`export/<目标>/R<n>/`）。
 
 `tmp/` 是临时文件收容所（`.gitignore` 排除），按需创建，模板不预建。**改 framework 代码前先读 `ARCHITECTURE.md`**（模块边界/调用关系/关键机制）。
 
-四个工作阶段（写作/审查/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
+工作阶段（写作/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
 
 ### 1.1 文件的三类归属
 
@@ -67,7 +67,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
    除通过/警告/错误外还有两种非通过状态，都单独显示、都不计入通过数：
    - `unverifiable`：查了但判不了（缺基准、缺元数据）；
    - `skipped`：能力块未启用（没有 `scripts/`、没有 `references/notes/` 等），本次没跑。
-2. **学术严重性轴**（`Critical` / `Major` / `Minor` / `Safe`）：供审查技能定义其审查等级时使用（核心只保留语义坐标，不内置审查协议）。
+2. **学术严重性轴**（`Critical` / `Major` / `Minor` / `Safe`）：供技能定义其审计等级时使用（核心只保留语义坐标，不内置任何协议）。
 
 | 学术严重度 | 判定要点（影响范围） |
 |:---|:---|
@@ -76,7 +76,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 | **Minor** | 笔误、行文不畅、图表标签样式、非关键格式瑕疵 |
 | **Safe** | 纯事实核对、通过项确认、无实质影响的小调整 |
 
-> 本节只定义**等级语义**；各等级的修复权限由审查技能在其协议中定义，
+> 本节只定义**等级语义**；各等级的修复权限由技能在其协议中定义，
 > 人机边界的设计依据见 [framework/philosophy.md](../framework/philosophy.md) §二。
 
 ---
@@ -96,8 +96,8 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 ### 4.1 写作规范
 写作期确定性规则（frontmatter / 标题层级 / 禁止语法 / 图片存在与引用闭环 / 表格引用与数据源映射 / bib 闭合与防篡改 / 原始数据存档 / `csl:` 路径）**由 `papergate.py check --stage writing --stage citation` 自动校验**。
 
-### 4.2 审查与修订流程
-核心专注提供通用的社会科学底线校验与阶段路由；深度引文/叙事/数值审查协议，以及多轮返修脚本、Word 差异对比与投稿标签自动化校验，由**可插拔技能**按需提供（未安装对应技能时核心不强制介入，详见 `skills/README.md` 与 `standards/submission/submission.md §三`）。
+### 4.2 可选能力与修订流程
+核心专注提供通用的社会科学底线校验与阶段路由；深度引文/叙事/数值审计协议，以及多轮返修脚本、Word 差异对比与投稿标签自动化校验，由**可插拔技能**按需提供（未安装对应技能时核心不强制介入，详见 `skills/README.md` 与 `standards/submission/submission.md §三`）。
 
 ### 4.3 Zotero 集合多项目隔离
 每个项目对应一个 Zotero 集合，在项目 `.papergate_config` 的 `[zotero]` section 配置 `collection_key`/`collection_name` 实现隔离。文献管理由技能提供；核心只读取配置并在未配置时提示。
@@ -115,4 +115,4 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 
 ## 六、新增模块指南
 
-**新增检查项的详细步骤见 `ARCHITECTURE.md §3.1`**（定义 → 注册 → 测试 → 在 `tests/fixtures/CLAIMS.md` 登记声称，三处同步由测试锁死；设计约束见 §五）。**新增可选能力（审查/文献/检索）不用改核心**：建 `skills/<name>/`（`SKILL.md` + 可选 `manifest.yaml`，契约见 `skills/README.md`）即可。
+**新增检查项的详细步骤见 `ARCHITECTURE.md §3.1`**（定义 → 注册 → 测试 → 在 `tests/fixtures/CLAIMS.md` 登记声称，三处同步由测试锁死；设计约束见 §五）。**新增可选能力不用改核心**：建 `skills/<name>/`（`SKILL.md` + 可选 `manifest.yaml`，契约见 `skills/README.md`）即可。

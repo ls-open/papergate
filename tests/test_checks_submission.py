@@ -505,7 +505,7 @@ class TestSubmissionPeriodGate(unittest.TestCase):
     def test_basic_stage_skips_silently(self):
         tmp = _copy_fixture()
         try:
-            ctx = _ctx_for(tmp)  # stage="basic"（自动检测写作/审查期）
+            ctx = _ctx_for(tmp)  # stage="basic"（自动检测阶段）
             cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [], f"非投稿期不应 error: {cr.error_items}")
             self.assertEqual(cr.warning_items, [], f"非投稿期应静默跳过: {cr.warning_items}")

@@ -113,10 +113,6 @@ class TestCslPathStageRouting(unittest.TestCase):
         for k in ("paper_image_files",
                   "table_data_closure", "paper_forbidden_syntax"):
             self.assertNotIn(k, routed_sub, f"{k} 不应注册到 submission")
-        routed = dict(check.get_checks_for_stage(["review"]))
-        self.assertNotIn("table_refs", routed)
-        self.assertNotIn("paper_image_files", routed)
-        self.assertNotIn("table_data_closure", routed)
 
 if __name__ == "__main__":
     unittest.main()

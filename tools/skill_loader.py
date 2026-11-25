@@ -70,7 +70,7 @@ class SkillCheck:
 class SkillStatusHook:
     """技能对阶段子状态的补充钩子。
 
-    核心只判文件/标签推断或显式配置声明等粗阶段；审查内部怎么解读
+    核心只判文件/标签推断或显式配置声明等粗阶段；技能内部怎么解读
     （第几轮、完成几个模块、还差什么）属于技能知识，不该写进核心的 `detect_status`。
     """
 
@@ -142,7 +142,7 @@ class SkillReport:
         return merged
 
     def stage_coverage(self) -> set[str]:
-        """已安装技能覆盖了哪些阶段（用于判定「未启用」，见 check.py）。"""
+        """已安装技能把检查挂到了哪些阶段（纯信息，核心不据此特判任何技能）。"""
         stages: set[str] = set()
         for skill in self.skills:
             for check in skill.checks:
@@ -354,7 +354,7 @@ def load_entry_function(entry: Path, function: str):
     if spec is None or spec.loader is None:
         raise ValueError(f"无法加载技能入口: {entry}")
     module = importlib.util.module_from_spec(spec)
-    # 技能内部的同级模块（如 review_lib.py）在顶层 import —— 导入期把技能目录
+    # 技能内部的同级模块（如 xxx_lib.py）在顶层 import —— 导入期把技能目录
     # 挂上 sys.path，导入完就摘掉，不污染其他技能的同名模块。
     # 约定：同级模块一律在模块顶层导入，函数体内不做延迟导入。
     skill_dir = str(entry.parent)

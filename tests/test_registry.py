@@ -29,7 +29,8 @@ class TestRegistry(unittest.TestCase):
                     c[s] += 1
             else:
                 c[stage] += 1
-        for s in ("basic", "writing", "citation", "review", "submission"):
+        # revision 的专属检查由技能提供；核心只通过 STAGE_INHERITS 复用 writing+citation
+        for s in ("basic", "writing", "citation", "submission"):
             self.assertGreaterEqual(c[s], 1, f"{s} 阶段至少 1 项")
 
     def test_every_check_function_is_registered(self):

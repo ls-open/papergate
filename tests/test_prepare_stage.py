@@ -81,14 +81,14 @@ def test_one_written_char_leaves_prepare_stage():
         shutil.rmtree(root, ignore_errors=True)
 
 
-def test_explicit_review_stage_beats_prepare_stage():
-    """显式配置 `[project] stage = review` 优先于「正文为空」的准备期判定。"""
+def test_explicit_stage_beats_prepare_stage():
+    """显式配置 `[project] stage` 优先于「正文为空」的准备期判定。"""
     root = _project(None)
     try:
         (root / ".papergate_config").write_text(
-            "[project]\nname = demo\nstage = review\n", encoding="utf-8")
+            "[project]\nname = demo\nstage = submission\n", encoding="utf-8")
         st = detect_status(root)
-        assert st["stage"] == "审查期"
+        assert st["stage"] == "投稿期"
         assert st["stage_source"] == "config"
     finally:
         shutil.rmtree(root, ignore_errors=True)

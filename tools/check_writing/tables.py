@@ -265,7 +265,7 @@ def check_table_references(ctx, ) -> CheckResult:
     gaps = expected_nums - all_refs
 
     for n in sorted(missing_defs):
-        # AI 可能正在写表格，仅提示不阻塞（投稿前由写作/审查期把关）
+        # AI 可能正在写表格，仅提示不阻塞（投稿前由写作期检查把关）
         _add_table_issue(cr, submission,
                          f"正文提到 {table_label} {n} 但未找到定义（写作期允许，AI 写作时需补全 `**{table_label} {n}.**` 定义）")
 

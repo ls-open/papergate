@@ -9,7 +9,6 @@
 3. **投稿期正例**（不依赖 bib 锁，环境无关）：csl_path 相对路径 / header_wrap /
    submission_tag 等投稿专属检查在合规结构下通过；依赖 write/paper.md 的内容检查
    不挂投稿期（投稿副本不保留源稿）。
-4. **审查准入门禁**：写作基线不干净时 `--stage review` 阻断且不写 json。
 5. **端到端全绿**：写作→引用→审查→投稿逐阶段关键检查全过，投稿期达到 0 阻塞错误。
 
 不追求"70 项全绿"（脆弱且与平台相关），只锁最关键的路由与检测行为。
@@ -125,12 +124,6 @@ class TestPipelineRouting(unittest.TestCase):
         names = dict(check.get_checks_for_stage(["citation"]))
         assert "citation_bidirectional" in names
 
-    def test_review_stage_has_no_core_checks(self):
-        """审查能力已移出核心：没有技能时 review 阶段只剩核心共享检查。"""
-        names = dict(check.get_checks_for_stage(["review"]))
-        for k in ("review_sessions", "review_dir_naming"):
-            assert k not in names, f"审查检查 {k} 不应再内置"
-
     def test_submission_has_key_gate_checks(self):
         names = dict(check.get_checks_for_stage(["submission"]))
         for k in ("csl_path", "export_freshness",
@@ -189,22 +182,6 @@ class TestCitationDetection(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-class TestReviewDetection(unittest.TestCase):
-    def test_review_capability_reports_disabled(self):
-        """无审查技能时，review 阶段必须显式报「未启用」，而不是静默通过。"""
-        tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_rv_"))
-        try:
-            _setup(tmp)
-            _, data = _run(tmp, ["review"])
-            assert data is not None
-            keys = {c.get("check_key") for c in data.get("checks", [])}
-            assert "review_capability" in keys, "无技能时应出现审查能力未启用项"
-            skipped = data.get("skipped", [])
-            assert any("审查能力未启用" in s for s in skipped), \
-                f"审查能力未启用应进 skipped: {skipped}"
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
 class TestSubmissionDetection(unittest.TestCase):
     def test_key_checks_pass_on_compliant_structure(self):
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_sb_"))
@@ -244,70 +221,6 @@ class TestSubmissionDetection(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-class TestReviewGate(unittest.TestCase):
-    def _run_auto(self, tmp):
-        """自动模式（不带 --stage）：由 detect_stage 推断阶段。"""
-        cmd = [PY, str(CHECK_PY), "--json"]
-        res = subprocess.run(cmd, cwd=str(tmp), capture_output=True,
-                             text=True, timeout=300)
-        jp = tmp / "results" / "diagnostics" / "papergate_check.json"
-        data = None
-        if jp.exists():
-            data = json.loads(jp.read_text(encoding="utf-8"))
-        return res, data
-
-    def test_dirty_writing_blocks_review_gate(self):
-        tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_gate_"))
-        try:
-            _setup(tmp)
-            # 制造写作基线不干净：删 frontmatter + 不锁 bib
-            body = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
-            _set(tmp, "write/paper.md", body.split("---", 2)[-1].lstrip())
-            rc, data = _run(tmp, ["review"])
-            assert rc != 0, "写作基线不干净时审查门禁应非零退出"
-            assert data is not None, "门禁阻断时仍应产出 papergate_check.json（含阻塞项信息供 AI 读取）"
-            assert len(data.get("errors", [])) > 0, "门禁阻断时 JSON 应包含 error 信息"
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_submission_auto_mode_skips_writing_gate(self):
-        # 投稿期自动模式（["basic","submission","review"]）不再跑写作格式门禁：
-        # 投稿期按期刊调格式不被卡（用户决策）
-        tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_subgate_"))
-        try:
-            _setup(tmp)  # 投稿包就绪（export 存在）+ 无 -submitted 标签 → 自动检测投稿期
-            body = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
-            _set(tmp, "write/paper.md", body.split("---", 2)[-1].lstrip())
-            res, data = self._run_auto(tmp)
-            out = res.stdout + res.stderr
-            assert "审查准入未通过" not in out, \
-                "投稿期自动模式不得被写作格式门禁阻断（投稿期按期刊调格式不被卡）"
-            assert data is not None and len(data.get("checks", [])) > 0, \
-                "投稿期自动模式应正常产出检查结果"
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_review_auto_mode_still_blocks(self):
-        # 审查期自动模式（["basic","review"]）门禁保留：写作基线不干净仍阻断
-        tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_revgate_"))
-        try:
-            _setup(tmp, with_tag=True)
-            subprocess.run(["git", "checkout", "-q", "-f", "main"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            # 移除修订痕迹和投稿包痕迹，通过 [project] stage = review 进入审查期
-            shutil.rmtree(tmp / "review" / "revisions", ignore_errors=True)
-            shutil.rmtree(tmp / "export", ignore_errors=True)
-            cfg = tmp / ".papergate_config"
-            cfg.write_text(cfg.read_text(encoding="utf-8").replace("[project]", "[project]\nstage = review", 1), encoding="utf-8")
-            body = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
-            _set(tmp, "write/paper.md", body.split("---", 2)[-1].lstrip())
-            res, _ = self._run_auto(tmp)
-            assert res.returncode != 0, "审查期自动模式仍须被写作格式门禁阻断"
-            assert "审查准入未通过" in res.stdout + res.stderr, \
-                "审查期自动模式阻断时应输出门禁提示"
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
 class TestPipelineEndToEndGreen(unittest.TestCase):
     """端到端全绿。"""
 
@@ -320,11 +233,6 @@ class TestPipelineEndToEndGreen(unittest.TestCase):
             for k in ("paper_md_frontmatter", "paper_image_files",
                       "citation_bidirectional", "table_refs"):
                 assert _errs(wdata, k) == [], f"写作期 {k} 应无错"
-            # 审查：核心无内置审查检查；门禁因基线干净而通过
-            _, rdata = _run(tmp, ["review"])
-            assert rdata is not None
-            assert "review_capability" in {c.get("check_key") for c in rdata.get("checks", [])}, \
-                "无审查技能时应明确显示未启用"
             # 投稿：关键检查全过
             _, sdata = _run(tmp, ["submission"])
             for k in ("csl_path", "export_freshness", "submission_manuscript"):

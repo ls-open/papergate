@@ -18,14 +18,14 @@ from lib_config import (
 
 # 检查可归属的阶段（单一真相源）：check.py 的 --stage 取值、技能 manifest 的
 # checks[].stage 合法值、--list 的分组顺序都从这里取，不再各写一遍。
-CHECK_STAGES = ("basic", "writing", "citation", "review", "submission", "revision")
+CHECK_STAGES = ("basic", "writing", "citation", "submission", "revision")
 
 # 检查域继承：修订期用**哪些**检查，与它**是**哪个阶段，是两件事。
 #
 # 修订期不拥有新的检查域——要改的仍然是一篇论文，所以写作期与引用期的检查
 # 照跑；它只多出几项自己的（回复信、来信原件、轮次登记，声明为 "revision"）。
 # 过去把修订期直接映射成 writing，等于把「位置」写成了「检查域」，于是回头
-# 就再也分不清自己在修订期：提示语说写作期、审查准入判错、修订专属检查只能
+# 就再也分不清自己在修订期：提示语说写作期、阶段敏感判断失准、修订专属检查只能
 # 借 writing 的位才跑得到。改成显式继承后，位置是 revision，检查域由这张表
 # 派生——要加一档（如将来的「外审期」）只需在这里加一行。
 STAGE_INHERITS = {"revision": ("writing", "citation")}
@@ -174,13 +174,13 @@ def is_submission_stage(ctx) -> bool:
     )
 
 def is_submission_period(ctx) -> bool:
-    """投稿期判定（G3 门控）：非投稿期不触发投稿期检查，避免 --all 对写作/审查期项目误报。
+    """投稿期判定（G3 门控）：非投稿期不触发投稿期检查，避免 --all 对非投稿期项目误报。
 
     判定：
     - 显式投稿阶段（--stage submission，或自动检测投稿期：stage 为 "submission" 或含之的列表）→ 投稿期
     - --all（stage="all"）→ 按项目实际投稿痕迹判定：export/ 已有投稿包产物
       （非 .gitkeep/.DS_Store）即视为投稿期（单仓库合并后无 submit/ 分支，纯文件驱动）
-    - 其余阶段（basic/writing/review）→ 非投稿期
+    - 其余阶段 → 非投稿期
 
     与 is_submission_stage 的区别：is_submission_stage 把 "all" 一律视为投稿期
     （用于分阶段严重性等），本函数对 "all" 按项目状态甄别，供投稿期专属检查作门控。
@@ -290,7 +290,7 @@ class CheckResult:
       info — 仅信息性提示，AI 可忽略
 
     关键语义：只要检查触发 error（无论 severity 取何值），都会进入 errors[] 并使
-    检查进程退出码为 1（可能触发审查准入门禁阻断）。severity 仅用于 AI 排序与提示，
+    检查进程退出码为 1。severity 仅用于 AI 排序与提示，
     不改变“error 必阻塞”这一事实。需要“不阻塞”的提示请用 warning= 而非 error=。
 
     各项的记法（勿混淆）：

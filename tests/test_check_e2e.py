@@ -98,10 +98,9 @@ class TestCheckEndToEnd(unittest.TestCase):
 
     def test_e2e_default_run_includes_all_basic_checks(self):
         # basic 是基础阶段，默认随运行自动包含（不能用 --stage basic 单独指定，
-        # --stage 合法取值仅为 writing/citation/review/submission）。
+        # --stage 只接受已注册的检查阶段）。
         # 注意：必须在非 git 的临时副本上跑——fixture 位于 papergate/ 框架仓库内，
-        # 框架仓库含 review/sessions 之外的阶段证据会被 detect_stage 判为别的阶段；
-        # 临时副本无 git 且无 review/ 目录 → 判定为写作期。
+        # 框架仓库的阶段证据会被 detect_stage 判为别的阶段；临时副本无该证据 → 写作期。
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_def_"))
         try:
             shutil.copytree(FIXTURE, tmp, dirs_exist_ok=True)
@@ -267,22 +266,19 @@ class TestCheckEndToEnd(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_e2e_stage_review_with_check_skips_gate(self):
-        # E10：--check 单检查模式跳过审查门禁（“仅执行指定检查项”契约优先）
+    def test_e2e_stage_with_check_emits_empty_json(self):
+        # --check 单检查模式：没有匹配项时输出空 checks JSON，不触发其他检查
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_nogate_"))
         try:
             shutil.copytree(FIXTURE, tmp, dirs_exist_ok=True)
-            bad_paper = "# Sample Paper\n\n## Introduction\n\n::: {.columns}\nbody\n:::\n\n## References\n"
-            (tmp / "write" / "paper.md").write_text(bad_paper, encoding="utf-8")
             res = subprocess.run(
-                [sys.executable, str(CHECK_PY), "--json", "--stage", "review",
+                [sys.executable, str(CHECK_PY), "--json", "--stage", "submission",
                  "--check", "zzz_no_such_check"],
                 cwd=str(tmp), capture_output=True, text=True, timeout=120,
             )
             self.assertEqual(res.returncode, 0, res.stderr)
             data = json.loads(res.stdout)
-            self.assertEqual(data["checks"], [],
-                             "--check 无匹配时应输出空 checks JSON，门禁不得抢先阻断")
+            self.assertEqual(data["checks"], [], "--check 无匹配时应输出空 checks JSON")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -327,7 +323,7 @@ class TestCheckEndToEnd(unittest.TestCase):
         out = res.stdout
         self.assertIn(f"共 {len(REGISTRY)} 项", out, "--list 应报告完整检查项数")
         # 各阶段计数应与注册表一致
-        for stage in ("basic", "writing", "citation", "review", "submission"):
+        for stage in ("basic", "writing", "citation", "submission"):
             self.assertIn(f"({_expected_count(stage)})", out,
                           f"--list 应列出 {stage} 阶段计数")
 

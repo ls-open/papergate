@@ -220,14 +220,6 @@ def list_projects(json_output: bool = False):
                     "level": "minor", "action": "continue_writing",
                     "message": f"项目 {proj['name']} 处于写作期，AI 应主动询问是否需要推进写作"
                 })
-        # 审查期项目（主动提醒审查闭环）
-        for proj in projects:
-            if proj["stage"] == "审查期":
-                ai_hints.append({
-                    "level": "minor", "action": "review_status",
-                    "message": f"项目 {proj['name']} 处于审查期，AI 应主动汇报审查闭环状态"
-                })
-
         output = {
             "workspace": str(workspace_root),
             "projects": projects,

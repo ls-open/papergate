@@ -28,7 +28,7 @@ def _apply_skill_status(project_root: Path, status_info: dict, report=None) -> d
     """把已装技能的状态补充钩子合进 status_info。
 
     核心只判粗阶段（由正文/投稿包/标签推断，或显式 `[project] stage` 声明）；
-    审查内部进度怎么解读属于技能知识，不该写进核心的 detect_status。技能没装就用核心的粗判定，不报错。
+    技能内部进度怎么解读属于技能知识，不该写进核心的 detect_status。技能没装就用核心的粗判定，不报错。
     """
     from skill_loader import load_entry_function
 
@@ -99,10 +99,6 @@ def show_status(json_output: bool = False):
     # research-plan
     plan = config["write_dir"] / "research-plan.md"
     plan_exists = plan.exists()
-
-    # 审查能力是否可用只看「有没有技能覆盖 review 阶段」——
-    # 核心不读 review/ 目录，审查产物结构与进度归技能自己。
-    has_review_skill = "review" in skill_report.stage_coverage()
 
     # Zotero 集合配置（load_config 已含 zotero_collection_key）
     zotero_key = config.get("zotero_collection_key")
@@ -222,9 +218,6 @@ def show_status(json_output: bool = False):
             "research_plan": {
                 "exists": plan_exists,
             },
-            "review": {
-                "skill_installed": has_review_skill,
-            },
             "zotero": {
                 "configured": zotero_configured,
                 "collection_key": zotero_key,
@@ -295,8 +288,6 @@ def show_status(json_output: bool = False):
     else:
         print("论文: 未创建 paper.md")
     print(f"方案: {'✓ 已创建' if plan_exists else '✗ 未创建'}")
-    if has_review_skill:
-        print("审查: 技能已安装（进度以技能自身输出为准）")
     if zotero_configured:
         print(f"Zotero: 已配置集合 {zotero_key}")
     else:
@@ -363,9 +354,6 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
         if bib_count == 0:
             hints.append({"level": "major", "action": "import_literature",
                           "message": "bib 为空，AI 应引导用户通过 Zotero 导出 bib"})
-    elif stage_key == "review":
-        hints.append({"level": "info", "action": "review",
-                      "message": "处于审查期，AI 应主动汇报上一轮审查的闭环状态"})
     elif stage_key == "submission":
         hints.append({"level": "info", "action": "submission",
                       "message": "处于投稿期，AI 应主动检查投稿包完整性（详见 submission.md §二/§五）"})
@@ -375,7 +363,7 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
 def count_paper_words(paper_path: Path) -> int:
     """统计论文正文字数（统一口径：剥离 frontmatter/References/表格行后 count_words）。
 
-    与可选审查技能的字数统计 / is_early_draft 共用 lib_common.count_paper_body_words。
+    与可选技能的字数统计 / is_early_draft 共用 lib_common.count_paper_body_words。
     """
     if not paper_path.exists():
         return 0

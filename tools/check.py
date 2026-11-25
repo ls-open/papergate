@@ -140,7 +140,7 @@ CHECK_REGISTRY = {
     "table_data_closure": (check_table_data_closure, "writing"),
     "paper_md_frontmatter": (check_paper_md_frontmatter, "writing"),
     "paper_references_heading": (check_paper_references_heading, ("writing", "submission")),
-    "paper_title_hierarchy": (check_paper_title_hierarchy, ("writing", "review")),
+    "paper_title_hierarchy": (check_paper_title_hierarchy, ("writing", "submission")),
     "paper_image_files": (check_paper_image_files, "writing"),
     "table_refs": (check_table_references, ("writing", "submission")),
     "figure_references": (check_figure_references, ("writing", "submission")),
@@ -176,8 +176,8 @@ FRAMEWORK_CHECK_KEYS = (
 )
 
 # ---- 能力边界 ----
-# 核心只提供骨架、稿件契约与阶段状态机；审查、文献、检索等能力由 skills/ 提供。
-# 未安装技能 = 该能力「未启用」，绝不静默变成「通过」。
+# 核心只提供骨架、稿件契约与阶段状态机；其余能力由第三方技能提供。
+# 没装技能 = 该阶段没有检查项（不是「通过」）；核心不为任何特定技能做特判。
 
 
 def _load_skill_callable(check):
@@ -236,7 +236,7 @@ def detect_framework_root(start: Path | None = None) -> Path | None:
 def get_checks_for_stage(stage, filter_pattern: str | None = None, registry=None) -> list:
     """根据阶段和过滤条件返回要运行的检查列表。
 
-    stage: "basic" | "writing" | "citation" | "review" | "submission" | "all"
+    stage: "basic" | "writing" | "citation" | "submission" | "revision" | "all"
            或上述阶段的 list（多阶段合并执行，basic 自动包含）
     filter_pattern: 可选，仅运行显示名称或注册名称包含此字符串的检查
     registry: 可选，默认模块级 CHECK_REGISTRY。传入合并了技能检查项的注册表时，
@@ -414,15 +414,14 @@ def main():
             current_stage = "all"
         elif args.stage:
             current_stage = args.stage # list（action="append"）
-            # 阶段错位提醒（仅提示不阻断）：显式请求 review/submission 检查但项目
-            # 实际不在该阶段时提醒——写作期有问题属正常，但 AI/用户不应误以为
-            # 通过即代表该阶段工作已完成（如审查准入门禁在写作期跑也会全绿）
+            # 阶段错位提醒（仅提示不阻断）：显式请求 submission 检查但项目
+            # 实际不在该阶段时提醒——AI/用户不应误以为通过即代表该阶段工作已完成。
             # 提示语说人话：显示状态机的阶段名（写作期/修订期/…），不是内部键。
             # 两者过去是同一个变量，于是修订期会印成「writing」。
             _detected_cn = detect_stage(project_root)
             _detected = STAGE_KEY_MAP.get(_detected_cn, "writing")
             for _s in current_stage:
-                if _s in ("review", "submission") and _detected != _s:
+                if _s == "submission" and _detected != _s:
                     print(f"提示：项目当前阶段为「{_detected_cn}」，与请求的 --stage {_s} 不一致；"
                           f"检查通过不代表「{_s}」期工作已完成，进入该阶段前请确认前置工作已就绪",
                           file=sys.stderr)
@@ -442,8 +441,6 @@ def main():
                       "要看全部问题可加 --all。", file=sys.stderr)
             else:
                 current_stage = ["basic", _mapped]
-                if _mapped == "submission":
-                    current_stage.append("review") # 投稿期同时跑审查期检查
 
     # 设置全局 ctx.stage，供 stage_severity(ctx, ) 使用（分阶段严重性机制）
     ctx.stage = current_stage
@@ -454,8 +451,6 @@ def main():
     if args.check and not args.all and not framework_mode:
         _detected = STAGE_KEY_MAP.get(detect_stage(project_root), "writing")
         ctx.stage = ["basic", _detected]
-        if _detected == "submission":
-            ctx.stage.append("review")
 
     # 用于显示的阶段标签
     if isinstance(current_stage, list):
@@ -473,95 +468,28 @@ def main():
         "action_items": [], # AI 可执行的结构化修复指令清单
     }
 
-    # 审查能力由技能提供：没有任何已装技能覆盖 review 阶段时，显式报「未启用」，
-    # 绝不计为通过。判定取自技能 manifest 的 checks[].stage，不是写死的提示。
-    # 放在门禁之前：即使写作期门禁先阻断，报告里也必须写明审查能力未启用。
-    _requested_stages = current_stage if isinstance(current_stage, list) else [current_stage]
-    # `--all` 也会跑审查期检查（get_checks_for_stage 对 "all" 全匹配），
-    # 所以它同样必须报「审查能力未启用」——否则全量自检恰好漏掉这一条。
-    _runs_review = "all" in _requested_stages or "review" in _requested_stages
-    _skill_stages = skill_report.stage_coverage() if skill_report is not None else set()
-    if _runs_review and not args.check and "review" not in _skill_stages:
-        review_cr = CheckResult("审查能力（由技能提供）")
-        review_cr.add_skipped(
-            "审查能力未启用：核心不内置审查检查，审查由技能执行"
-            "（用 `papergate.py skills` 查看已安装技能；≠ 检查通过）。"
-        )
-        review_dict = review_cr.to_dict()
-        review_dict["check_key"] = "review_capability"
-        results["checks"].append(review_dict)
-
     # 技能加载错误：装坏的技能必须报出来——它看起来"装好了"，比没装更危险。
     if skill_errors:
         err_dict = _skill_errors_notice(skill_errors).to_dict()
         err_dict["check_key"] = "skill_load_errors"
         results["checks"].append(err_dict)
 
-    # 审查准入门禁：审查期前自动检查写作期+引用期，有 error 则阻断
-    # 门禁只作用于自动阶段运行；--check 单检查模式跳过门禁（“仅执行指定检查项”契约）。
-    # 投稿期自动模式（["basic","submission","review"]）不跑写作格式门禁——
-    # 投稿期按期刊调整格式不被卡（用户决策）；--stage review 显式仍跑门禁。
-    if isinstance(current_stage, list) and "review" in current_stage \
-            and "submission" not in current_stage and not args.check:
-        gate_checks = get_checks_for_stage(["writing", "citation"], registry=registry)
-        gate_cr = CheckResult("审查准入门禁")
-        for gate_name, gate_func in gate_checks:
-            try:
-                gate_result = gate_func(ctx)
-            except Exception as exc:  # fail-closed：门禁检查异常视为未通过，不放行
-                import traceback
-                detail = f"门禁检查 `{gate_name}` 执行异常（fail-closed 阻断，请修复后重试）: {exc}"
-                traceback.print_exc(file=sys.stderr)
-                gate_cr.add(False, error=detail, severity="critical")
-                continue
-            if gate_result.errors:
-                for e in gate_result.errors:
-                    gate_cr.add(False, error=str(e), severity="critical")
-                for w in gate_result.warnings:
-                    gate_cr.add(True, warning=str(w))
-                # 逐项修复指令原样带出来：检查自己知道该改哪个文件、怎么改，
-                # 门禁只负责阻断，不该把这份信息换成一句通用话术。
-                gate_cr.action_items.extend(gate_result.action_items)
-
-        if gate_cr.errors:
-            print("\n" + "=" * 60, file=sys.stderr)
-            print("🔴 审查准入未通过：写作期/引用期存在致命问题", file=sys.stderr)
-            print("=" * 60, file=sys.stderr)
-            results["errors"].extend(str(e) for e in gate_cr.errors)
-            results["warnings"].extend(str(w) for w in gate_cr.warnings)
-            results["action_items"].extend(gate_cr.action_items)
-            # 有些 error 没有配 action（纯事实陈述）：给一条兜底，保证每个阻塞项
-            # 都至少有一个可执行入口，但不覆盖已经带指令的那些。
-            if len(gate_cr.action_items) < len(gate_cr.errors):
-                results["action_items"].append({
-                    "type": "confirm",
-                    "priority": "required",
-                    "severity": "critical",
-                    "instruction": "审查期门禁阻断：先跑 `check.py --stage writing --stage citation`"
-                                   " 看完整清单，修复后再进审查期",
-                })
-            print(f"\n发现 {len(gate_cr.errors)} 个阻塞项，详情见 JSON。", file=sys.stderr)
-            print("修复指引：先运行 `check.py --fix`（不带 --stage review）自动修复写作期/引用期"
-                  "可自动修复项；命名类/联动类需 AI 确认后手动处理。`--fixable` 可查看清单。", file=sys.stderr)
-            # 门禁早退也要汇总 skipped（如「审查能力未启用」），否则 JSON 顶层看不到未启用状态
-            aggregate_results(results)
-            _write_results(ctx, results, args)
-            if args.json:
-                results.setdefault("action_items_display", [])
-                print(json.dumps(results, ensure_ascii=False, indent=2))
-            sys.exit(1)
-
     # 解析要运行的检查
     checks_to_run = get_checks_for_stage(current_stage, args.check, registry=registry)
 
     if not checks_to_run:
+        # 该阶段没有注册任何检查项（没有技能往该阶段挂检查）也必须落盘报告：
+        # 「0 项」是结果的一种，不能因为没跑检查就让 JSON 停留在上一次运行。
+        results["stage"] = stage_label
+        results["action_items_display"] = []
+        aggregate_results(results)
         if args.json:
-            results["stage"] = stage_label
-            results.setdefault("action_items_display", [])
             print(json.dumps(results, ensure_ascii=False, indent=2))
         else:
-            print(f"信息：当前阶段（stage={stage_label}）无匹配检查项。如需运行其他阶段请指定 --stage。")
-        sys.exit(0)
+            print(f"信息：当前阶段（stage={stage_label}）没有注册任何检查项"
+                  "（检查项由技能按需提供）。")
+        _write_results(ctx, results, args)
+        sys.exit(1 if results["errors"] else 0)
 
     # 扫描 papergate/standards/ 与 framework/ 中的规范文件
     ops_files = (sorted([f for f in ctx.standards_dir.rglob("*.md")]) +

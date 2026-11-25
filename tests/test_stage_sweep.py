@@ -1,7 +1,7 @@
 """全阶段 sweep 冒烟 —— 锁死「检查 → 阶段」路由不变量。
 
 设计边界：投稿分支不保留 write/paper.md 源稿（submission.md §分支卫生），
-因此内容类检查（引用密度/表格/图片/p 值/证据等级）只在写作/引用/审查期运行，
+因此内容类检查（引用密度/表格/图片/p 值/证据等级）只在写作/引用期运行，
 投稿期只跑投稿专属与格式适配检查（csl/keywords/导出结构等）。
 
 纯注册表断言，不依赖 fixture 内容；与 tests/test_registry.py（计数不变量）互补不重复：
@@ -41,16 +41,10 @@ class TestStageRouting(unittest.TestCase):
         for k in ("review_sessions", "review_dir_naming", "summary_quality"):
             self.assertNotIn(k, names, f"投稿期不应含内置审查检查 {k}")
 
-    def test_review_keeps_only_shared_checks(self):
-        """审查期核心只剩共享检查；审查专属检查由技能提供。"""
-        names = self._names("review")
-        for k in ("review_sessions", "review_dir_naming"):
-            self.assertNotIn(k, names, f"审查检查 {k} 不应再内置")
-        # 标题层级仍是写作/审查共享的确定性检查
-        self.assertIn("paper_title_hierarchy", names,
-                      "审查期必须含 paper_title_hierarchy（多阶段共享检查）")
-        for k in ("table_refs", "export_freshness"):
-            self.assertNotIn(k, names, f"审查期不应含 {k}（非审查期路由）")
+    def test_title_hierarchy_on_writing_and_submission(self):
+        """标题层级直接挂写作/投稿两个阶段。"""
+        self.assertIn("paper_title_hierarchy", self._names("writing"))
+        self.assertIn("paper_title_hierarchy", self._names("submission"))
 
     def test_writing_includes_shared_checks(self):
         """写作期必须含与投稿期共享的检查（反向确认共享归属双向成立）。"""

@@ -22,7 +22,7 @@ def _print_check_list(registry):
     多阶段归属的检查在所属每个阶段都列出（与 `check.py --stage X` 的返回一致）。
     """
     stage_labels = _STAGE_LABELS
-    order = ["basic", "writing", "citation", "review", "submission", "revision", "framework"]
+    order = ["basic", "writing", "citation", "submission", "revision", "framework"]
     grouped = {s: [] for s in order}
     multi_names = []
     for name, (func, stage) in sorted(registry.items()):
@@ -34,6 +34,8 @@ def _print_check_list(registry):
     print(f"PaperGate 检查项清单（来源 CHECK_REGISTRY，共 {len(registry)} 项）:")
     for s in order:
         items = grouped.get(s, [])
+        if not items:
+            continue  # 没有技能挂接的阶段不占版面
         print(f"\n{stage_labels.get(s, s)} ({len(items)}):")
         for line in items:
             print(line)
