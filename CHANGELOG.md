@@ -23,6 +23,9 @@
 ### 修复与文档对齐
 
 - **入口与标准文档收口**：`AGENTS.md` 删除项目分类的社科表述，压缩技能产物与命令表；`system.md` 修正文件分类计数与技能清单指针；`philosophy.md` 补「审查不进阶段状态机」「学科范式不进核心标准」两条边界
+- **配置归属**：`manifest.yaml` 新增 `config:`，技能可声明消费的 `.papergate_config` 扩展段；未安装消费技能时 `check` 明说「设置不会生效」；移除无消费者的 `[note_coverage]`
+- **原始数据存档升级**：`raw_data_archive` 写作期 warning、投稿期 error——不可复现的原始数据不能过投稿门禁
+- **文档哨兵**：新增 `agents_command_refs`，校验 `AGENTS.md` 里的 `papergate.py <cmd>` 与 `--stage <x>` 引用真实存在
 - 对齐隐藏目录过滤、`check --list` 修订期分组展示、审查门禁警告透传、内建命令表同步
 - 修正 `note-guide.md`、`project-setup.md`、`CLAIMS.md`、`tests/fixtures/README.md`、`CONTRIBUTING.md`、`md-to-word-academic/SKILL.md` 中的过时描述
 - 为 `examples/demo-paper` 的 15 篇示例笔记补齐 `## 摘录`，实现写作与引用检查 0 error / 0 warning

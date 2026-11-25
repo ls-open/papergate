@@ -91,6 +91,9 @@ class SkillSpec:
     requires: tuple[str, ...] = ()
     writes: tuple[str, ...] = ()
     checks: tuple[SkillCheck, ...] = ()
+    #: 技能消费的 .papergate_config 扩展段：((section, (key, ...)), ...)。
+    #: 核心据此把配置段视为合法；未安装时该段会被报成「可选能力未启用」而不是静默接受。
+    config: tuple[tuple[str, tuple[str, ...]], ...] = ()
     status: SkillStatusHook | None = None
     #: 是否有 PaperGate 的 manifest.yaml。没有 = 通用技能（只读 SKILL.md），
     #: 不接入命令/检查/状态钩子，也不需要为框架改造。
@@ -157,6 +160,18 @@ class SkillReport:
                     continue
                 merged[check.name] = (skill, check)
         return merged
+
+    def config_schema(self) -> dict[str, set[str]]:
+        """已安装技能声明的配置段 → 键集合（供 .papergate_config 校验合并）。
+
+        技能只声明「我读哪些键」，核心不据此判断值是否合理；同一个键被多个技能
+        声明时取并集（值仍然是同一份配置，谁读谁解释）。
+        """
+        schema: dict[str, set[str]] = {}
+        for skill in self.skills:
+            for section, keys in skill.config:
+                schema.setdefault(section, set()).update(keys)
+        return schema
 
     def stage_coverage(self) -> set[str]:
         """已安装技能把检查挂到了哪些阶段（纯信息，核心不据此特判任何技能）。"""
@@ -251,6 +266,37 @@ def _parse_writes(raw, skill_name: str) -> tuple[str, ...]:
                 f"（如 {item.rstrip('/')}/sessions/）。区根属于核心与项目自留物")
         declared.append(path + ("/" if raw_path.endswith("/") else ""))
     return (staging, *declared)
+
+
+def _parse_config(raw) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """技能消费的配置段声明：manifest.config 必须是 section: [key, ...] 映射。"""
+    if raw is None:
+        return ()
+    if not isinstance(raw, dict):
+        raise ValueError("manifest.config 必须是 section: [keys] 映射")
+    parsed: list[tuple[str, tuple[str, ...]]] = []
+    seen: set[str] = set()
+    for section, keys in raw.items():
+        section_name = str(section).strip()
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", section_name):
+            raise ValueError(f"manifest.config 的配置段名 {section_name!r} 不合法"
+                             "（小写字母开头，仅小写字母/数字/下划线）")
+        if section_name in seen:
+            raise ValueError(f"manifest.config 的配置段 {section_name} 重复")
+        seen.add(section_name)
+        items = [keys] if isinstance(keys, str) else keys
+        if not isinstance(items, list) or not items:
+            raise ValueError(f"manifest.config 的 [{section_name}] 必须是非空键名列表")
+        parsed_keys: list[str] = []
+        for key in items:
+            key_name = str(key).strip()
+            if not re.fullmatch(r"[a-z][a-z0-9_]*", key_name):
+                raise ValueError(f"manifest.config 的 [{section_name}] 键名 {key_name!r} 不合法")
+            if key_name in parsed_keys:
+                raise ValueError(f"manifest.config 的 [{section_name}] 键 {key_name} 重复")
+            parsed_keys.append(key_name)
+        parsed.append((section_name, tuple(parsed_keys)))
+    return tuple(parsed)
 
 
 def _parse_checks(raw, skill_dir: Path) -> tuple[SkillCheck, ...]:
@@ -352,6 +398,7 @@ def _load_one(skill_dir: Path, source: str) -> SkillSpec:
         requires=_parse_requires(manifest.get("requires")),
         writes=_parse_writes(manifest.get("writes"), name),
         checks=_parse_checks(manifest.get("checks"), skill_dir),
+        config=_parse_config(manifest.get("config")),
         status=_parse_status(manifest.get("status"), skill_dir),
         framed=bool(manifest),
     )

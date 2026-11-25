@@ -4,12 +4,13 @@
 台账记录的是文件名清单，不记内容指纹，因此原地覆盖 data/raw.csv 之后状态仍是
 「已冻结」——防不住它本要防的事。存档检查只问 Git 能回答的三件事：
 
-  1) data/ 里有没有文件（没有 → 尚未归档，告警）
-  2) 这些文件在不在某个 git 仓库里（不在 → 未归档，告警）
-  3) 有没有未提交的改动（有 → 覆盖后无法从历史找回，告警）
+  1) data/ 里有没有文件（没有 → 尚未归档）
+  2) 这些文件在不在某个 git 仓库里（不在 → 未归档）
+  3) 有没有未提交的改动（有 → 覆盖后无法从历史找回）
 
-仓库形态不论：data/ 是主仓库的一个目录，还是自带 .git 的独立仓库 / submodule，
-只看它的版本控制状态。后者正是「原始数据单独一个仓库」的形态。
+严重性分阶段：写作期只 warning（草稿阶段数据还在变），投稿期升为 error
+（不可复现的数据不能过投稿门禁）。仓库形态不论：data/ 是主仓库的一个目录，
+还是自带 .git 的独立仓库 / submodule，只看它的版本控制状态。
 """
 import subprocess
 from pathlib import Path
@@ -95,3 +96,39 @@ class TestRawDataArchive:
         cr = check.check_raw_data_archive(ctx)
         assert cr.skipped and "数据块未启用" in cr.skipped[0]
         assert cr.ok == 0, "未启用不得计入通过"
+
+    def test_untracked_data_errors_at_submission(self):
+        """投稿期：原始数据没入库是硬门禁，不能只 warning。"""
+        tmp = _project_with_data()
+        _git_init(tmp)
+        ctx = _ctx_for(tmp)
+        ctx.stage = "submission"
+        cr = check.check_raw_data_archive(ctx)
+        assert any("未入库" in e["message"] for e in cr.error_items), cr.error_items
+        assert not any("未入库" in w["message"] for w in cr.warning_items), cr.warning_items
+
+    def test_non_git_project_errors_at_submission(self):
+        tmp = _project_with_data()
+        ctx = _ctx_for(tmp)
+        ctx.stage = "submission"
+        cr = check.check_raw_data_archive(ctx)
+        assert any("不在任何 git 仓库" in e["message"] for e in cr.error_items), cr.error_items
+
+    def test_uncommitted_change_errors_at_submission(self):
+        tmp = _project_with_data()
+        _git_init(tmp)
+        _commit_all(tmp)
+        (tmp / "data" / "raw.csv").write_text("a,b\n9,9\n", encoding="utf-8")
+        ctx = _ctx_for(tmp)
+        ctx.stage = "submission"
+        cr = check.check_raw_data_archive(ctx)
+        assert any("未提交改动" in e["message"] for e in cr.error_items), cr.error_items
+
+    def test_committed_data_passes_at_submission(self):
+        tmp = _project_with_data()
+        _git_init(tmp)
+        _commit_all(tmp)
+        ctx = _ctx_for(tmp)
+        ctx.stage = "submission"
+        cr = check.check_raw_data_archive(ctx)
+        assert cr.error_items == [] and cr.warning_items == [], (cr.error_items, cr.warning_items)

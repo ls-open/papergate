@@ -273,6 +273,73 @@ def check_standards_completeness(ctx, ) -> CheckResult:
     return cr
 
 
+def _agents_command_refs(content: str) -> tuple[set[str], set[str]]:
+    """从 AGENTS.md 提取 `papergate.py <cmd>` 与 `--stage <stage>` 引用。"""
+    commands = set(_AGENT_CMD_RE.findall(content))
+    stages = set(_AGENT_STAGE_RE.findall(content))
+    return commands, stages
+
+
+# AGENTS.md 里的可执行引用：命令名与检查阶段。只认紧跟入口的裸命令名，
+# 不猜 `<子命令>` 这类占位符；`--help` 等旗子不匹配。
+_AGENT_CMD_RE = re.compile(
+    r"(?:papergate\.py|__PAPERGATE_(?:PROJECT_)?CMD__)\s+([a-z][a-z0-9-]*)")
+_AGENT_STAGE_RE = re.compile(r"--stage\s+([a-z][a-z0-9-]*)")
+
+
+def check_agents_command_refs(ctx, ) -> CheckResult:
+    """AGENTS.md 的命令/阶段引用必须真实存在（导航文档漂移哨兵）。
+
+    导航文档最容易被「代码删了、文档留着」拖漂。这里只核确定性事实：
+    `papergate.py <cmd>` 的命令必须在核心命令表或框架随附技能命令里；
+    `--stage <x>` 必须在 CHECK_DOMAINS 里。只报 warning（文档提示），
+    不阻断发布；新增命令/阶段时同步文档即可。
+    """
+    cr = CheckResult("AGENTS.md 命令/阶段引用有效性（导航文档漂移哨兵）")
+    if not is_framework_repo(ctx):
+        cr.add(True, detail={"note": "非框架仓库（论文项目），跳过框架专属检查"})
+        return cr
+
+    # 惰性导入，避免 check_framework ↔ check/cmd_common 的循环依赖。
+    from check_shared import CHECK_DOMAINS
+    from cmd_common import COMMANDS, INTERNAL_COMMAND_NAMES
+    from skill_loader import load_skills
+
+    workspace_root = ctx.standards_dir.parent.parent
+    agent_files = [p for p in (workspace_root / "AGENTS.md",
+                                ctx.papergate_dir / "template" / "AGENTS.md")
+                   if p.exists()]
+    if not agent_files:
+        cr.add(True, warning="工作区根与 template/ 均无 AGENTS.md，无法核对命令引用",
+               severity="minor")
+        return cr
+
+    # 文档哨兵核对的是「框架随附的技能」；不用 skill_roots()，避免测试用
+    # PAPERGATE_SKILLS_DIR 指向空目录时把随附命令误报成不存在。
+    framework_skills = ctx.papergate_dir / "skills"
+    report = load_skills([(framework_skills, "framework")] if framework_skills.is_dir() else [])
+    known_commands = set(COMMANDS) | set(INTERNAL_COMMAND_NAMES) | set(report.commands())
+    known_stages = set(CHECK_DOMAINS)
+    for path in agent_files:
+        content = read_file(path)
+        commands, stages = _agents_command_refs(content)
+        unknown_commands = sorted(commands - known_commands)
+        unknown_stages = sorted(stages - known_stages)
+        for command in unknown_commands:
+            cr.add(True, {"file": str(path), "command": command, "known": False},
+                   warning=f"{path.name} 引用了不存在的命令 `{command}`"
+                           "（同步命令表或恢复命令）",
+                   severity="minor")
+        for stage in unknown_stages:
+            cr.add(True, {"file": str(path), "stage": stage, "known": False},
+                   warning=f"{path.name} 引用了不存在的检查阶段 `--stage {stage}`"
+                           f"（可选: {'/'.join(sorted(known_stages))}）",
+                   severity="minor")
+        if not unknown_commands and not unknown_stages:
+            cr.add(True, {"file": str(path), "commands": len(commands), "stages": len(stages)})
+    return cr
+
+
 def check_system_md_consistency(ctx, ops_files: list | None = None) -> CheckResult:
     """standards/ 与 framework/ 文档登记一致性（AGENTS.md 哨兵）
 

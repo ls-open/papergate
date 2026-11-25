@@ -28,8 +28,9 @@ collection_key = TODO_FILL_ME
 collection_name = TODO_FILL_ME
 
 [word_count]
-# 字数区间：留空则按 (文体, 语言) 取基准（具体数值见 lib_config.WORD_COUNT_RANGES，此处不复制）。
-# 其余组合框架不判定、只报告字数——硬套一个区间只会误判。需要判定就显式写：
+# 字数区间：属于可选审查技能的扩展配置；未安装消费该段的技能时，写了也不会生效
+#（check 会提示）。技能装好后，留空按 (文体, 语言) 取基准（见 lib_config.WORD_COUNT_RANGES），
+# 需要覆盖时显式写：
 # body_min = 6000
 # body_max = 10000
 # abstract_max = 300

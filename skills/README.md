@@ -92,6 +92,7 @@ writes:
 | `writes` | 否 | 允许写的路径；缺省只有 `tmp/skills/<name>/` |
 | `checks` | 否 | 贡献给 `CHECK_REGISTRY` 的检查项（见下文的检查项一节） |
 | `status` | 否 | 补充阶段子状态的钩子（见下文的状态钩子一节） |
+| `config` | 否 | 声明技能消费的 `.papergate_config` 扩展段（`section: [keys]`；见下文配置段一节） |
 
 命令接线规则：
 
@@ -210,6 +211,23 @@ def describe(project_root, status):
 检索这类真正的可选能力（见上文检查项）。
 
 名字为什么由核心声明、而不由技能自报？**技能没装，谁也报不出自己该在。**
+
+### 4.6 配置段（`config`）
+
+技能读取 `.papergate_config` 的自定义段时，在 manifest 里声明自己消费的键：
+
+```yaml
+config:
+  word_count: [body_min, body_max, abstract_max]
+  citation: [total_max, overuse_max]
+```
+
+核心只做两件事：把这些段/键并入配置合法性校验；未安装该技能时，用户写了这段
+会收到「可选技能扩展配置，设置不会生效」的 warning，而不是被静默接受。
+**值的解释仍归技能**（核心已预读的键会进 `project_config`；新段由技能自行读取
+`.papergate_config`），核心不判断阈值是否合理。
+
+没有消费者的配置段不要留在 `CONFIG_SCHEMA` 里——那会变成「写了不生效」的死键。
 
 ---
 

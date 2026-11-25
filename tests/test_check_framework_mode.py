@@ -18,6 +18,7 @@ from pathlib import Path
 _PAPERGATE = Path(__file__).resolve().parent.parent
 _TOOLS = _PAPERGATE / "tools"
 import check  # noqa: E402
+import check_framework  # noqa: E402
 from check_shared import build_framework_context  # noqa: E402
 
 pytestmark = pytest.mark.e2e
@@ -41,6 +42,24 @@ def test_build_framework_context():
     assert ctx.papergate_dir == ctx.root_dir
     assert (ctx.standards_dir / "system.md").exists()
     assert (ctx.skill_dir / "md-to-word-academic" / "SKILL.md").exists()
+
+
+def test_agents_command_refs_current_docs_pass():
+    """当前 AGENTS.md / template 的命令与阶段引用必须全部存在。"""
+    ctx = build_framework_context(_PAPERGATE)
+    cr = check_framework.check_agents_command_refs(ctx)
+    assert cr.error_items == [], cr.error_items
+    assert cr.warning_items == [], cr.warning_items
+
+
+def test_agents_command_refs_extracts_commands_and_stages():
+    commands, stages = check_framework._agents_command_refs(
+        "`python3 ../papergate/papergate.py frobnicate`\n"
+        "`__PAPERGATE_PROJECT_CMD__ status`\n"
+        "`--stage nonsense`\n")
+    assert "frobnicate" in commands
+    assert "status" in commands
+    assert "nonsense" in stages
 
 
 def test_framework_mode_explicit_runs_only_framework_checks():

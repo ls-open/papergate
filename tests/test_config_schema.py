@@ -13,6 +13,7 @@ import re
 import shutil
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -100,6 +101,36 @@ def test_submission_targets_key_is_rejected():
     msgs = _warnings_of(
         _CONFIG_HEAD.format(name="p") + "\n[submission]\ntargets = a, b\n")
     assert any("未知字段 'targets'" in m for m in msgs), msgs
+
+
+def test_optional_config_without_consumer_warns():
+    """可选技能扩展键：没有技能声明消费时，必须明说设置不会生效。"""
+    msgs = _warnings_of(
+        _CONFIG_HEAD.format(name="p") + "\n[word_count]\nbody_min = 5000\n")
+    assert any("可选技能扩展配置" in m and "不会生效" in m for m in msgs), msgs
+
+
+def test_optional_config_accepted_when_skill_declares_it():
+    """技能声明消费后，同一配置键不再报「不会生效」。"""
+    root = Path(tempfile.mkdtemp(prefix="pk_skillcfg_"))
+    try:
+        (root / ".papergate_config").write_text(
+            _CONFIG_HEAD.format(name=root.name) + "\n[word_count]\nbody_min = 5000\n",
+            encoding="utf-8")
+        ctx = ctx_for(root)
+        ctx.skill_report = SimpleNamespace(
+            config_schema=lambda: {"word_count": {"body_min"}})
+        cr = check_basic.check_papergate_config(ctx)
+        assert not any("不会生效" in w["message"] for w in cr.warning_items), cr.warning_items
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def test_removed_note_coverage_section_is_reported():
+    """[note_coverage] 已无消费者：不能继续被当成合法配置静默接受。"""
+    msgs = _warnings_of(
+        _CONFIG_HEAD.format(name="p") + "\n[note_coverage]\nwarn_ratio = 0.5\n")
+    assert any("未知的配置段 [note_coverage]" in m for m in msgs), msgs
 
 
 def test_schema_covers_every_key_the_code_reads():

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from check_shared import CheckResult, is_framework_repo, run_git_result
 from lib_common import read_file
-from lib_config import CONFIG_SCHEMA, DOC_KIND_PROFILES
+from lib_config import CONFIG_SCHEMA, DOC_KIND_PROFILES, OPTIONAL_CONFIG
 
 def check_papergate_config(ctx, ) -> CheckResult:
     """.papergate_config 存在且格式正确"""
@@ -97,17 +97,34 @@ def check_papergate_config(ctx, ) -> CheckResult:
     # 未知键校验：拼错的键会被 load_config 静默忽略（全部走 fallback），
     # 用户以为设了、其实没生效。「配置写了却没生效」比报错更难发现，
     # 所以这里逐个比对 CONFIG_SCHEMA，而不是等出了问题再回头查。
+    #
+    # 技能扩展段：技能可在 manifest.yaml 的 `config:` 里声明自己消费的段/键。
+    # OPTIONAL_CONFIG 里的键由核心读取、但只由可选技能解释；没有已安装技能声明
+    # 消费它时，必须明确说「设置不会生效」，否则就是另一种沉默通过。
+    report = getattr(ctx, "skill_report", None)
+    skill_config = report.config_schema() if report is not None else {}
     for section in cfg.sections():
         allowed = CONFIG_SCHEMA.get(section)
-        if allowed is None:
+        declared = skill_config.get(section, set())
+        if allowed is None and not declared:
             cr.add(True, {"section": section, "known": False},
                    warning=f".papergate_config 有未知的配置段 [{section}]，框架不会读取它，"
                            "里面写的设置全部不生效；若为拼写错误，对照 template/.papergate_config")
             continue
         for key in cfg.options(section):
-            if key in allowed:
+            if key in (allowed or set()) and (section, key) not in OPTIONAL_CONFIG:
                 continue
-            close = difflib.get_close_matches(key, sorted(allowed), n=1)
+            if key in declared:
+                continue
+            if (section, key) in OPTIONAL_CONFIG:
+                cr.add(True, {"section": section, "key": key, "known": True,
+                              "optional": True, "consumed": False},
+                       warning=f".papergate_config 的 [{section}] {key} 属于可选技能扩展配置；"
+                               "当前没有已安装技能声明消费它，这项设置不会生效"
+                               "（安装对应技能后自动生效，或删除该设置）",
+                       severity="minor")
+                continue
+            close = difflib.get_close_matches(key, sorted(allowed or ()), n=1)
             hint = f"，是不是想写 '{close[0]}'？" if close else ""
             cr.add(True, {"section": section, "key": key, "known": False},
                    warning=f".papergate_config 的 [{section}] 有未知字段 '{key}'{hint}"

@@ -38,6 +38,7 @@ def skills_cmd(args: list[str]) -> None:
                     "status_hook": s.status.function if s.status is not None else None,
                     "missing_requires": s.missing_requires(),
                     "writes": list(s.writes),
+                    "config": {section: list(keys) for section, keys in s.config},
                     "framed": s.framed,
                 }
                 for s in report.skills
@@ -69,6 +70,10 @@ def skills_cmd(args: list[str]) -> None:
                 print(f"  {check_spec.name:18s} [{stages}] {check_spec.help}".rstrip())
         if spec.status is not None:
             print(f"状态钩子: {spec.status.function}（补充阶段子状态）")
+        if spec.config:
+            print("消费的配置段:")
+            for section, keys in spec.config:
+                print(f"  [{section}] {', '.join(keys)}")
         missing = spec.missing_requires()
         if missing:
             print(f"缺少依赖: {', '.join(missing)}")
@@ -95,6 +100,8 @@ def skills_cmd(args: list[str]) -> None:
             print(f"      检查项: {len(spec.checks)} 项（覆盖 {', '.join(sorted(stages))}）")
         if spec.status is not None:
             print("      状态钩子: 补充阶段子状态")
+        if spec.config:
+            print(f"      配置段: {', '.join(section for section, _ in spec.config)}")
         if not spec.framed:
             print("      类型: 通用技能（只读 SKILL.md，未接入框架命令/检查）")
         missing = spec.missing_requires()

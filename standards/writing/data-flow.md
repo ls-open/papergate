@@ -18,7 +18,7 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
 
 ### 原始数据存档（`raw_data_archive` 自动检查）
 
-原始数据是唯一不可再生的事实。`raw_data_archive`（始终 warning，不阻断）只核一条不变式——**`data/` 内容已纳入版本控制且无未提交改动**：
+原始数据是唯一不可再生的事实。`raw_data_archive`（写作期 warning、投稿期 error）只核一条不变式——**`data/` 内容已纳入版本控制且无未提交改动**：
 
 | 情形 | 处理 |
 |:--|:--|
@@ -27,6 +27,8 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
 | 已跟踪但有未提交改动 | 先确认再提交，避免改写前版本丢失 |
 
 重新采集是显式决策：更新 `data/` 并提交后，再重跑下游脚本与核对正文数字。
+
+写作期数据还在变，只提示；投稿期它和格式门禁同级——原始数据没入库，投出去的结论就无法复现。
 
 ---
 

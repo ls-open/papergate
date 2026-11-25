@@ -16,6 +16,7 @@
 
 | 声称来源 | 章节 | 声称（硬规/阻塞/门禁） | check_key | 语义锁 |
 |:---------|:-----|:----------------------|:----------|:-------|
+| standards/writing/data-flow.md | 原始数据存档 | 原始数据必须已进版本控制且无未提交改动；投稿期未存档即阻塞 | raw_data_archive | submission_error |
 | standards/writing/data-flow.md | §三 表的产出约定 | 每张表的数据源必须经 table_map.json 显式声明；映射文件缺失报 warning 提示补充 | table_data_closure | — |
 | standards/writing/citation-standards.md | §八 文献库防篡改与单向同步 | references.bib 必须纳入 Git 跟踪（未跟踪即报错） | bib_git_tracked | — |
 | standards/submission/submission.md | §五 投稿包生成步骤 | 单源后不得出现投稿副本 `submission_manuscript.md`（第二真相源）；投稿包与稿件位置由契约检查 | submission_manuscript | submission_error |

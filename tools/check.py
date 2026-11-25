@@ -46,6 +46,7 @@ from check_basic import (
     check_top_dirs,
 )
 from check_framework import (
+    check_agents_command_refs,
     check_root_agent_md,
     check_skill_completeness,
     check_skill_contract,
@@ -133,6 +134,7 @@ CHECK_REGISTRY = {
     "git_commit_messages": (check_git_commit_messages, "basic"),
     # 框架自省
     "root_agent_md": (check_root_agent_md, "framework"),
+    "agents_command_refs": (check_agents_command_refs, "framework"),
     "skill_completeness": (check_skill_completeness, "framework"),
     "skill_contract": (check_skill_contract, "framework"),
     "skill_md_references": (check_skill_md_references, "framework"),
@@ -170,12 +172,13 @@ CHECK_REGISTRY = {
 }
 
 # 框架自检模式（--framework / 自动识别）运行的检查集合：
-# 8 项框架专属（is_framework_repo 守卫：技能声明/技能文档/标准/模板/系统一致性）
+# 9 项框架专属（is_framework_repo 守卫：技能声明/技能文档/标准/模板/系统一致性/导航文档）
 # + 3 项中性（密钥跟踪/密钥占位/提交格式）。
 FRAMEWORK_CHECK_KEYS = (
     "skill_completeness", "skill_contract", "skill_md_references",
     "standards_completeness",
-    "standards_code_refs", "system_md_consistency", "template_completeness",
+    "standards_code_refs", "system_md_consistency", "agents_command_refs",
+    "template_completeness",
     "root_agent_md", "env_not_tracked", "env_placeholders",
     "git_commit_messages",
 )

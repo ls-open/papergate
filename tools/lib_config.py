@@ -146,8 +146,18 @@ CONFIG_SCHEMA = {
     "zotero": {"collection_key", "collection_name"},
     "word_count": {"body_min", "body_max", "abstract_max"},
     "citation": {"unused_warn_ratio", "unused_error_ratio", "total_max", "overuse_max"},
-    "note_coverage": {"warn_ratio", "error_ratio"},
     "submission": {"active"},
+}
+
+# 核心会读取、但只由可选技能消费的配置键。核心不据此判定，只把值放进
+# project_config 供技能使用；未安装声明该段的技能时，check 会提示「设置不会生效」，
+# 避免用户以为阈值已经生效。声明方式：技能的 manifest.yaml 里写 config:。
+OPTIONAL_CONFIG = {
+    ("word_count", "body_min"),
+    ("word_count", "body_max"),
+    ("word_count", "abstract_max"),
+    ("citation", "total_max"),
+    ("citation", "overuse_max"),
 }
 
 
@@ -187,8 +197,6 @@ def load_config(project_root: Path) -> dict:
         "citation_volume_total_max": config.getint("citation", "total_max", fallback=None),
         "citation_overuse_max": config.getint("citation", "overuse_max", fallback=None),
         "zotero_collection_key": config.get("zotero", "collection_key", fallback=None),
-        "note_coverage_warn_ratio": config.getfloat("note_coverage", "warn_ratio", fallback=0.50),
-        "note_coverage_error_ratio": config.getfloat("note_coverage", "error_ratio", fallback=0.30),
         "submission_active": config.get("submission", "active", fallback="").strip(),
         "extra_paths": [
             p.strip().strip("/") for p in

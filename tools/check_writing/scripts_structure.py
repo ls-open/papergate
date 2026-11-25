@@ -8,22 +8,35 @@ _PIPELINE_PREFIXES = ("collect_", "clean_", "feature_", "model_",
 
 
 def check_raw_data_archive(ctx, ) -> CheckResult:
-    """原始数据存档：data/ 已进版本控制，且没有未提交改动。"""
+    """原始数据存档：data/ 已进版本控制，且没有未提交改动。
+
+    写作期只提示（warning），投稿期作为硬门禁（error）：原始数据不可再生，
+    没入库就谈不上复现。投稿检查若仍只 warning，等于「不可复现也能过投稿门」。
+    """
     cr = CheckResult("原始数据存档（已入库且无未提交改动）")
     if not ctx.project_config.get("has_data", True):
         cr.add_skipped("数据块未启用：.papergate_config 里 has_data = false")
         return cr
 
+    submission = is_submission_period(ctx)
+
+    def _issue(detail: dict, message: str, severity: str, action: dict | None = None):
+        """写作期 warning / 投稿期 error；两类都保留可执行 action。"""
+        if submission:
+            cr.add(False, detail, error=message, severity="major", action=action)
+        else:
+            cr.add(True, detail, warning=message, severity=severity, action=action)
+
     data_dir = ctx.root_dir / "data"
     files = ([p for p in data_dir.rglob("*") if p.is_file() and not p.name.startswith(".")]
              if data_dir.exists() else [])
     if not files:
-        if is_early_draft(ctx):
+        if is_early_draft(ctx) and not submission:
             cr.add_skipped("数据块未启用：data/ 尚无可归档数据（早期草稿）")
         else:
-            cr.add(True, {"files": 0},
-                   warning="data/ 为空：原始数据尚未归档，分析结果将无法追溯",
-                   severity="minor")
+            _issue({"files": 0},
+                   "data/ 为空：原始数据尚未归档，分析结果将无法追溯",
+                   "minor")
         return cr
 
     own_repo = (data_dir / ".git").exists()
@@ -31,10 +44,10 @@ def check_raw_data_archive(ctx, ) -> CheckResult:
     prefix = "." if own_repo else "data/"
 
     if run_git(repo, ["rev-parse", "--is-inside-work-tree"]) != "true":
-        cr.add(True, {"files": len(files)},
-               warning=f"原始数据未归档：data/ 的 {len(files)} 个文件不在任何 git 仓库内。"
-                       "原始数据不可再生，未入库意味着被覆盖后无法找回",
-               severity="major")
+        _issue({"files": len(files)},
+               f"原始数据未归档：data/ 的 {len(files)} 个文件不在任何 git 仓库内。"
+               "原始数据不可再生，未入库意味着被覆盖后无法找回",
+               "major")
         return cr
 
     def _real(lines: str | None) -> list[str]:
@@ -45,10 +58,10 @@ def check_raw_data_archive(ctx, ) -> CheckResult:
                                    "--exclude-standard", "--", prefix]))
     if ignored:
         shown = "、".join(ignored[:5]) + (" 等" if len(ignored) > 5 else "")
-        cr.add(True, {"files": len(files), "ignored": ignored},
-               warning=f"原始数据被 .gitignore 排除：{len(ignored)} 个文件不会入库（{shown}）。"
-                       "原始数据不可再生，被排除等于没有存档",
-               severity="major",
+        _issue({"files": len(files), "ignored": ignored},
+               f"原始数据被 .gitignore 排除：{len(ignored)} 个文件不会入库（{shown}）。"
+               "原始数据不可再生，被排除等于没有存档",
+               "major",
                action={"type": "confirm", "target": ".gitignore",
                        "instruction": "从 .gitignore 移除 data/ 的排除规则后提交原始数据"})
         return cr
@@ -56,10 +69,10 @@ def check_raw_data_archive(ctx, ) -> CheckResult:
     pending = _real(run_git(repo, ["ls-files", "--others", "--exclude-standard", "--", prefix]))
     if pending:
         shown = "、".join(pending[:5]) + (" 等" if len(pending) > 5 else "")
-        cr.add(True, {"files": len(files), "untracked": pending},
-               warning=f"原始数据未入库：data/ 有 {len(pending)} 个文件未被 git 跟踪（{shown}）。"
-                       "采集多依赖网络、不可复现，覆盖后只能靠备份找回",
-               severity="major",
+        _issue({"files": len(files), "untracked": pending},
+               f"原始数据未入库：data/ 有 {len(pending)} 个文件未被 git 跟踪（{shown}）。"
+               "采集多依赖网络、不可复现，覆盖后只能靠备份找回",
+               "major",
                action={"type": "confirm", "target": "data/",
                        "instruction": "确认这批是定稿原始数据后 git add data/ 并提交；"
                                       "确需排除的超大文件用 .gitignore 显式豁免"})
@@ -70,10 +83,10 @@ def check_raw_data_archive(ctx, ) -> CheckResult:
                 if ln.strip() and not ln.strip().startswith("??")]
     if modified:
         shown = "、".join(ln[3:] for ln in modified[:5]) + (" 等" if len(modified) > 5 else "")
-        cr.add(True, {"files": len(files), "modified": modified},
-               warning=f"原始数据有未提交改动：{len(modified)} 个文件（{shown}）。"
-                       "原始数据应只追加不改写——改写前的版本只存在于 Git 历史里，未提交时无法恢复",
-               severity="major")
+        _issue({"files": len(files), "modified": modified},
+               f"原始数据有未提交改动：{len(modified)} 个文件（{shown}）。"
+               "原始数据应只追加不改写——改写前的版本只存在于 Git 历史里，未提交时无法恢复",
+               "major")
         return cr
 
     cr.add(True, {"files": len(files), "repo": str(repo)})

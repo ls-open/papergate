@@ -68,6 +68,46 @@ def test_manifest_registers_existing_entry(tmp_path):
     assert report.commands()["demo"].help == "演示命令"
 
 
+def test_manifest_config_declarations(tmp_path):
+    """技能可用 manifest.config 声明自己消费的 .papergate_config 段/键。"""
+    _skill(
+        tmp_path, "with-config",
+        manifest="""
+        name: with-config
+        description: "声明配置段的技能"
+        config:
+          word_count: [body_min, body_max]
+          citation: total_max
+        """,
+    )
+    report = load_skills([(tmp_path, "framework")])
+    spec = report.skills[0]
+    assert spec.config == (
+        ("word_count", ("body_min", "body_max")),
+        ("citation", ("total_max",)),
+    )
+    assert report.config_schema() == {
+        "word_count": {"body_min", "body_max"},
+        "citation": {"total_max"},
+    }
+
+
+def test_manifest_config_rejects_invalid_section(tmp_path):
+    """配置段名不合法时该技能加载失败，其他技能与核心照常运行。"""
+    _skill(
+        tmp_path, "bad-config",
+        manifest="""
+        name: bad-config
+        description: "配置段名不合法"
+        config:
+          "Word Count": [body_min]
+        """,
+    )
+    report = load_skills([(tmp_path, "framework")])
+    assert report.skills == []
+    assert any("config 的配置段名" in e for e in report.errors), report.errors
+
+
 def test_missing_entry_is_isolated(tmp_path):
     _skill(
         tmp_path, "broken",

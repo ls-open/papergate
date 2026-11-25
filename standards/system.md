@@ -102,7 +102,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 每个项目对应一个 Zotero 集合，在项目 `.papergate_config` 的 `[zotero]` section 配置 `collection_key`/`collection_name` 实现隔离。文献管理由技能提供；核心只读取配置并在未配置时提示。
 
 ### 4.4 引用 / 笔记检查阈值配置
-`.papergate_config` 可覆盖检查阈值（默认值即工作库常态）。**优先走项目级配置**，这样跟着框架升级不用处理冲突；直接改框架代码也可以，那是你自己的副本，只是升级时要自己合并差异。完整可配置项见 `tools/lib_config.py` 的 `CONFIG_SCHEMA`（唯一权威；写了不认识的键会被 check 报出来）。
+`.papergate_config` 可覆盖检查阈值（默认值即工作库常态）。**优先走项目级配置**，这样跟着框架升级不用处理冲突；直接改框架代码也可以，那是你自己的副本，只是升级时要自己合并差异。完整可配置项见 `tools/lib_config.py` 的 `CONFIG_SCHEMA`（唯一权威；写了不认识的键会被 check 报出来）。可选技能的扩展段由技能在 `manifest.yaml` 的 `config:` 中声明；未安装该技能时，写了该段 check 会提示「设置不会生效」，不静默接受。
 
 ---
 
