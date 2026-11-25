@@ -29,7 +29,7 @@ NOTE_SUBCOMMANDS = ("list", "show", "find", "excerpt", "full", "audit", "locate"
 _POINT_TITLES = ("要点",)
 _EXCERPT_TITLES = ("摘录",)
 _FULL_TITLES = ("全文",)
-_BOUNDARY_TITLES = ("不该用来支撑", "边界")
+_BOUNDARY_TITLES = ("适用边界", "不该用来支撑", "边界")
 
 _DEFAULT_FULL_CHARS = 3000
 _MAX_FULL_CHARS = 6000

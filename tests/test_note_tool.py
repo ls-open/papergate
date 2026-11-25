@@ -416,3 +416,14 @@ def test_flat_points_section_not_duplicated(project):
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.count("贡献正文") == 1
     assert "### 要点" not in proc.stdout
+
+
+def test_boundary_section_accepts_applicability_title(tmp_path):
+    """`## 适用边界` 与旧名 `## 不该用来支撑` 等价识别。"""
+    from note_section import _note_model
+
+    note = tmp_path / "x_2024.md"
+    note.write_text('---\ntitle: "X"\n---\n\n## 适用边界\n- 样本仅限美国。\n',
+                    encoding="utf-8")
+    model = _note_model(note)
+    assert [s["title"] for s in model["boundary_sections"]] == ["适用边界"]

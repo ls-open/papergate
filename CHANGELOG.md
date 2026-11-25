@@ -40,6 +40,7 @@
 - **`check_citation/` 更名 `check_references/`**：原包名沿用一个已删除的检查域，现按检查对象命名；引用类检查仍挂 `writing`
 - **测试标记对齐**：`stage_citation` / `stage_review` 更名为 `stage_references` / `stage_status`；标准与文档中残留的 `--stage citation` 示例改为 `--stage writing`
 - **PDF 提取口径**：默认用 PyMuPDF 2.1 版面感知文本层保证正文与表格结构；公式/图片内文字只报页码、需要时直读；印刷页码写入页标记并由 `note locate` 返回；不做自动多模型路由
+- **笔记边界节改为「适用边界」**：只写文献自身的适用范围与不支撑什么，不绑定正文位置、章节或假设；旧名「不该用来支撑」仍识别
 
 ## 1.1.0 — 2026-11-23
 
