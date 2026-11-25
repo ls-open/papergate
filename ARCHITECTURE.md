@@ -105,7 +105,8 @@ papergate/
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
 │   ├── lib_common.py      ← 统一入口（聚合重导出）；实现分在 lib_text / lib_bib / lib_notes
-│   ├── lib_config.py      ← .papergate_config 加载、阶段检测
+│   ├── lib_config.py      ← .papergate_config 加载、CONFIG_SCHEMA、git 命令封装
+│   ├── lib_lifecycle.py   ← 项目阶段状态机（detect_status）、投稿包与修订轮次判据
 │   ├── lib_log.py
 │   ├── lib_manifest.py   ← results/manifest.json 与 table_map 解析、stale 判定（§五 列为唯一入口）
 │   ├── rename_notes.py    ← citekey 变更批量重命名 notes/pdfs
