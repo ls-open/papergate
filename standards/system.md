@@ -22,7 +22,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 > **`write/` 与 `export/` 的分界**：前者是「写什么」（唯一源稿、bib、csl、研究方案），后者是「交什么」（每次投稿的全部：产物、要求存档、生成日志、该包的返修轮次）。换刊改投时整包归档，返修记录跟着走。
 
-> **关于审查目录（可选）**：核心模板不再预建 `review/`；审查能力由外部审查技能提供（未安装技能时 `check --stage review` 显示「未启用」）。若所安装的审查技能在 `manifest.yaml` 中声明了 `writes: review/sessions/`，核心才据此识别其会话目录，**核心本身不内置审查标准、也不预建该目录**。定案的返修材料跟着投稿包走（`export/<目标>/R<n>/history/`），不要在多处重复留档。
+> **关于审查目录（可选）**：核心模板不再预建 `review/`；审查能力由外部审查技能提供（未安装技能时 `check --stage review` 显示「未启用」）。若用户安装了审查类技能，可在 `manifest.yaml` 的 `writes:` 中声明 `review/` 下的自定义子路径作为产物区，**核心不预建该目录，也不规定或检查其内部结构**。定案的返修材料推荐跟着投稿包走（`export/<目标>/R<n>/`）。
 
 `tmp/` 是临时文件收容所（`.gitignore` 排除），按需创建，模板不预建。**改 framework 代码前先读 `ARCHITECTURE.md`**（模块边界/调用关系/关键机制）。
 
@@ -34,7 +34,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 | 类别 | 判据 | 典型位置 | 校验强度 |
 |:--|:--|:--|:--|
-| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`export/<目标>/` 的产物与要求存档、`results/`、`scripts/`、`export/<目标>/R<n>/` | **强**：关键物证位置错即 error（`artifact_contract`），内容格式有专门检查 |
+| **框架注册** | 框架代码/标准里有读取点或契约 | `write/paper.md`、`write/references.bib`、`export/<目标>/` 的产物与日志、`results/`、`scripts/`、`export/<目标>/R<n>/` | **强**：关键物证位置错即 error（`artifact_contract`），内容格式由核心底线检查核对 |
 | **项目自留** | 长期保留、框架不读不判 | 对标记录、答辩材料、方法论笔记——放 `write/` 的子目录或 `export/<目标>/` 内 | **弱**：不校验内容与命名；不进项目根层与 `write/` 根层 |
 | **技能工作区** | 技能运行时中间物，可重建 | `tmp/skills/<name>/` | 不校验，git 忽略 |
 | **临时** | 阶段性产物，可清理 | `tmp/` | 不校验，git 忽略 |
@@ -94,10 +94,10 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 ## 四、通用规则
 
 ### 4.1 写作规范
-写作期格式规则（图片路径 / 表格数字来源 / `%% 样式行` 契约 / frontmatter / bib 来源 / citekey 同步）**全部由 `papergate.py check --stage writing` 自动校验**。写作时直接跑 `papergate.py check` 即可。
+写作期确定性规则（frontmatter / 标题层级 / 禁止语法 / 图片存在与引用闭环 / 表格引用与数据源映射 / bib 闭合与防篡改 / 原始数据存档 / `csl:` 路径）**由 `papergate.py check --stage writing --stage citation` 自动校验**。
 
-### 4.2 修订 SOP
-修订目录结构 `export/<目标>/R<轮次>/`（直接在当前投稿包内，不再有 `revisions/` 中间层）：`revision.json`（`round` / `journal` / `base_tag` 等字段）+ `response_letter.md`（逐条回复，每条一个 `### ` 小节）+ 期刊来信原件（pdf / 邮件导出 / docx / txt / md）。用 `papergate.py revision new R<n>` 建骨架（只补缺失文件，不覆盖）。完整流程见 `submission/submission.md §三/§四`；`check` 的 `revision_dirs` 核对件在不在、占位填没填、轮次登记是否自洽，**不判回复质量**。
+### 4.2 审查与修订流程
+核心专注提供通用的社会科学底线校验与阶段路由；深度引文/叙事/数值审查协议，以及多轮返修脚本、Word 差异对比与投稿标签自动化校验，由**可插拔技能**按需提供（未安装对应技能时核心不强制介入，详见 `skills/README.md` 与 `standards/submission/submission.md §三`）。
 
 ### 4.3 Zotero 集合多项目隔离
 每个项目对应一个 Zotero 集合，在项目 `.papergate_config` 的 `[zotero]` section 配置 `collection_key`/`collection_name` 实现隔离。文献管理由技能提供；核心只读取配置并在未配置时提示。

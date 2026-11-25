@@ -20,7 +20,7 @@
 └── paper-b/
 ```
 
-项目目录还包含 `data/`、`processed/`、`scripts/`（纯写作项目可用 `new --no-data` 省略）等，完整清单见 `__PAPERGATE_DIR__/template/`；`review/` 为外部审查技能按需使用的可选目录，模板不再预建。
+项目目录分为两类社会科学形态：含数据分析项目（含 `data/`、`processed/`、`scripts/`）与纯写作/理论项目（`new --no-data` 省略数据与脚本目录），完整清单见 `__PAPERGATE_DIR__/template/`；`review/` 为用户或外部审查技能按需使用的可选目录，核心不预建、也不规定或检查其内部结构。
 
 命令前缀：工作区根用 `__PAPERGATE_CMD__`，项目目录内用 `__PAPERGATE_PROJECT_CMD__`。
 
@@ -38,11 +38,11 @@
 | **随时** | `standards/system.md` | 体系结构说明（模块边界、通用规则、严重性坐标系、`tmp/` 归属）|
 | | `examples/academic-design.md` | 实证社科论文设计范式参考示例（非通用强制规范，按需阅读）|
 | **写作** writing | `standards/writing/research-plan.md` | 研究方案指南（项目起点）|
-| | `standards/writing/data-flow.md` | 数据流与分析脚本规范（含**原始数据存档**门禁与**入库边界**：git 只放原始事实与论文物证）|
-| | `standards/writing/citation-standards.md` | 引用标准（A/B/C 等级、密度基准、语境匹配）——**引用类判决的唯一权威** |
-| **审查** review | `skills/<技能名>/`（若已安装） | 审查协议随**技能**走。**未装该技能时 `check --stage review` 显示「未启用」，不是通过** |
-| **投稿** submission | `standards/submission/submission.md` | 投稿包准备、Word 导出、多期刊管理 |
-| **修订** revision | `standards/submission/submission.md §三/§四` + 技能侧审查协议 | 多轮修订 SOP（`revision new` 建轮次目录）+ 复审 |
+| | `standards/writing/data-flow.md` | 数据流与图表契约（`raw_data_archive` / `table_map.json` / 入库边界；`--no-data` 跳过数据检查）|
+| | `standards/writing/citation-standards.md` | 引用标准（正文语法、证据纪律、核心闭合底线与单笔记模型）|
+| **审查** review | `skills/<技能名>/`（若已安装） | 审查协议随**技能**走（输出可放 `review/` 下的技能子目录）。**未装该技能时 `check --stage review` 显示「未启用」，不是通过** |
+| **投稿** submission | `standards/submission/submission.md` | 投稿包准备、单源 Word 导出、多期刊管理 |
+| **修订** revision | `standards/submission/submission.md §三` + 可选技能 | 同一期刊修订（R&R）与被拒换刊重投SOP |
 
 ### 2.2 框架开发与维护（仅修改/扩展框架时读取）
 
@@ -111,18 +111,18 @@ __PAPERGATE_PROJECT_CMD__ skills <name> # 看某个技能怎么用
 __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 ```
 
-任何带 `SKILL.md` 的目录都能放进来；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准。
+任何带 `SKILL.md` 的目录都能放进 `<框架>/skills/<技能名>/` 或 `<项目>/skills/<技能名>/`；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准。
 
-**技能产出边界**：技能会产出文件，但产物落在哪由目录契约定，技能只能认领、不能开辟。
+**技能产出边界**：技能会产出文件，但产物落在哪由目录契约定，技能只能认领、不能开辟；技能本身与核心检查完全解耦（不修改核心目录与既有配置结构即可插拔）。
 
 | 位置 | 放什么 | 是否进 git |
 |:--|:--|:--|
 | `tmp/skills/<技能名>/` | 技能默认输出；随便写 | 否（`tmp/` 已忽略） |
-| `write/`、`export/`、`references/`、`results/`（及技能按需声明的 `review/`） | 正式产物，只放**提升过**的内容 | 是 |
+| `write/`、`export/`、`references/`、`results/`、`review/` | 正式产物，只放**提升过**或技能约定保留的内容 | 是 |
 
 1. 外来技能默认只能写 `tmp/skills/<技能名>/`；
-2. `manifest.yaml` 的 `writes:` 只能声明上述产物区内的**具体子路径**（如 `review/sessions/`）；外挂技能不得占用区根本身，越界直接加载失败（必备技能例外）；
-3. 要让技能产物进入正式目录，必须**显式提升**：复核 → 复制到 `write/` 或 `results/` → 跑 `check`。
+2. `manifest.yaml` 的 `writes:` 只能声明上述产物区内的**具体子路径**（如 `review/<自定义子目录>/`）；外挂技能不得占用区根本身，越界直接加载失败（必备技能例外）；核心对 `review/` 不预建、不校验其内部命名；
+3. 要让未认领的临时技能产物进入正式目录，必须**显式提升**：复核 → 复制到 `write/`、`results/` 或 `export/` → 跑 `check`。
 
 ---
 
@@ -137,6 +137,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 工作区项目列表 | `__PAPERGATE_CMD__ list [--json]` |
 | 项目骨架对比 | `__PAPERGATE_CMD__ compare [<项目A> <项目B>]`（只列差异，不判对错）|
 | 技能清单 | `__PAPERGATE_PROJECT_CMD__ skills` |
+| 技能扩展命令 | `__PAPERGATE_PROJECT_CMD__ skills <name>`（查看已安装技能提供的命令，如导出/文献/审查/返修等）|
 | 体系自检 | `__PAPERGATE_PROJECT_CMD__ check`（`--all` 全量；全量异常见 `results/diagnostics/papergate_check.json`）|
 | 自检问题先修再进 | `check --stage writing --stage citation`（看全部）→ `--fixable` / `--severity <级别>` / `--priority required` → `--fix` |
 | 审查期自检 | `check --stage review --quiet`（未装审查技能显示「未启用」）|
@@ -144,19 +145,16 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 检查项权威清单 | `check --list`（含技能贡献的检查项）|
 | 仿真项目（演示/测试）| `__PAPERGATE_DIR__/tests/fixtures/demo_project*`，说明见 `tests/README.md` |
 | 框架测试 | `cd __PAPERGATE_DIR__/tests && python3 -m pytest -q` |
-| 产物定稿留档 | `__PAPERGATE_PROJECT_CMD__ record [--all \| <产物路径>]`（封存环境与产物，豁免过期告警）|
+| 产物定稿留档 | `__PAPERGATE_PROJECT_CMD__ record [--all \| <产物路径>]`（封存环境与产物，消除过期提示）|
 | 字数统计 | `__PAPERGATE_PROJECT_CMD__ wordcount [--json]` |
 | 提交格式钩子 | `__PAPERGATE_PROJECT_CMD__ hooks install`（格式校验/暂存区门卫/测试守卫；状态：`hooks status`）|
-| 引文审计（若已装对应技能）| `__PAPERGATE_PROJECT_CMD__ review …`（生成证据快照）／`audit-diff --since <commit>`（算增量复审范围）|
 | 笔记结构化读取 | `__PAPERGATE_PROJECT_CMD__ note list [--has-excerpt\|--no-excerpt\|--full]`；`note show <citekey> [--section 要点\|摘录\|全文\|边界]`；`note find "<query>" [--scope 摘录\|要点\|全文]`；`note excerpt <citekey> [--locator "p.12"]`；`note full <citekey> (--page N \| --around "<query>") [--chars N]`；`note audit <citekey>`；`note locate <citekey> --quote "..."` |
 | 导出正文为 Word | `__PAPERGATE_PROJECT_CMD__ export <稿件.md> [-f <格式要求.txt>] [-o <输出.docx>]`（默认输出 `export/<稿件名>.docx`，格式要求取同目录唯一 `.txt`；`--pdf` 出抽查件）|
 | 从参考 docx 反推格式要求 | `md-to-word-template <参考.docx> -o <草稿.txt>`（末尾列「需人工确认」项，逐条核对）|
 | 查导出能力与写法 | `md-to-word --guide` / `md-to-word --contract` |
-| Word 对比 | `__PAPERGATE_PROJECT_CMD__ diff <版A.docx> <版B.docx>`（段落级差异）|
-| 修订轮脚手架 | `__PAPERGATE_PROJECT_CMD__ revision new R<n> [--journal <目标>] [--date YYYY-MM-DD]`（建目录与回复信骨架，只补缺失、不覆盖）|
 | citekey 同步 | `__PAPERGATE_PROJECT_CMD__ rename`（默认 dry-run，`--apply` 执行）|
 | 发布产物导出 | `cd __PAPERGATE_DIR__ && python3 tools/dist.py [--with-tests]` |
-| 新项目创建 | `__PAPERGATE_CMD__ new <项目名>`（工作区 git + 自检；钩子按仓库现状启用；脚手架标准见 `framework/project-setup.md`）|
+| 新项目创建 | `__PAPERGATE_CMD__ new <项目名> [--no-data]`（工作区 git + 自检；纯写作项目加 `--no-data`；脚手架标准见 `framework/project-setup.md`）|
 | 项目移除 | `__PAPERGATE_CMD__ remove <项目名>`（默认干跑；`--apply` 执行）|
 
 ---

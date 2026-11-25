@@ -132,7 +132,7 @@ checks:
 
 ### 4.2 状态钩子（`status`）
 
-核心只判粗阶段（`review/sessions/` 非空 → 审查期）。「第几轮、完成几个模块、还差什么」
+核心只判粗阶段（由正文/投稿包存在性及 `[project] stage` 显式配置决定）。「第几轮、完成几个模块、还差什么」
 属于该能力的知识，不该写进核心的 `detect_status`，由技能补：
 
 ```yaml
@@ -161,7 +161,7 @@ def describe(project_root, status):
 | :--- | :--- | :-- | :-- |
 | **技能私有** | `skills/<name>/`（协议、模板、缓存、配置） | 随技能 | 只服务该技能，项目不需要它 |
 | **技能工作区** | `tmp/skills/<name>/`（运行时中间物、抽取文本、生成 wrapper） | 否 | 可重建，且没有检查读它 |
-| **项目物证** | `write/`、`export/<目标>/`、`references/`、`results/`、`review/sessions/` 等契约子路径 | 是 | 核心检查读它，或审计链要留档 |
+| **项目物证** | `write/`、`export/<目标>/`、`references/`、`results/`、`review/<自定义子目录>/` 等 | 是 | 正式产出与审计物证，核心不规定 `review/` 内部命名 |
 
 **产物位置由项目目录契约定义，技能只是生产者。** 技能取默认落点时一律调用
 `skill_api.default_output_dir()`（框架调用时读 `PAPERGATE_SKILL_OUT`，否则按项目根拼
@@ -171,9 +171,9 @@ def describe(project_root, status):
 > `manifest.writes 的 'output/' 不在产物区内（write、export、references、results、review、tmp）`
 
 **外挂技能不得声明区根**（`write/`、`results/`、`review/` 这种单段）。区根会把项目的
-自留物一并认领——`review/` 里既有审查报告，也有项目自己的对标记录、方法论笔记。
-外挂技能只能声明具体子路径，如 `review/sessions/`。区根留给核心与项目自留物；
-`tmp/` 不在此限。必备技能是稿件契约的生产者，也不受限（现状本来就在具体路径上）。
+自留物一并认领——例如用户在 `review/` 下放审查类技能的报告或自己的对标笔记时，
+外挂技能只应在 `writes:` 中声明具体子路径（如 `review/my_skill/`）。核心对 `review/`
+不预建、不检查内部结构；区根留给核心与项目自留物；`tmp/` 不在此限。必备技能是稿件契约的生产者，也不受限（现状本来就在具体路径上）。
 
 技能不能自行开辟新的产物区——要加就先进 `standards/` 的目录契约。
 

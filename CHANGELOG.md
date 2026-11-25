@@ -13,7 +13,12 @@
 - **去除 `review/` 预建契约**：删除 `template/review/.gitkeep`，`review` 不再在新建项目时预建或纳入目录强制契约；`check_top_dirs` 对齐 `has_data` / `has_scripts` 开关
 - **`new --no-data`**：支持创建纯写作/理论项目（跳过 `data/` / `processed/` / `scripts/` 并关闭对应数据检查）
 - **精简 `note` 与移除孤儿 `gist` 机制**：移除 `note --at/--abstract/--list/--search` 旧低层参数模式及无消费方的笔记节摘要（`gist`）解析与统计逻辑
-- **学科范式与私有技能引用解耦**：`academic-design.md` 移入 `examples/` 作为实证社科领域参考范例；清理公开标准与模板中对 `review-audit` 的直接引用
+- **学科范式与私有技能引用解耦**：`academic-design.md` 移入 `examples/` 作为实证社科领域参考范例；清理公开标准与模板中对私有技能的直接引用
+- **精简核心底座并下沉可插拔技能（社会科学定位）**：
+  - 将偏流程/阈值类的审查与返修/投稿辅助能力（`revision` / `diff`、引用体量与重复检测、标题/关键词包裹、标签与留痕归档、脚本结构与图命名/DPI 等）从核心底座移出，并扩充 `tools/skill_api.py` 稳定接口供可插拔技能接入
+  - 统一简化文献笔记为单一演进模型，清理 `note_type` / `generated_by` / `source_kind` 双分支判断、YAML 双引号洁癖及 `source` 启发式匹配等历史包袱
+  - 解耦 `lib_lifecycle.py` 中对 `review/sessions/` 的硬编码推断（核心改由显式配置或技能状态钩子进入审查期）；`review/` 作为可选技能产物区，核心不预建、不检查其内部结构
+  - 精简 `standards/` 文档体量并消除全部过期 `check_*` 引用告警，同步更新 `AGENTS.md`、`skills/README.md` 与 `ARCHITECTURE.md`
 
 ### 修复与文档对齐
 
@@ -44,7 +49,7 @@
 - 符号卫生：`paper_polish` 收窄为 `paper_symbols`；模型标记/全角字母/图形 emoji 阻塞，
   装饰符号（✓ ★ ⚠）与排版笔误提示，标点密度对照文献库中文全文给 info
 - 字数统计剥离 `%%` 样式行；删除 `check_ledger`、`lib_docx_theme` 及对应测试
-- 审查标准移出核心，协议随 `review-audit` 技能；`check --stage review` 只保留目录命名检查
+- 审查标准移出核心，协议随外部审查技能；`check --stage review` 只保留目录命名检查
 - **检查结果语义对齐**：`ok` 只表示「不阻塞」，warning 记通过；无 error/skipped/
   unverifiable 的未通过视为缺陷，新增不变量测试防止静默失败
 

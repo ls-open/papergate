@@ -97,10 +97,9 @@ papergate/
 │   ├── check_framework.py ← framework 阶段（技能/标准/模板完整性、文档引用与 AGENTS.md 登记一致性）
 │   ├── check_writing/     ← writing 阶段领域包（paper_text 正文格式 / tables 表格数据 /
 │   │                        scripts_structure 脚本结构 / figures_dataflow 图与数据流）
-│   ├── check_citation/    ← citation 阶段领域包（bib 质量、引用双向、证据等级、NOTE_GUIDE 规范；
-│   │                        volume / bib / notes 三个模块）
-│   ├── check_submission.py← submission 阶段（投稿包、CSL、分支卫生）
-│   ├── check_revision.py  ← 修订期（export/<目标>/R<n>/ 轮次目录完备性：回复信/来信/占位/登记）
+│   ├── check_citation/    ← citation 阶段领域包（bib 闭合与跟踪 / notes frontmatter、
+│   │                        扁平性与摘录底线；bib / notes 两个模块）
+│   ├── check_submission.py← submission 阶段（投稿包就绪、产物新鲜度、CSL 路径）
 │   ├── check_shared.py    ← ProjectContext / CheckResult / 阶段判定
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
@@ -110,9 +109,7 @@ papergate/
 │   ├── lib_log.py
 │   ├── lib_manifest.py   ← results/manifest.json 与 table_map 解析、stale 判定（§五 列为唯一入口）
 │   ├── rename_notes.py    ← citekey 变更批量重命名 notes/pdfs
-│   ├── revision_new.py    ← 修订轮脚手架（revision.json + 回复信骨架，只补缺失文件）
 │   ├── note_section.py    ← 笔记章节定位
-│   ├── diff_docx.py       ← Word 对比
 │   └── git-hooks/         ← commit-msg（提交格式）、pre-commit（门卫：大文件/密钥/
 │                            冲突标记；框架代码改动另跑 ruff+mypy，**不跑测试**）、
 │                            pre-push（跑全量 pytest；无远端时不触发，须手动跑）
@@ -131,7 +128,7 @@ papergate/
 ```python
 CHECK_REGISTRY = {
     "paper_title_hierarchy": (check_paper_title_hierarchy, "writing"),
-    "citation_volume": (check_citation_volume, ("writing", "citation", "submission")),
+    "table_refs": (check_table_references, ("writing", "submission")),
     ...
 }
 ```
@@ -150,18 +147,15 @@ writing → citation → review → submission → revision
 ```
 （注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `citation` / `review` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。`review` 阶段核心不注册任何专属检查，只复用 writing 的 `paper_title_hierarchy`。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` + `citation` 的检查，另加修订专属检查）。
 
-- 阶段判定：`lib_config.detect_status`，按优先级从上到下取第一个命中的分支：
-  1. **准备期**——正文区一字未写，且没有审查会话、修订目录、投稿包、投稿标签；
+- 阶段判定：`lib_config.detect_status` / `lib_lifecycle.detect_status`，显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
+  1. **准备期**——正文区一字未写，且没有修订目录、投稿包、投稿标签；
   2. **修订期**——投稿包内有 `R<n>/` 且曾投过稿（任一 tag 含 `-submitted`）；
   3. **投稿期**——投稿包就绪（`export/` 下有非隐藏子目录）；
-  4. **退稿重投**（阶段仍报写作期，substage 为 `resubmit`）——曾投过稿、无活跃修订、无审查会话；
-  5. **审查期**——`review/sessions/` 非空；
-  6. **写作期**——以上都不匹配。
+  4. **退稿重投**（阶段仍报写作期，substage 为 `resubmit`）——曾投过稿、无活跃修订目录；
+  5. **写作期**——以上都不匹配。（**审查期**核心只由显式 `[project] stage = review` 或已安装的审查技能状态钩子补充触发，核心不硬编码特定审查子目录结构。）
 - 同一条规则在不同阶段不同严格度（哲学 §四）：写作期 warning 不阻塞，投稿期 error 阻塞
 - 早期草稿子阶段：`is_early_draft` 按正文词数阈值放宽（`EARLY_DRAFT_MIN_WORDS`）
-- 修订期子阶段：`lib_config.revision_letter_state` 判回复信**槽位填没填**（占位清空 + 至少
-  一条 `### ` 逐条小节），不看文件是否存在——空骨架落盘当天不等于「回复信已写」。
-  同一判据被 `check_revision.check_revision_dirs` 复用，状态与检查不各说各话
+- 修订期子阶段：`lib_lifecycle.revision_letter_state` 提供回复信槽位是否已填的判定原语，核心自身不注册独立返修检查，由可选技能按需消费。
 
 ### 3.3 检查输出契约
 
@@ -201,11 +195,11 @@ cwd/祖先目录同时含 `tools/check.py` 与 `VERSION`）以「无配置全 fa
 ```
 .papergate_config ──load_config──→ ProjectContext（所有路径/配置）
                                         │
-paper.md ───────────────→ check_writing（格式/字数/图表引用）
-references.bib ────────→ check_citation（质量/双向/证据）
+paper.md ───────────────→ check_writing（结构/语法/图表引用闭环/原始数据存档）
+references.bib ────────→ check_citation（bib 闭合与跟踪/notes 结构与摘录底线）
 results/*.json|csv ────→ check_writing（表格→数据源 table_map 精确核对）
-review/sessions/ ──────→ 阶段状态机（= 审查期；审查由技能执行）
-export/ ─────────→ check_submission（投稿包）
+export/ ─────────→ check_submission（投稿包就绪/产物新鲜度/CSL）
+skills/ ──────────────→ 技能扩展（可选审查/返修/检索命令与检查）
 ```
 
 ---
@@ -220,8 +214,8 @@ export/ ─────────→ check_submission（投稿包）
 | 新增核心检查项 | 步骤见 §3.1；好/坏样本对见 `tests/fixtures/README.md` |
 | 新增可选能力（审查/文献/检索） | 建 `skills/<name>/`（`SKILL.md` + `manifest.yaml`，契约见 `skills/README.md`），在 `manifest.yaml` 里声明 `checks` / `status` / `commands`，**不要改核心注册表**；技能检查项会进 `check --list`，与核心检查项同等对待 |
 | 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步。`standards_code_refs` 检查兜底抓 `check_*` 类残留（扫 standards/ + framework/ + skills/ + template/ + ARCHITECTURE.md），其余靠自查纪律|
-| 改阶段判定 | `lib_config.detect_status` + `check_shared` 的阶段函数 |
-| 改修订期判据（回复信是否算已写 / 轮次目录） | `lib_config.revision_letter_state` / `revision_round_dirs`（status 与 `check_revision` 共用）+ 同步 `submission.md §三` |
+| 改阶段判定 | `lib_lifecycle.detect_status` + `check_shared` 的阶段函数 |
+| 改修订期状态工具 | `lib_lifecycle.revision_letter_state` / `revision_round_dirs`（供 `status` 与可选技能通过 `skill_api` 共用） |
 | 改 config 模板 | `template/scripts/config.py`（`--fix` 从它复制，勿改内嵌）|
 | 改 frontmatter 解析 | `lib_text.py`（`split_frontmatter`/`parse_frontmatter_dict`/`load_frontmatter`，经 `lib_common` 重导出）|
 | 改标准文档 | `standards/*.md`（检查消费它；文档≠现实会漂移，改后跑 check）|
