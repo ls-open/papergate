@@ -5,7 +5,7 @@
 报错/告警（与合成片段测试互补，不删除后者）。
 
 覆盖的核心检查（其余负例由合成片段测试覆盖，此处不重复）：
-  - bib_git_tracked（引用期：bib 未纳入 Git 跟踪必须报错）
+  - bib_git_tracked（bib 未纳入 Git 跟踪必须报错）
   - write_dir_clean（write/ 下非预期 .md → 告警）
 """
 import pytest

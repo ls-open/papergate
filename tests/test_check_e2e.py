@@ -116,14 +116,10 @@ class TestCheckEndToEnd(unittest.TestCase):
         data, _ = _run_check(FIXTURE, "--stage", "writing")
         names = {c["check_key"] for c in data["checks"]}
         self.assertEqual(len(data["checks"]), _expected_count("writing"))
-        # 写作期既含 primary-writing 检查，也含多阶段（writing+citation）检查
+        # 写作期既含 primary-writing 检查，也含引用/笔记类检查
         self.assertIn("paper_md_frontmatter", names) # primary writing
         self.assertIn("bib_duplicate_citekeys", names) # 多阶段
 
-    def test_e2e_stage_citation_count(self):
-        data, _ = _run_check(FIXTURE, "--stage", "citation")
-        self.assertEqual(len(data["checks"]), _expected_count("citation"),
-                         f"--stage citation 应恰好 {_expected_count('citation')} 项")
 
     def test_e2e_filter_by_name_subset(self):
         # --check 按名称/中文显示名过滤，结果应为真子集
@@ -323,7 +319,7 @@ class TestCheckEndToEnd(unittest.TestCase):
         out = res.stdout
         self.assertIn(f"共 {len(REGISTRY)} 项", out, "--list 应报告完整检查项数")
         # 各阶段计数应与注册表一致
-        for stage in ("basic", "writing", "citation", "submission"):
+        for stage in ("basic", "writing", "submission"):
             self.assertIn(f"({_expected_count(stage)})", out,
                           f"--list 应列出 {stage} 阶段计数")
 

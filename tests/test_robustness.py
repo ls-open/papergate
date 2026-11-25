@@ -4,7 +4,7 @@
 1. 畸形 bib 条目：缺失必填字段、LaTeX 特殊符号、未闭合花括号
 2. 笔记 frontmatter 缺核心字段、YAML 语法错误
 3. Quarto 导出语法清洗：非标准 LaTeX、孤立 $、未配对花括号
-4. check 多阶段组合幂等性：--stage writing --stage citation、--all
+4. check 多阶段组合幂等性：--stage writing、--stage submission、--all
 
 新增 2026-08（框架体系优化）：回归骨架补全，覆盖 12+ 真实痛点。
 """
@@ -217,7 +217,6 @@ class TestStageCombinationIdempotency(unittest.TestCase):
             for stage, expected in [
                 ("submission", True),
                 ("writing", False),
-                ("citation", False),
                 ("basic", False),
             ]:
                 ctx = _make_ctx(tmp_path, stage=stage)
@@ -267,7 +266,7 @@ class TestCheckAllIdempotency(unittest.TestCase):
         免得普通项目每跑一次 check 都背一组「框架自身完整性」检查。
         """
         union = set()
-        for stage in ("basic", "writing", "citation", "submission", "revision", "framework"):
+        for stage in ("basic", "writing", "submission", "revision", "framework"):
             union |= {name for name, _ in check.get_checks_for_stage(stage)}
         missing = sorted(set(check.CHECK_REGISTRY) - union)
         self.assertEqual(missing, [],

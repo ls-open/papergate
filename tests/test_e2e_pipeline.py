@@ -120,8 +120,8 @@ class TestPipelineRouting(unittest.TestCase):
         assert "paper_md_frontmatter" in names
         assert "paper_image_files" in names
 
-    def test_citation_has_bidirectional(self):
-        names = dict(check.get_checks_for_stage(["citation"]))
+    def test_writing_has_citation_bidirectional(self):
+        names = dict(check.get_checks_for_stage(["writing"]))
         assert "citation_bidirectional" in names
 
     def test_submission_has_key_gate_checks(self):
@@ -162,7 +162,7 @@ class TestCitationDetection(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_ci_"))
         try:
             _setup(tmp)
-            _, data = _run(tmp, ["citation"])
+            _, data = _run(tmp, ["writing"])
             assert _errs(data, "citation_bidirectional") == [], \
                 "citekey 双向闭合应无错"
         finally:
@@ -176,7 +176,7 @@ class TestCitationDetection(unittest.TestCase):
             _set(tmp, "write/paper.md",
                  md.replace("[@key01; @key02; @key03",
                             "[@key01; @ghost2026; @key02; @key03", 1))
-            _, data = _run(tmp, ["citation"])
+            _, data = _run(tmp, ["writing"])
             assert _errs(data, "citation_bidirectional"), \
                 "悬空 citekey 必须被 citation_bidirectional 抓到"
         finally:

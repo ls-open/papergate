@@ -1,7 +1,7 @@
 """全阶段 sweep 冒烟 —— 锁死「检查 → 阶段」路由不变量。
 
 设计边界：投稿分支不保留 write/paper.md 源稿（submission.md §分支卫生），
-因此内容类检查（引用密度/表格/图片/p 值/证据等级）只在写作/引用期运行，
+因此内容类检查（引用密度/表格/图片/p 值/证据等级）只在写作期运行，
 投稿期只跑投稿专属与格式适配检查（csl/keywords/导出结构等）。
 
 纯注册表断言，不依赖 fixture 内容；与 tests/test_registry.py（计数不变量）互补不重复：
@@ -49,14 +49,10 @@ class TestStageRouting(unittest.TestCase):
     def test_writing_includes_shared_checks(self):
         """写作期必须含与投稿期共享的检查（反向确认共享归属双向成立）。"""
         names = self._names("writing")
-        for k in ("figure_references", "table_refs", "csl_path"):
+        for k in ("figure_references", "table_refs", "csl_path",
+                  "citation_bidirectional", "notes_frontmatter", "notes_bib_closure"):
             self.assertIn(k, names, f"写作期必须含 {k}")
 
-    def test_citation_includes_notes(self):
-        """引用期必须含 bib 双向闭合与笔记底线（多阶段归属）。"""
-        names = self._names("citation")
-        for k in ("citation_bidirectional", "notes_frontmatter", "notes_bib_closure"):
-            self.assertIn(k, names, f"引用期必须含 {k}")
 
     def test_is_submission_functions_registered_for_submission(self):
         """回归守护：函数含 is_submission_period 严格分支 ⇔ 注册表挂 submission。

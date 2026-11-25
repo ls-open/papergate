@@ -21,19 +21,19 @@ from lib_config import (
 # 生命周期阶段（status 会返回的位置）与检查域（check --stage 的筛选分组）是两件事：
 # citation 只是引用检查的归组，不是生命周期；prepare 只用于状态判定，没有检查项。
 LIFECYCLE_STAGES = ("prepare", "writing", "submission", "revision")
-CHECK_DOMAINS = ("basic", "writing", "citation", "submission", "revision")
+CHECK_DOMAINS = ("basic", "writing", "submission", "revision")
 #: 兼容旧名：技能的 manifest 仍用 stage: 声明检查域。
 CHECK_STAGES = CHECK_DOMAINS
 
 # 检查域继承：修订期用**哪些**检查，与它**是**哪个阶段，是两件事。
 #
-# 修订期不拥有新的检查域——要改的仍然是一篇论文，所以写作期与引用期的检查
+# 修订期不拥有新的检查域——要改的仍然是一篇论文，所以写作期的检查
 # 照跑；它只多出几项自己的（回复信、来信原件、轮次登记，声明为 "revision"）。
 # 过去把修订期直接映射成 writing，等于把「位置」写成了「检查域」，于是回头
 # 就再也分不清自己在修订期：提示语说写作期、阶段敏感判断失准、修订专属检查只能
 # 借 writing 的位才跑得到。改成显式继承后，位置是 revision，检查域由这张表
 # 派生——要加一档（如将来的「外审期」）只需在这里加一行。
-STAGE_INHERITS = {"revision": ("writing", "citation")}
+STAGE_INHERITS = {"revision": ("writing",)}
 
 
 def expand_stages(stages) -> set:

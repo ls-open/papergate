@@ -22,7 +22,7 @@ def _print_check_list(registry):
     多阶段归属的检查在所属每个阶段都列出（与 `check.py --stage X` 的返回一致）。
     """
     stage_labels = _STAGE_LABELS
-    order = ["basic", "writing", "citation", "submission", "revision", "framework"]
+    order = ["basic", "writing", "submission", "revision", "framework"]
     grouped = {s: [] for s in order}
     multi_names = []
     for name, (func, stage) in sorted(registry.items()):

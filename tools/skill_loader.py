@@ -119,6 +119,8 @@ class SkillReport:
     skills: list[SkillSpec] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     overridden: list[str] = field(default_factory=list)
+    #: 技能之间的命令/检查重名：先加载者生效，后者的声明不会被使用。
+    conflicts: list[str] = field(default_factory=list)
 
     def get(self, name: str) -> SkillSpec | None:
         for skill in self.skills:
@@ -127,21 +129,33 @@ class SkillReport:
         return None
 
     def commands(self) -> dict[str, SkillCommand]:
-        """命令名 → 命令（同名命令由先加载的技能占用，冲突记错误）。"""
+        """命令名 → 命令（同名命令由先加载的技能占用，冲突记入 report.conflicts）。"""
         merged: dict[str, SkillCommand] = {}
+        owners: dict[str, SkillSpec] = {}
         for skill in self.skills:
             for command in skill.commands:
                 if command.name in merged:
+                    msg = (f"命令 {command.name} 重名：{owners[command.name].name} 与 "
+                           f"{skill.name} 都声明了它，使用前者")
+                    if msg not in self.conflicts:
+                        self.conflicts.append(msg)
                     continue
                 merged[command.name] = command
+                owners[command.name] = skill
         return merged
 
     def checks(self) -> dict[str, tuple["SkillSpec", SkillCheck]]:
-        """检查项注册名 → (所属技能, 检查项)。同名检查由先加载的技能占用。"""
+        """检查项注册名 → (所属技能, 检查项)。同名检查由先加载的技能占用，冲突记入 report.conflicts。"""
         merged: dict[str, tuple[SkillSpec, SkillCheck]] = {}
         for skill in self.skills:
             for check in skill.checks:
-                merged.setdefault(check.name, (skill, check))
+                if check.name in merged:
+                    msg = (f"检查项 {check.name} 重名：{merged[check.name][0].name} 与 "
+                           f"{skill.name} 都声明了它，使用前者")
+                    if msg not in self.conflicts:
+                        self.conflicts.append(msg)
+                    continue
+                merged[check.name] = (skill, check)
         return merged
 
     def stage_coverage(self) -> set[str]:

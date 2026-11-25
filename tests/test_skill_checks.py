@@ -86,11 +86,11 @@ def test_multi_stage_check_keeps_both_stages(tmp_path):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: [citation, submission]
+            stage: [writing, submission]
         """, {"checks.py": CHECK_MODULE})
     report = load_skills([(tmp_path, "framework")])
-    assert report.skills[0].checks[0].stage == ("citation", "submission")
-    assert report.stage_coverage() == {"citation", "submission"}
+    assert report.skills[0].checks[0].stage == ("writing", "submission")
+    assert report.stage_coverage() == {"writing", "submission"}
 
 
 def test_check_without_stage_is_rejected(tmp_path):
@@ -187,14 +187,14 @@ def test_skill_check_selected_by_stage_like_core_check(tmp_path, monkeypatch):
           - name: demo_check
             entry: checks.py
             function: check_demo
-            stage: citation
+            stage: submission
         """, {"checks.py": CHECK_MODULE})
     _isolate_roots(monkeypatch, tmp_path)
     registry, _, _ = check.build_registry(None)
 
-    citation_names = [name for name, _ in check.get_checks_for_stage("citation", registry=registry)]
+    submission_names = [name for name, _ in check.get_checks_for_stage("submission", registry=registry)]
     writing_names = [name for name, _ in check.get_checks_for_stage("writing", registry=registry)]
-    assert "demo_check" in citation_names
+    assert "demo_check" in submission_names
     assert "demo_check" not in writing_names
 
 
@@ -460,3 +460,20 @@ def test_plain_standard_skill_without_manifest(tmp_path):
     (spec,) = report.skills
     assert spec.framed is False
     assert spec.commands == () and spec.checks == () and spec.status is None
+
+
+def test_duplicate_command_conflict_is_visible(tmp_path):
+    """两个技能声明同名命令：先加载者生效，但冲突必须在 skills 输出里可见。"""
+    for name in ("aaa-skill", "zzz-skill"):
+        _skill(tmp_path, name, f"""
+            name: {name}
+            description: "同名命令"
+            commands:
+              - name: dupe
+                entry: run.py
+                help: "示例"
+            """, {"run.py": ""})
+    report = load_skills([(tmp_path, "framework")])
+    report.commands()
+    assert any("dupe" in c and "aaa-skill" in c and "zzz-skill" in c
+               for c in report.conflicts), report.conflicts

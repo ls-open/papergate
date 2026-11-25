@@ -86,12 +86,12 @@ def project_tags(project_root: Path) -> list:
 
 
 # 生命周期阶段（中文标签）→ 检查域键（与 detect_stage 输出对齐；集中定义，避免重复映射）
-# 注意：这里是「位置 → 检查域」的桥；citation 等检查域不是生命周期阶段。
+# 注意：这里是「位置 → 检查域」的桥；检查域不是生命周期阶段。
 STAGE_KEY_MAP = {
     "准备期": "prepare",
     "写作期": "writing",
     "投稿期": "submission",
-    # 修订期是一个**位置**，不是一个检查域：它照跑 writing + citation 的检查，
+    # 修订期是一个**位置**，不是一个检查域：它照跑 writing 的检查，
     # 再加自己的几项（见 check_shared.STAGE_INHERITS）。过去这里写 "writing"，
     # 把位置抹成了检查域，下游再也分不清"在修订期"与"在写作期"。
     "修订期": "revision",
@@ -212,7 +212,7 @@ def revision_package_of(project_root: Path, active: str = "") -> Optional[Path]:
 
 _DECLARED_STAGES = {
     "writing": ("写作期", "writing", "写作中（配置声明）",
-                ["--stage writing", "--stage citation"], "继续写作与引用整理"),
+                ["--stage writing"], "继续写作与引用整理"),
     "submission": ("投稿期", "ready", "投稿准备（配置声明）",
                    ["--stage submission"], "核对投稿包并打 tag"),
     "revision": ("修订期", "revising", "修订中（配置声明）",
@@ -479,7 +479,7 @@ def detect_status(project_root: Path) -> dict:
             "substage": "resubmit",
             "substage_label": f"前次投稿已完成（tag: {tag_info['tag'] if tag_info else '未标记'}）。修改后准备投下一个期刊",
             "evidence": evidence,
-            "checks": ["--stage writing", "--stage citation"],
+            "checks": ["--stage writing"],
             "next_step": "根据新期刊要求修改 paper.md → 写完后走标准流程（准备 → 投稿）",
         }
 
@@ -499,6 +499,6 @@ def detect_status(project_root: Path) -> dict:
         "substage": "writing",
         "substage_label": "写作中",
         "evidence": [rel(paper_md)],
-        "checks": ["--stage writing", "--stage citation"],
+        "checks": ["--stage writing"],
         "next_step": "继续写作，注意引用完整性和格式规范",
     }

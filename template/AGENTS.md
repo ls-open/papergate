@@ -138,7 +138,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 技能清单 | `__PAPERGATE_PROJECT_CMD__ skills` |
 | 技能扩展命令 | `__PAPERGATE_PROJECT_CMD__ skills <name>`（查看已安装技能提供的命令，如导出/文献等）|
 | 体系自检 | `__PAPERGATE_PROJECT_CMD__ check`（`--all` 全量；全量异常见 `results/diagnostics/papergate_check.json`）|
-| 自检问题先修再进 | `check --stage writing --stage citation`（看全部）→ `--fixable` / `--severity <级别>` / `--priority required` → `--fix` |
+| 自检问题先修再进 | `check --stage writing`（看全部）→ `--fixable` / `--severity <级别>` / `--priority required` → `--fix` |
 
 | 框架自检 | `cd __PAPERGATE_DIR__ && python3 papergate.py check --framework` |
 | 检查项权威清单 | `check --list`（含技能贡献的检查项）|

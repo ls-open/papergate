@@ -153,13 +153,13 @@ CHECK_REGISTRY = {
     "template_placeholder": (check_template_placeholder, "writing"),
     "write_dir_clean": (check_write_dir_clean, "writing"),
     # 引用与笔记闭环底线
-    "citation_bidirectional": (check_citation_bidirectional, ("writing", "citation")),
-    "bib_git_tracked": (check_bib_git_tracked, ("writing", "citation")),
-    "bib_duplicate_citekeys": (check_bib_duplicate_citekeys, ("writing", "citation")),
-    "notes_frontmatter": (check_notes_frontmatter, ("writing", "citation")),
-    "notes_flatness": (check_notes_flatness, ("writing", "citation")),
-    "notes_bib_closure": (check_notes_bib_closure, ("writing", "citation")),
-    "evidence_card": (check_evidence_card, ("writing", "citation")),
+    "citation_bidirectional": (check_citation_bidirectional, "writing"),
+    "bib_git_tracked": (check_bib_git_tracked, "writing"),
+    "bib_duplicate_citekeys": (check_bib_duplicate_citekeys, "writing"),
+    "notes_frontmatter": (check_notes_frontmatter, "writing"),
+    "notes_flatness": (check_notes_flatness, "writing"),
+    "notes_bib_closure": (check_notes_bib_closure, "writing"),
+    "evidence_card": (check_evidence_card, "writing"),
     # 单源导出底线（精细投稿与修订检查由可选技能提供）
     "export_freshness": (check_export_freshness, "submission"),
     "submission_manuscript": (check_submission_manuscript, "submission"),
@@ -238,15 +238,15 @@ def detect_framework_root(start: Path | None = None) -> Path | None:
 def get_checks_for_stage(stage, filter_pattern: str | None = None, registry=None) -> list:
     """根据阶段和过滤条件返回要运行的检查列表。
 
-    stage: "basic" | "writing" | "citation" | "submission" | "revision" | "all"
+    stage: "basic" | "writing" | "submission" | "revision" | "all"
            或上述阶段的 list（多阶段合并执行，basic 自动包含）
     filter_pattern: 可选，仅运行显示名称或注册名称包含此字符串的检查
     registry: 可选，默认模块级 CHECK_REGISTRY。传入合并了技能检查项的注册表时，
               技能检查项与核心检查项在此处无差别——它们只是注册表里的普通条目。
     """
     registry = CHECK_REGISTRY if registry is None else registry
-    # 归一化为集合，并展开检查域继承（修订期 → 写作期 + 引用期）。
-    # 位置（revision）与检查域（writing/citation）是两件事，展开只发生在选择这一层，
+    # 归一化为集合，并展开检查域继承（修订期 → 写作期）。
+    # 位置（revision）与检查域（writing 等）是两件事，展开只发生在选择这一层，
     # ctx.stage 仍保留 revision，供阶段敏感的判断（分阶段严重性、提示语）使用。
     stages = expand_stages(stage if isinstance(stage, (str, list, tuple, set)) else {stage})
 
@@ -263,7 +263,7 @@ def get_checks_for_stage(stage, filter_pattern: str | None = None, registry=None
         else:
             stage_match = False
         # all 匹配所有；其他精确匹配（basic 仅由 main() 自动路径显式加入，--stage 显式不含 basic）
-        # 支持 check_stage 为 tuple/list（多阶段归属，如 ("writing", "citation")）
+        # 支持 check_stage 为 tuple/list（多阶段归属，如 ("writing", "submission")）
         if not framework_requested:
             if isinstance(check_stage, (tuple, list)):
                 stage_match = "all" in stages or any(s in stages for s in check_stage)
@@ -320,7 +320,7 @@ def main():
         "--stage",
         choices=list(CHECK_STAGES),
         action="append",
-        help="按阶段执行检查（可多次指定，如 --stage writing --stage citation）。"
+        help="按阶段执行检查（可多次指定，如 --stage writing --stage submission）。"
              "--stage basic 只跑配置、目录、技能等基础检查（准备期默认就是这个）；"
              "--stage submission 在投稿期运行",
     )

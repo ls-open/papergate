@@ -94,7 +94,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 ## 四、通用规则
 
 ### 4.1 写作规范
-写作期确定性规则（frontmatter / 标题层级 / 禁止语法 / 图片存在与引用闭环 / 表格引用与数据源映射 / bib 闭合与防篡改 / 原始数据存档 / `csl:` 路径）**由 `papergate.py check --stage writing --stage citation` 自动校验**。
+写作期确定性规则（frontmatter / 标题层级 / 禁止语法 / 图片存在与引用闭环 / 表格引用与数据源映射 / bib 闭合与防篡改 / 原始数据存档 / `csl:` 路径）**由 `papergate.py check --stage writing` 自动校验**。
 
 ### 4.2 可选能力与修订流程
 核心专注提供通用的社会科学底线校验与阶段路由；深度引文/叙事/数值审计协议，以及多轮返修脚本、Word 差异对比与投稿标签自动化校验，由**可插拔技能**按需提供（未安装对应技能时核心不强制介入，详见 `skills/README.md` 与 `standards/submission/submission.md §三`）。

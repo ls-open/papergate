@@ -43,6 +43,7 @@ def skills_cmd(args: list[str]) -> None:
                 for s in report.skills
             ],
             "errors": report.errors,
+            "conflicts": report.conflicts,
             "overridden": report.overridden,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2))
@@ -80,6 +81,8 @@ def skills_cmd(args: list[str]) -> None:
             print(spec.skill_md.read_text(encoding="utf-8"))
         return
 
+    report.commands()
+    report.checks()
     print(f"已安装技能（{len(report.skills)}）")
     for spec in report.skills:
         print(f"  {spec.name} {spec.version} [{spec.source}]")
@@ -109,6 +112,11 @@ def skills_cmd(args: list[str]) -> None:
         print("同名覆盖:")
         for note in report.overridden:
             print(f"  - {note}")
+    if report.conflicts:
+        print()
+        print("冲突（先加载者生效）：")
+        for msg in report.conflicts:
+            print(f"  ⚠ {msg}")
     print()
     print("技能位于 <框架>/skills/ 与 <项目>/skills/；用 `papergate.py skills <name>` 查看用法。")
     print("接入新技能：把带 SKILL.md 的目录放进 skills/（或项目 skills/），再跑一次本命令。")
