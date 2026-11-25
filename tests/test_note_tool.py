@@ -380,9 +380,19 @@ def test_locate_does_not_modify_note(project):
 def test_locate_json_fields(project):
     data = _json("locate", "new_note_2024", "--quote", "quick brown fox", cwd=project)
     assert set(data) == {
-        "citekey", "query", "matched", "ambiguous", "locator",
+        "citekey", "query", "matched", "ambiguous", "locator", "page_label",
         "candidates", "occurrences", "source", "reason",
     }
+
+
+def test_page_marker_with_printed_label_is_parsed():
+    """`<!-- Page 3 | p.465 -->`：物理页照常切分，印刷页单独可取。"""
+    from note_section import _page_labels_from_markdown, _pages_from_markdown
+
+    text = "<!-- Page 1 | p.463 -->\n\nfoo\n\n<!-- Page 2 -->\n\nbar\n"
+    pages = _pages_from_markdown(text)
+    assert [p for p, _t in pages] == [1, 2]
+    assert _page_labels_from_markdown(text) == {1: "463"}
 
 
 # ── 旧低层模式已移除 ────────────────────────────────────────────────

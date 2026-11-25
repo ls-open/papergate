@@ -39,6 +39,7 @@
 - **收敛单一真源**：删除 `CHECK_STAGES` 兼容别名（统一 `CHECK_DOMAINS`）；`check --list` 分组顺序与阶段名从 `CHECK_DOMAINS` / `STAGE_KEY_MAP` 派生；生命周期阶段清单与配置声明阶段名同样从 `STAGE_KEY_MAP` 派生，不再手写第二份
 - **`check_citation/` 更名 `check_references/`**：原包名沿用一个已删除的检查域，现按检查对象命名；引用类检查仍挂 `writing`
 - **测试标记对齐**：`stage_citation` / `stage_review` 更名为 `stage_references` / `stage_status`；标准与文档中残留的 `--stage citation` 示例改为 `--stage writing`
+- **PDF 提取口径**：默认用 PyMuPDF 2.1 版面感知文本层保证正文与表格结构；公式/图片内文字只报页码、需要时直读；印刷页码写入页标记并由 `note locate` 返回；不做自动多模型路由
 
 ## 1.1.0 — 2026-11-23
 

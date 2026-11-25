@@ -15,6 +15,7 @@
   L0 文本层笔记反查 `p.N` 页码锚点。**只输出文本层，不生成笔记**：L0 笔记
   （full_text）是可选的一次性转写产物；文本层留在 tmp 可重建，用于检索与回证。
   需要判断时按页码直读 PDF。输出文本层 + `<!-- Page N -->` 标记。
+- 公式/图片内文字不转写：脚本按页报出，需要公式时直读那一页；正文段落与表格结构才是默认保证。
 - 扫描版/乱码/旋转/镜像 PDF（文本层为空或异常）时输出空正文并提示改走 AI 直读 PDF。
   （PDF 提取只有「文本层」与「直读」两条路，模型直读本身即覆盖 OCR 与看图两种旧兜底。）
 - 词数口径与框架 check 一致（CJK 逐字 + 英文单词），见 lib_pdf_extract.py。
@@ -46,11 +47,11 @@ def _clean_page_text(text: str) -> str:
     return re.sub(r"(\w)-\n(\w)", r"\1\2", text)
 
 
-def extract_pages(pdf_path):
-    """用 PyMuPDF 提取每页文本层，返回逐页清洗后的文本列表。
+def extract_pages_meta(pdf_path):
+    """每页：{"text": Markdown, "label": 印刷页码, "classes": 版面块类型}。
 
     PyMuPDF >= 2.1 走 `to_markdown(page_chunks=True)`（版面感知：阅读顺序、标题、
-    表格、题注/脚注块）；更老的版本回退 `get_text()`，输出格式与页标记不变。
+    表格、题注/脚注块）；更老的版本回退 `get_text()`，页标记格式不变。
     """
     try:
         import pymupdf
@@ -67,18 +68,46 @@ def extract_pages(pdf_path):
         logger.error(f"无法打开 PDF: {e}")
         sys.exit(1)
 
-    pages = []
+    metas = []
     try:
         if hasattr(doc, "to_markdown"):
-            for chunk in doc.to_markdown(page_chunks=True):
-                pages.append(_clean_page_text(chunk.get("text", "")))
+            for i, chunk in enumerate(doc.to_markdown(page_chunks=True)):
+                metas.append({
+                    "text": _clean_page_text(chunk.get("text", "")),
+                    "label": (doc[i].get_label() or "").strip(),
+                    "classes": [b.get("class") for b in (chunk.get("page_boxes") or [])],
+                })
         else:  # 旧版 PyMuPDF：只有纯文本层
             for i in range(doc.page_count):
-                pages.append(_clean_page_text(doc[i].get_text()))
+                metas.append({"text": _clean_page_text(doc[i].get_text()),
+                              "label": (doc[i].get_label() or "").strip(),
+                              "classes": []})
     finally:
         doc.close()
 
-    return pages
+    return metas
+
+
+def extract_pages(pdf_path):
+    """兼容旧调用：只返回逐页文本。"""
+    return [m["text"] for m in extract_pages_meta(pdf_path)]
+
+
+def page_quality_hints(metas):
+    """按页给出两类清单，不做自动多模型路由。
+
+    - must：影响正文/表格可信度，建议直读核对；
+    - optional：公式/图片内文字，只有笔记确实需要该公式时才读（正文通常已有文字说明）。
+    """
+    must, optional = {}, {}
+    for i, meta in enumerate(metas, 1):
+        if "Start of picture text" in meta["text"]:
+            optional.setdefault(i, []).append("公式/图片内文字")
+        if "table" in meta["classes"] and "|" not in meta["text"]:
+            must.setdefault(i, []).append("表格可能丢失")
+        if extraction_word_count(meta["text"]) < 30:
+            must.setdefault(i, []).append("页面文本稀疏")
+    return must, optional
 
 
 def main():
@@ -94,20 +123,25 @@ def main():
         sys.exit(1)
 
     logger.info(f"提取文本层: {args.pdf}")
-    pages = extract_pages(args.pdf)
+    metas = extract_pages_meta(args.pdf)
+    pages = [m["text"] for m in metas]
     logger.info(f" 共 {len(pages)} 页")
 
-    content = build_markdown(pages)
+    content = build_markdown(pages, page_labels=[m["label"] for m in metas])
     word_count = extraction_word_count(content)
     if word_count < 40:
         logger.warning("文本层基本为空，疑似扫描版/损坏 PDF——改由 AI 直读 PDF 提取（直读必须带 pages 参数）")
     for w in text_health_warnings(pages):
         logger.warning(f"{w}——建议改由 AI 直读 PDF 提取（直读必须带 pages 参数）")
-    picture_blocks = sum(p.count("Start of picture text") for p in pages)
-    if picture_blocks:
-        logger.warning(
-            f"检测到 {picture_blocks} 处图片/公式内文字（文本层只能给出占位内容）——"
-            "这些位置按页码由 AI 直读 PDF 补全")
+    must, optional = page_quality_hints(metas)
+    if must:
+        shown = "、".join(f"p{n}（{'/'.join(w)}）" for n, w in list(must.items())[:10])
+        more = f" 等 {len(must)} 页" if len(must) > 10 else ""
+        logger.warning(f"正文/表格可疑页：{shown}{more}；建议直读核对")
+    if optional:
+        shown = "、".join(f"p{n}" for n in list(optional)[:10])
+        more = f" 等 {len(optional)} 页" if len(optional) > 10 else ""
+        logger.info(f"公式/图片内文字：{shown}{more}；需要公式时再直读，正文通常已有文字说明")
 
     out_name = os.path.splitext(os.path.basename(args.pdf))[0] + ".md"
     os.makedirs(args.output, exist_ok=True)

@@ -34,7 +34,9 @@ _BOUNDARY_TITLES = ("不该用来支撑", "边界")
 _DEFAULT_FULL_CHARS = 3000
 _MAX_FULL_CHARS = 6000
 _MAX_SHOW_CHARS = 12000
-_PAGE_MARKER_RE = re.compile(r"^\s*<!--\s*Page\s+(\d+)\s*-->\s*$", re.IGNORECASE)
+_PAGE_MARKER_RE = re.compile(
+    r"^\s*<!--\s*Page\s+(\d+)(?:\s*\|\s*p\.([^>\s]+))?\s*-->\s*$",
+    re.IGNORECASE)
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
 _DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
 _LOCATOR_FALLBACK_RE = re.compile(
@@ -880,18 +882,28 @@ def _pages_from_markdown(text: str) -> list[tuple[int, str]]:
     return pages
 
 
+def _page_labels_from_markdown(text: str) -> dict:
+    """从 `<!-- Page N | p.465 -->` 取物理页 → 印刷页映射。"""
+    labels = {}
+    for line in text.split("\n"):
+        m = _PAGE_MARKER_RE.match(line)
+        if m and m.group(2):
+            labels[int(m.group(1))] = m.group(2)
+    return labels
+
+
 def _load_pdf_pages(project_root: Path, citekey: str):
-    """按需取带页标记的全文：缓存 → PDF 文本层。返回 (pages, source, reason)。"""
+    """按需取带页标记的全文：缓存 → PDF 文本层。返回 (pages, labels, source, reason)。"""
     cache = project_root / "tmp" / "pdf_text" / citekey / f"{citekey}.md"
     if cache.is_file():
         cached = read_file(cache)
         pages = _pages_from_markdown(cached)
         if pages:
-            return pages, "cache", None
+            return pages, _page_labels_from_markdown(cached), "cache", None
 
     pdf = project_root / "references" / "pdfs" / f"{citekey}.pdf"
     if not pdf.is_file():
-        return None, None, f"未找到 PDF: {pdf}"
+        return None, {}, None, f"未找到 PDF: {pdf}"
 
     try:
         import pymupdf  # noqa: F401  # 先探测依赖，避免 pdf2text 直接 sys.exit
@@ -907,19 +919,21 @@ def _load_pdf_pages(project_root: Path, citekey: str):
     try:
         import pdf2text
         from lib_pdf_extract import build_markdown
-        pages_text = pdf2text.extract_pages(str(pdf))
+        metas = pdf2text.extract_pages_meta(str(pdf))
     except SystemExit:
-        return None, None, f"PDF 文本层提取失败: {pdf.name}"
+        return None, {}, None, f"PDF 文本层提取失败: {pdf.name}"
     except Exception as e:  # pragma: no cover - 依赖/损坏 PDF 的兜底
-        return None, None, f"PDF 文本层提取失败: {e}"
+        return None, {}, None, f"PDF 文本层提取失败: {e}"
+    pages_text = [m["text"] for m in metas]
+    labels = {i + 1: m["label"] for i, m in enumerate(metas) if m["label"]}
     if not any(t.strip() for t in pages_text):
-        return None, None, "PDF 文本层为空（疑似扫描版），无法定位"
+        return None, {}, None, "PDF 文本层为空（疑似扫描版），无法定位"
 
-    content = build_markdown(pages_text)
+    content = build_markdown(pages_text, page_labels=[m["label"] for m in metas])
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(content, encoding="utf-8")
     pages = [(i + 1, t) for i, t in enumerate(pages_text)]
-    return pages, "pdf", None
+    return pages, labels, "pdf", None
 
 
 def _cmd_locate(args: list) -> None:
@@ -938,7 +952,7 @@ def _cmd_locate(args: list) -> None:
     project_root = _project_root(notes_dir)
 
     # PDF/缓存按文件名（= citekey 命名规范）定位，不依赖 frontmatter 是否写对
-    pages, source, reason = _load_pdf_pages(project_root, path.stem)
+    pages, labels, source, reason = _load_pdf_pages(project_root, path.stem)
     if pages is None and model["full_text"]:
         # PDF/缓存不可得时的最后兜底：笔记全文若自带页标记，仍可给出真实页码
         note_pages, kind = _page_segments(model["full_text"])
@@ -982,12 +996,14 @@ def _cmd_locate(args: list) -> None:
     elif reason is None:
         reason = "全文未找到该句（归一化匹配）"
 
+    label = labels.get(candidates[0]) if len(candidates) == 1 and labels else None
     payload = {
         "citekey": model["citekey"],
         "query": quote,
         "matched": matched,
         "ambiguous": ambiguous,
         "locator": f"p.{candidates[0]}" if len(candidates) == 1 else None,
+        "page_label": label,
         "candidates": [f"p.{p}" for p in candidates],
         "occurrences": occurrences,
         "source": source,
@@ -1003,6 +1019,8 @@ def _cmd_locate(args: list) -> None:
     if ambiguous:
         print(f"{model['citekey']}：多处命中，候选页 "
               f"{'、'.join(payload['candidates'])}（ambiguous）")
+    elif label and label != str(candidates[0]):
+        print(f"{model['citekey']}：p.{label}（PDF 第 {candidates[0]} 页，来源：{source}）")
     else:
         print(f"{model['citekey']}：{payload['locator']}（来源：{source}）")
 

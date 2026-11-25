@@ -29,16 +29,21 @@ _STAR_TO_QUOTE_RE = re.compile(r"\d\.\d+\s*[‘’']")
 _STAR_QUOTE_MIN_HITS = 1
 
 
-def build_markdown(pages: list, page_nums: list = None) -> str:
-    """每页以 <!-- Page N --> 分隔。
+def build_markdown(pages: list, page_nums: list = None,
+                   page_labels: list = None) -> str:
+    """每页以 <!-- Page N --> 分隔；有印刷页码时写成 <!-- Page N | p.465 -->。
 
     page_nums 为实际页号（1-based）；缺省时按列表序号编页（全量提取场景，
-    序号即页号）。
+    序号即页号）。page_labels 是各页的印刷页码（可为空串），用于引用时回查。
     """
     nums = page_nums if page_nums is not None else range(1, len(pages) + 1)
     blocks = []
     for i, text in enumerate(pages):
-        blocks.append(f"<!-- Page {nums[i]} -->\n\n{text.strip()}")
+        label = ""
+        if page_labels is not None and i < len(page_labels):
+            label = (page_labels[i] or "").strip()
+        suffix = f" | p.{label}" if label and label != str(nums[i]) else ""
+        blocks.append(f"<!-- Page {nums[i]}{suffix} -->\n\n{text.strip()}")
     return "\n\n".join(blocks)
 
 
