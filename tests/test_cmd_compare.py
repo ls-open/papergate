@@ -47,7 +47,7 @@ def test_contract_dirs_has_a_single_source():
 
     assert cmd_compare.CONTRACT_DIRS is CONTRACT_DIRS
     assert check_framework.CONTRACT_DIRS is CONTRACT_DIRS
-    assert len(CONTRACT_DIRS) == 7
+    assert len(CONTRACT_DIRS) == 6
 
 
 def test_fmt_handles_bool_list_tuple():

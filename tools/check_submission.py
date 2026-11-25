@@ -7,6 +7,7 @@ from check_shared import (
     active_package,
     export_package_dirs,
     is_submission_period,
+    read_paper,
     run_git,
     run_git_result,
 )
@@ -14,7 +15,6 @@ from lib_common import (
     block_marker_issues,
     load_frontmatter,
     project_root_relative_hint,
-    read_file,
     resolve_manuscript_path,
     split_frontmatter,
 )
@@ -350,7 +350,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
                        "instruction": "删除该副本，用 `papergate.py export write/paper.md` 直接生成交付稿"})
 
     # 声明件提醒：只看源稿（交付稿就是它）。
-    main_content = read_file(ctx.paper_md)
+    main_content = read_paper(ctx)
     has_decl = bool(_DECLARATION_KEYWORD_RE.search(main_content))
     if has_decl:
         cr.add(True, {"package": rel_pkg, "declarations": "confirmed"})
@@ -416,7 +416,7 @@ def check_csl_path(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在，跳过"})
         return cr
 
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     m = re.search(r"^csl\s*:\s*(.+)$", content, re.MULTILINE) if content else None
     if not m:
         cr.add(True, detail={"note": "write/paper.md 无 csl 字段（跳过）"})
@@ -510,7 +510,7 @@ def check_header_wrap(ctx, ) -> CheckResult:
         return cr
 
     # 单源后交付稿就是源稿；不再扫描包内副本（2026-11-22 删除兼容分支）。
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     rel_path = str(ctx.paper_md.relative_to(ctx.root_dir))
     fm_text, _ = split_frontmatter(content)
     yaml_keywords = bool(fm_text) and bool(re.search(r"^keywords\s*:", fm_text, re.MULTILINE))
@@ -684,7 +684,7 @@ def check_block_separation(ctx, ) -> CheckResult:
     for md_file in files_to_check:
         if not md_file.exists():
             continue
-        content = read_file(md_file)
+        content = read_paper(ctx)
         if not content:
             continue
         rel = str(md_file.relative_to(ctx.root_dir))

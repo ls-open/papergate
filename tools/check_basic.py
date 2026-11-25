@@ -148,9 +148,13 @@ def check_top_dirs(ctx, ) -> CheckResult:
     """顶层必需目录是否存在 + 设计外目录反向校验"""
     cr = CheckResult("顶层目录完整性")
     required = [ctx.skill_dir, ctx.write_dir]
-    expected = [ctx.scripts_dir, ctx.results_dir, ctx.review_dir,
-                ctx.root_dir / "references", ctx.root_dir / "data", ctx.root_dir / "processed",
-                ctx.standards_dir]
+    has_data = ctx.project_config.get("has_data", True)
+    has_scripts = ctx.project_config.get("has_scripts", True)
+    expected = [ctx.results_dir, ctx.root_dir / "references", ctx.standards_dir]
+    if has_scripts:
+        expected.append(ctx.scripts_dir)
+    if has_data:
+        expected.extend([ctx.root_dir / "data", ctx.root_dir / "processed"])
 
     for d in required:
         exists = d.exists()

@@ -108,14 +108,15 @@ def init_cmd() -> None:
     print(f"  python3 {_SCRIPT_DIR.name}/papergate.py new <项目名>")
     print(f"  cd <项目名> && python3 ../{_SCRIPT_DIR.name}/papergate.py status")
 
-def create_new_project(name: str):
+def create_new_project(name: str, no_data: bool = False):
     """从模板创建新项目目录。"""
     if name in ("--help", "-h"):
-        print("用法: papergate new <项目名>")
+        print("用法: papergate new <项目名> [--no-data]")
         print("在项目目录创建新论文项目（模板复制 + 配置 + git 集成 + 自检）")
+        print("选项: --no-data  纯写作/理论项目，不创建 data/processed/scripts 并关闭数据检查")
         sys.exit(0)
     if not name:
-        print("错误：缺少项目名。用法: papergate new <项目名>")
+        print("错误：缺少项目名。用法: papergate new <项目名> [--no-data]")
         sys.exit(1)
 
     # 支持绝对/相对路径（含 / 的视为路径），取 basename 作为项目名
@@ -184,6 +185,11 @@ def create_new_project(name: str):
     # 框架路径按**实际相对位置**算（见 _framework_relpath）。
     kit_rel = _framework_relpath(project_path)
     cfg_content = cfg_content.replace("path = ../papergate", f"path = {kit_rel}")
+    if no_data:
+        for sub in ("data", "processed", "scripts"):
+            shutil.rmtree(project_path / sub, ignore_errors=True)
+        cfg_content = cfg_content.replace("has_data = true", "has_data = false")
+        cfg_content = cfg_content.replace("has_scripts = true", "has_scripts = false")
     cfg_path.write_text(cfg_content, encoding="utf-8")
 
     # references.bib 由 Git 纳入版本控制跟踪保护，无需施加单机物理锁
@@ -271,7 +277,8 @@ def create_new_project(name: str):
     print(" 3. 配置文献库（可选，需安装文献管理技能）：在 .papergate_config 的 [zotero] collection_key 填集合 Key；"
           "未安装技能时文献能力显示「未启用」，核心照常检查稿件契约")
     print(f" 4. 开始写作后运行: python3 {kit_rel}/papergate.py check --all")
-    print(" 5. R 脚本说明：项目若不用 R 分析，可直接删除 scripts/config.R 模板（与 data-flow.md §R 路径定位规范无关后即可删，无须占位）")
+    if not no_data:
+        print(" 5. R 脚本说明：项目若不用 R 分析，可直接删除 scripts/config.R 模板（与 data-flow.md §R 路径定位规范无关后即可删，无须占位）")
 
 
 def _apply_skill_status(project_root: Path, status_info: dict) -> dict:
@@ -343,7 +350,10 @@ def main():
         init_cmd()
         return
     if cmd == "new":
-        create_new_project(sys.argv[2] if len(sys.argv) > 2 else "")
+        new_args = sys.argv[2:]
+        no_data = "--no-data" in new_args
+        pos = [a for a in new_args if a != "--no-data"]
+        create_new_project(pos[0] if pos else "", no_data=no_data)
         return
     if cmd == "status":
         if "-h" in sys.argv or "--help" in sys.argv:

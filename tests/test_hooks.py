@@ -565,6 +565,20 @@ class TestNewReportsSelfCheckOutcome(unittest.TestCase):
         finally:
             _rmtree_force(ws)
 
+    def test_new_no_data_skips_data_dirs_and_disables_flags(self):
+        ws = _make_workspace()
+        try:
+            r = _run_cli(ws, "new", "proj_nodata", "--no-data")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            proj = ws / "proj_nodata"
+            for d in ("data", "processed", "scripts", "review"):
+                self.assertFalse((proj / d).exists(), f"--no-data 不应生成 {d}/")
+            cfg = (proj / ".papergate_config").read_text(encoding="utf-8")
+            self.assertIn("has_data = false", cfg)
+            self.assertIn("has_scripts = false", cfg)
+        finally:
+            _rmtree_force(ws)
+
 
 class TestRecordCommand(unittest.TestCase):
     """测试 papergate record 留档命令（指纹对齐、不设永久豁免、多目标与目标过滤）。"""

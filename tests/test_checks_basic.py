@@ -264,7 +264,7 @@ def _fake_papergate_tree() -> Path:
     for rel in (".papergate_config", ".gitignore", ".gitattributes", "AGENTS.md",
                 "data/.gitkeep", "processed/.gitkeep",
                 "references/notes/.gitkeep", "references/pdfs/.gitkeep",
-                "results/figures/.gitkeep", "review/.gitkeep",
+                "results/figures/.gitkeep",
                 "write/research-plan.md", "write/paper.md", "write/references.bib",
                 "scripts/__init__.py", "scripts/config.py", "scripts/config.R",
                 "scripts/lib_chart_style.py", "scripts/pipe_meta.py"):
@@ -685,6 +685,27 @@ class TestTopDirs(unittest.TestCase):
             ctx.skill_dir = pk / "skills" # required
             cr = check.check_top_dirs(ctx)
             self.assertEqual(cr.error_items, [], f"必需目录齐全不应报错: {cr.error_items}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.rmtree(pk.parent, ignore_errors=True)
+
+    def test_good_no_data_and_no_review_produces_no_warnings(self):
+        """review/ 按需创建，且 has_data=false/has_scripts=false 不应对缺失数据/脚本目录告警。"""
+        tmp = _copy_fixture()
+        pk = _fake_papergate_tree()
+        try:
+            for d in ("review", "scripts", "data", "processed"):
+                shutil.rmtree(tmp / d, ignore_errors=True)
+            (tmp / "results").mkdir(exist_ok=True)
+            (tmp / "references").mkdir(exist_ok=True)
+            ctx = _ctx_for(tmp)
+            ctx.skill_dir = pk / "skills"
+            ctx.standards_dir = pk / "standards"
+            ctx.project_config["has_data"] = False
+            ctx.project_config["has_scripts"] = False
+            cr = check.check_top_dirs(ctx)
+            self.assertEqual(cr.error_items, [])
+            self.assertEqual(cr.warning_items, [], f"关闭数据/脚本且无 review/ 不应告警: {cr.warning_items}")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(pk.parent, ignore_errors=True)

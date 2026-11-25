@@ -58,9 +58,10 @@ def show_status(json_output: bool = False):
     config = load_config(project_root)
     name = project_root.name
 
-    # 阶段推断（共用一次 detect_status 调用，避免重复执行 git 命令）
+    # 阶段推断（共用一次 detect_status 与 _skill_report 调用，避免重复执行 git / 技能扫描）
+    skill_report = _skill_report()
     status_info = detect_status(project_root)
-    status_info = _apply_skill_status(project_root, status_info)
+    status_info = _apply_skill_status(project_root, status_info, skill_report)
     stage = status_info.get("stage", "?")
 
     # git 状态（统一 run_git；非 git 仓库返回 None）
@@ -296,9 +297,10 @@ def show_status(json_output: bool = False):
     else:
         print("论文: 未创建 paper.md")
     print(f"方案: {'✓ 已创建' if plan_exists else '✗ 未创建'}")
+    has_review_skill = "review" in skill_report.stage_coverage()
     if sessions:
         print(f"审查: {len(sessions)} 个 session（最近: {sessions[-1]}）")
-    else:
+    elif has_review_skill:
         print("审查: 无 session 记录")
     if zotero_configured:
         print(f"Zotero: 已配置集合 {zotero_key}")

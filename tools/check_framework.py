@@ -400,7 +400,6 @@ TEMPLATE_REQUIRED_FILES = (
     "references/notes/.gitkeep",
     "references/pdfs/.gitkeep",
     "results/figures/.gitkeep",
-    "review/.gitkeep",
     "write/research-plan.md",
     "write/paper.md",
     "write/references.bib",
