@@ -9,7 +9,7 @@
 只读、纯函数、无 ctx 依赖（首参为 results_dir / project_root 路径），只依赖 lib_common：
   - load_manifest / load_table_map   安全解析（缺失/损坏 → None / {}）
   - tables_for_output                论文表号反查（table_map 值按 basename 匹配）
-  - stale_deps_for                   单条 analysis 条目过期判定（与 scripts_structure 同构）
+  - stale_deps_for                   单条 analysis 条目过期判定（status / record 共用）
 快照豁免由调用侧控制（只对 kind=analysis 条目调用 stale_deps_for）。
 """
 import json
@@ -58,7 +58,7 @@ def load_manifest(results_dir: Path) -> dict | None:
 
     本函数只回答"能不能读出 manifest 字典"，**不替调用方决定结论**：文件缺失与
     内容损坏同归 None，需要区分的调用侧自行 `(results_dir / "manifest.json").exists()`
-    （如 check_results_manifest 就是这么分成"未接管线"与"文件损坏"两条告警口径的）。
+    （如 status 就是这么分成"未接管线"与"文件损坏"两条展示口径的）。
     """
     path = results_dir / "manifest.json"
     if not path.exists():
@@ -117,7 +117,7 @@ def _sources_contain(sources: list[str] | None, base: str) -> bool:
 def stale_deps_for(project_root: Path, entry: dict) -> list:
     """判定单条 analysis 条目是否过期：任一 deps 在登记后变更 → 返回其相对路径列表。
 
-    与 check_results_manifest 判定逐行同构：
+    判定口径（status 的结果时效与 record 留档共用）：
       - dep 缺失 → f"{rel}（已删除）"；stat 失败 → f"{rel}（无法读取）"
       - size+mtime 均相符（容差 1e-6）→ 未变（不读内容，大文件零成本）
       - 疑似变更：登记含 hash → file_digest 内容 sha256 权威裁决（区分内容真变与

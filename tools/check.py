@@ -15,8 +15,8 @@
     在框架仓库本身运行（无需 .papergate_config）；只跑 FRAMEWORK_CHECK_KEYS 框架检查集合，
     默认不落盘（--json stdout / --save-to 显式保存）。
 
-  阶段判定: 由 lib_config.detect_status 统一推断（投稿包 + 标签 > 修订目录 >
-    退稿重投 > 配置声明 > 写作期），本文档不重复实现细节。
+  阶段判定: 由 lib_lifecycle.detect_status 统一推断（lib_config 兼容重导出；
+    配置声明 > 投稿包 + 标签 > 修订目录 > 退稿重投 > 写作期），本文档不重复实现细节。
 
 输入: 无（直接扫描项目根目录）
 输出: 控制台报告（人看）+ results/diagnostics/papergate_check.json（AI 读，结构化 JSON）

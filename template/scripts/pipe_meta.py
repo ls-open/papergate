@@ -18,8 +18,8 @@
   - 环境指纹（env 字段：locale / runtime / 平台 / 关键包版本，见 _env_fingerprint）
   - 参数（params 原样写入）
 
-检查项 results_manifest 据此检测"管线过期"：任一依赖在登记后发生**内容**变更，
-即提示该结果由旧管线产出、需重跑。登记由脚本每次运行自动完成，不依赖人工记忆。
+`papergate.py status` 的结果时效据此检测"管线过期"：任一依赖在登记后发生**内容**
+变更，即提示该结果由旧管线产出、需重跑。登记由脚本每次运行自动完成，不依赖人工记忆。
 
 产物分两级（kind，见 data-flow.md §1.3）：
   - analysis（默认）：可重跑分析产出，登记脚本/输入/环境锁 deps，检测端据此判过期
@@ -103,9 +103,8 @@ def _resolve(project_root: Path, p) -> Path:
 def _env_fingerprint(project_root: Path, producer_is_r: bool = False) -> dict:
     """环境指纹：locale + runtime + 平台 + 关键包版本。
 
-    这是**诊断**信息，不是门禁输入：results_manifest 检查按产出脚本语言只判对应的那个
-    locale 键（.py → `lc_collate`；.R → `r_lc_collate`），其余字段供人工溯源
-    （版本差异本身不告警——噪音大于信号）。
+    这是**诊断**信息，不是门禁输入：核心只把环境指纹留档供人工溯源，不自动比对各字段
+    （locale 差异属隐式进程级设置，版本差异本身不告警——噪音大于信号）。
 
     为什么要看 locale：它是隐式进程级设置，输入文件一字未改，排序规则变了结果就变，
     且任何基于文件哈希/长度的检查都发现不了（2026-09 实战事故，见 data-flow.md §1.6）。

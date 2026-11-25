@@ -26,7 +26,7 @@ from lib_config import (
 def _apply_skill_status(project_root: Path, status_info: dict, report=None) -> dict:
     """把已装技能的状态补充钩子合进 status_info。
 
-    核心只判粗阶段（如配置声明 `stage = review` 或外部技能目录 `review/sessions/` 非空 → 审查期）；
+    核心只判粗阶段（由正文/投稿包/标签推断，或显式 `[project] stage` 声明）；
     审查内部进度怎么解读属于技能知识，不该写进核心的 detect_status。技能没装就用核心的粗判定，不报错。
     """
     from skill_loader import load_entry_function
@@ -149,7 +149,7 @@ def show_status(json_output: bool = False):
         int(check_errors) if check_errors.isdigit() else 0)
 
     # === 结果时效：manifest 产出是否由最新代码/输入产出（复用 lib_manifest 判定）===
-    # 只读展示；过期判定与 scripts_structure.check_results_manifest 共享同一原语。
+    # 只读展示；过期判定与 record 留档共用 lib_manifest.stale_deps_for 同一原语。
     # 数据采集快照数归入 snapshot_total（"旧"是快照的正常属性，不提示重跑）。
     # 下方按「有 manifest」重赋值为异构 dict（计数 int / 明细 list）；不标注时
     # mypy 会把类型钉在首个字面量上（dict[str, bool]），重赋值与读取全部报错
@@ -379,7 +379,7 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
 def count_paper_words(paper_path: Path) -> int:
     """统计论文正文字数（统一口径：剥离 frontmatter/References/表格行后 count_words）。
 
-    与 check_word_count / is_early_draft 共用 lib_common.count_paper_body_words。
+    与可选审查技能的字数统计 / is_early_draft 共用 lib_common.count_paper_body_words。
     """
     if not paper_path.exists():
         return 0

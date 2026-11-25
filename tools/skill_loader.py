@@ -70,7 +70,7 @@ class SkillCheck:
 class SkillStatusHook:
     """技能对阶段子状态的补充钩子。
 
-    核心只判配置声明或可选 `review/sessions/` 存在性等粗阶段；审查内部怎么解读
+    核心只判文件/标签推断或显式配置声明等粗阶段；审查内部怎么解读
     （第几轮、完成几个模块、还差什么）属于技能知识，不该写进核心的 `detect_status`。
     """
 

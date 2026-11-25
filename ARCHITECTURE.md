@@ -96,7 +96,8 @@ papergate/
 │   ├── check_basic.py     ← basic 阶段（仓库卫生、配置、git 规范、物证契约）
 │   ├── check_framework.py ← framework 阶段（技能/标准/模板完整性、文档引用与 AGENTS.md 登记一致性）
 │   ├── check_writing/     ← writing 阶段领域包（paper_text 正文格式 / tables 表格数据 /
-│   │                        scripts_structure 脚本结构 / figures_dataflow 图与数据流）
+│   │                        scripts_structure 原始数据存档与 write 整洁 /
+│   │                        figures_dataflow 图文件存在与图引用闭环）
 │   ├── check_citation/    ← citation 阶段领域包（bib 闭合与跟踪 / notes frontmatter、
 │   │                        扁平性与摘录底线；bib / notes 两个模块）
 │   ├── check_submission.py← submission 阶段（投稿包就绪、产物新鲜度、CSL 路径）
@@ -147,12 +148,12 @@ writing → citation → review → submission → revision
 ```
 （注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `citation` / `review` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。`review` 阶段核心不注册任何专属检查，只复用 writing 的 `paper_title_hierarchy`。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` + `citation` 的检查，另加修订专属检查）。
 
-- 阶段判定：`lib_config.detect_status` / `lib_lifecycle.detect_status`，显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
+- 阶段判定：`lib_lifecycle.detect_status`（`lib_config` 惰性兼容重导出），显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
   1. **准备期**——正文区一字未写，且没有修订目录、投稿包、投稿标签；
   2. **修订期**——投稿包内有 `R<n>/` 且曾投过稿（任一 tag 含 `-submitted`）；
   3. **投稿期**——投稿包就绪（`export/` 下有非隐藏子目录）；
   4. **退稿重投**（阶段仍报写作期，substage 为 `resubmit`）——曾投过稿、无活跃修订目录；
-  5. **写作期**——以上都不匹配。（**审查期**核心只由显式 `[project] stage = review` 或已安装的审查技能状态钩子补充触发，核心不硬编码特定审查子目录结构。）
+  5. **写作期**——以上都不匹配。（**审查期**核心只由显式 `[project] stage = review` 触发，不硬编码任何审查子目录；技能状态钩子只在核心已判为审查期后补充子状态，契约不允许其改 `stage`。）
 - 同一条规则在不同阶段不同严格度（哲学 §四）：写作期 warning 不阻塞，投稿期 error 阻塞
 - 早期草稿子阶段：`is_early_draft` 按正文词数阈值放宽（`EARLY_DRAFT_MIN_WORDS`）
 - 修订期子阶段：`lib_lifecycle.revision_letter_state` 提供回复信槽位是否已填的判定原语，核心自身不注册独立返修检查，由可选技能按需消费。

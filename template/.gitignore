@@ -3,7 +3,7 @@
 # ② 论文对外声称的物证（write/ 稿件、export/ 投稿包、被正文引用的图、
 # 被 table_map.json 声明的表数据源、results/manifest.json）。
 # 其余由代码生成的中间量一律在此排除——能重跑出来，进 git 只会淹没真正的变更。
-# 偏离本清单时请在此写明理由（artifact_tracking 检查按下表判跟踪状态）。
+# 偏离本清单时请在此写明理由（本清单即入库边界的唯一约定）。
 
 # Reference PDFs（大文件，可由 Zotero 重新获取，非论文物证）
 # 排除内容但保留 .gitkeep，否则目录连同空壳一起进不了 git，
