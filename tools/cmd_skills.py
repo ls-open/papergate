@@ -93,7 +93,7 @@ def skills_cmd(args: list[str]) -> None:
         if spec.status is not None:
             print("      状态钩子: 补充阶段子状态")
         if not spec.framed:
-            print("      说明: 通用技能（只读 SKILL.md，未接入框架命令/检查）")
+            print("      类型: 通用技能（只读 SKILL.md，未接入框架命令/检查）")
         missing = spec.missing_requires()
         if missing:
             print(f"      缺少依赖: {', '.join(missing)}")
