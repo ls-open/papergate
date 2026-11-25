@@ -477,3 +477,29 @@ def test_duplicate_command_conflict_is_visible(tmp_path):
     report.commands()
     assert any("dupe" in c and "aaa-skill" in c and "zzz-skill" in c
                for c in report.conflicts), report.conflicts
+
+
+def test_conflict_precedence_follows_root_order(tmp_path):
+    """冲突胜者按加载顺序（框架根先于项目根），不是按技能名字母序。
+
+    两个根各放一个技能，名字故意反过来：若实现按名字排序，胜者会是项目那个。
+    """
+    fw, proj = tmp_path / "fw", tmp_path / "proj"
+    _skill(fw, "zzz-skill", """
+        name: zzz-skill
+        description: "框架技能"
+        commands:
+          - name: dupe
+            entry: run.py
+            help: "框架"
+        """, {"run.py": ""})
+    _skill(proj, "aaa-skill", """
+        name: aaa-skill
+        description: "项目技能"
+        commands:
+          - name: dupe
+            entry: run.py
+            help: "项目"
+        """, {"run.py": ""})
+    report = load_skills([(fw, "framework"), (proj, "project")])
+    assert report.commands()["dupe"].help == "框架", "先加载的根应占用同名命令"

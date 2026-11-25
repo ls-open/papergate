@@ -13,6 +13,7 @@ from lib_config import (
     run_git_result as _run_git_result,
 )
 from lib_lifecycle import (
+    current_package,
     export_dir_of,
     has_submission_evidence,
     revision_package_of,
@@ -173,9 +174,9 @@ def stage_severity(ctx, writing_sev: str, submission_sev: str) -> str:
 
 def is_submission_stage(ctx) -> bool:
     """判断当前是否为投稿阶段。"""
-    return ctx.stage in ("submission", "all") or (
-        isinstance(ctx.stage, list) and "submission" in ctx.stage
-    )
+    stages = (ctx.stage if isinstance(ctx.stage, (list, tuple, set))
+              else (ctx.stage,))
+    return "submission" in stages or "all" in stages
 
 def is_submission_period(ctx) -> bool:
     """投稿期判定（G3 门控）：非投稿期不触发投稿期检查，避免 --all 对非投稿期项目误报。
@@ -189,11 +190,16 @@ def is_submission_period(ctx) -> bool:
     与 is_submission_stage 的区别：is_submission_stage 把 "all" 一律视为投稿期
     （用于分阶段严重性等），本函数对 "all" 按项目状态甄别，供投稿期专属检查作门控。
     """
-    if isinstance(ctx.stage, list):
-        return "submission" in ctx.stage
-    if ctx.stage == "submission":
+    stage = ctx.stage
+    if isinstance(stage, (list, tuple, set)):
+        if "submission" in stage:
+            return True
+        if "all" in stage:
+            return has_submission_evidence(ctx.root_dir)
+        return False
+    if stage == "submission":
         return True
-    if ctx.stage == "all":
+    if stage == "all":
         # 统一走 lib_lifecycle.has_submission_evidence（单一投稿痕迹判定源）
         return has_submission_evidence(ctx.root_dir)
     return False
@@ -245,19 +251,11 @@ def active_package(ctx) -> Path | None:
 
     返回 None 的三种情况（无 export/、无子目录、多包未指定）对调用方的含义不同，
     调用方按需结合 `export_package_dirs(ctx)` 与配置自行区分并给出提示。
+
+    选取规则唯一实现在 `lib_lifecycle.current_package`，这里只把 ctx 的路径与配置喂进去。
     """
-    dirs = export_package_dirs(ctx)
-    if not dirs:
-        return None
     config = getattr(ctx, "project_config", None) or {}
-    configured = (config.get("submission_active") or "").strip()
-    if configured:
-        for d in dirs:
-            if d.name == configured:
-                return d
-        return None
-    if len(dirs) == 1:
-        return dirs[0]
+    return current_package(ctx.root_dir, (config.get("submission_active") or "").strip())
     return None
 
 

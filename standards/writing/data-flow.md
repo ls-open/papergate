@@ -16,9 +16,9 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
 - 管线输出写入 `results/`（图存 `results/figures/`）
 - `write/paper.md` 中的图和表数据来源对应 `results/` 下的产出
 
-### 1.0 原始数据存档（`raw_data_archive` 自动检查）
+### 原始数据存档（`raw_data_archive` 自动检查）
 
-原始数据是唯一不可再生的事实。`raw_data_archive`（写作期 warning / 投稿期 error）只核一条不变式——**`data/` 内容已纳入版本控制且无未提交改动**：
+原始数据是唯一不可再生的事实。`raw_data_archive`（始终 warning，不阻断）只核一条不变式——**`data/` 内容已纳入版本控制且无未提交改动**：
 
 | 情形 | 处理 |
 |:--|:--|
@@ -49,9 +49,9 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
 ### 3.1 图（`figure_exists` + `figure_references` 自动检查）
 
 - 论文用图推荐输出至 `results/figures/`，优先使用无损位图（`.png`，建议 300 DPI）或矢量图（`.pdf`），文件名采用语义描述名（避免绑定正文章节序号）。
-- **核心自动化校验（投稿期升为硬门禁）**：
-  - **`figure_exists`（critical）**：`write/paper.md` 中所有本地图片路径 `![alt](path)` 必须真实存在，防止图丢失。
-  - **`figure_references`**：正文图引用与图题注（`**图 N.**` / `**Figure N.**` / 图片 `alt`）双向闭环、编号连续有序、同小节引用。
+- **核心自动化校验**：
+  - **`figure_exists`（始终 critical）**：`write/paper.md` 中所有本地图片路径 `![alt](path)` 必须真实存在，防止图丢失。
+  - **`figure_references`**（写作期 warning，投稿期升为 error）：正文图引用与图题注（`**图 N.**` / `**Figure N.**` / 图片 `alt`）双向闭环、编号连续有序、同小节引用。
 
 ### 3.2 表与数据源映射（`table_data_closure` + `table_refs` 自动检查）
 

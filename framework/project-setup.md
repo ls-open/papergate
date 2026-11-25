@@ -45,12 +45,12 @@ primary_language = en # en（默认）| zh
 
 前置：工作区已具备 PaperGate 结构（根 `AGENTS.md` + `papergate/`）。按以下顺序做，**不要在原结构上修补**：
 
-1. **建骨架**：按 §一 走脚手架（模板复制 + 项目名替换 + git 集成 + 钩子 + 首次自检，一步不少）。
-2. **配置文献库**：按 §二 将集合 Key 填入 `.papergate_config`。
+1. **建骨架**：按上面的脚手架步骤走全（模板复制 + 项目名替换 + git 集成 + 钩子 + 首次自检，一步不少）。
+2. **配置文献库**：把 Zotero 集合 Key 填入 `.papergate_config`。
 3. **移入原始数据**：只移 `data/` 下的原始数据（CSV/JSON），不要移中间产物。
-4. **移入脚本**：逐个确认能跑通；硬编码路径改为 `from config import XXX_DIR`；每个脚本加 docstring（格式见 `standards/writing/data-flow.md` §1.2）。
+4. **移入脚本**：逐个确认能跑通；硬编码路径改为 `from config import XXX_DIR`；每个脚本加 docstring（格式见 `standards/writing/data-flow.md` 的分析脚本工程约定）。
 5. **重跑管线**：按顺序跑全部脚本，确认输出正确。
-6. **移入正文**：`write/paper.md`。`write/references.bib` 不随文件搬移——迁移后由 `papergate.py lit zotero pull` 从 Zotero 线上库重新拉取并入库（bib 唯一更新路径，见 `standards/writing/citation-standards.md` §八）。
+6. **移入正文**：`write/paper.md`。`write/references.bib` 不随文件搬移——迁移后由 `papergate.py lit zotero pull` 从 Zotero 线上库重新拉取并入库（bib 唯一更新路径，见 `standards/writing/citation-standards.md` 的 `.bib` 单向同步一节）。
 7. **移入文献**：`references/notes/` 与 `references/pdfs/`。
 8. **提交与验证**：首次 commit 用 `[<应用标识>] 写作/新增：项目标准化迁移`，再跑 `python3 ../papergate/papergate.py check` 确认 0 error。
 

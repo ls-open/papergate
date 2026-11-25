@@ -70,7 +70,7 @@ pip install -e "papergate[all]"    # 连导出、文献管理、Word 对比一�
 
 ## 核心与技能的分界
 
-**核心不在，项目开不了工；技能不在，开得了工，只是少一块能力。**判据是核心检查读不读技能产物：读的是**必备**（缺了报 error），否则为**可选**（缺了就没有对应命令/检查，不影响核心）。分界见 [`framework/philosophy.md` §三](framework/philosophy.md)，必备名单与缺失行为见 [`skills/README.md` §4.5](skills/README.md)。
+**核心不在，项目开不了工；技能不在，开得了工，只是少一块能力。** 判据与必备名单见 [`framework/philosophy.md`](framework/philosophy.md) 与 [`skills/README.md`](skills/README.md)。
 
 ---
 
@@ -97,7 +97,7 @@ python3 tools/dist.py --dry-run      # 发布产物会复制哪些文件
 | 怎么写一个技能 | [`skills/README.md`](skills/README.md) |
 | 新项目怎么起、旧项目怎么迁 | [`framework/project-setup.md`](framework/project-setup.md) |
 | 测试体系 | [`tests/README.md`](tests/README.md) |
-| 项目内的 AI 导航 | `AGENTS.md`（`init` 生成到工作区根） |
+| 工作区的 AI 导航 | `AGENTS.md`（`init` 生成到工作区根） |
 
 ---
 

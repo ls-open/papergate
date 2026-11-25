@@ -118,8 +118,10 @@ def check_results_manifest(ctx, ) -> CheckResult:
         return cr
 
     submission = is_submission_period(ctx)
-    scripts = ([p for p in ctx.scripts_dir.glob("*.py")
-                if p.name.startswith(_PIPELINE_PREFIXES)]
+    # 管线脚本按文件名前缀识别，Python 与 R 一视同仁（data-flow 明确支持 R 管线）。
+    scripts = ([p for p in ctx.scripts_dir.iterdir()
+                if p.is_file() and p.suffix in (".py", ".R", ".r")
+                and p.name.startswith(_PIPELINE_PREFIXES)]
                if ctx.scripts_dir.exists() else [])
     manifest_path = ctx.results_dir / "manifest.json"
     if not manifest_path.exists():
@@ -127,14 +129,16 @@ def check_results_manifest(ctx, ) -> CheckResult:
             cr.add_skipped("未接管线：没有管线脚本，也没有 results/manifest.json")
             return cr
         msg = (f"results/manifest.json 不存在（有 {len(scripts)} 个管线脚本）——"
-               "分析脚本应接入 scripts/pipe_meta.py 的 finalize_manifest() 自动登记产出与依赖")
+               "分析脚本应登记产出与依赖：Python 在结尾调用 pipe_meta.finalize_manifest()，"
+               "R 脚本调用 `python3 scripts/pipe_meta.py --script … --outputs …`")
         cr.add(not submission, {"manifest": "missing", "scripts": len(scripts)},
                error=msg if submission else None,
                warning=None if submission else msg,
                severity="major",
                action={"type": "confirm", "target": "scripts/",
-                       "instruction": "在管线脚本里 from pipe_meta import finalize_manifest；"
-                                      "结尾调用 finalize_manifest(OUTPUTS, inputs=INPUTS)"})
+                       "instruction": "Python 管线：from pipe_meta import finalize_manifest，"
+                                      "结尾调用 finalize_manifest(OUTPUTS, inputs=INPUTS)；"
+                                      "R 管线：结尾调用 python3 scripts/pipe_meta.py 登记"})
         return cr
 
     manifest = lib_manifest.load_manifest(ctx.results_dir)

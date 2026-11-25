@@ -217,6 +217,8 @@ def revision_package_of(project_root: Path, active: str = "") -> Optional[Path]:
 # 不在第二张表里再抄一遍。
 _STAGE_LABELS = {key: label for label, key in STAGE_KEY_MAP.items()}
 _DECLARED_STAGES = {
+    "prepare": ("preparing", "准备期（配置声明）",
+                ["--stage basic"], "搭骨架、配文献库，然后开始写作"),
     "writing": ("writing", "写作中（配置声明）",
                 ["--stage writing"], "继续写作与引用整理"),
     "submission": ("ready", "投稿准备（配置声明）",

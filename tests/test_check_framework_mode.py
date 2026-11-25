@@ -79,8 +79,9 @@ def test_framework_mode_check_filter_still_applies():
 def test_framework_root_criterion_is_single_and_requires_version(tmp_path):
     """框架根判据只有一份：VERSION + tools/check.py。
 
-    三处实现（cmd_common / check_shared / check.detect_framework_root）必须同判据。
-    只有 tools/check.py 而没有 VERSION 的树不是框架仓库——否则任何恰好带
+    判据唯一实现在 `lib_config.is_framework_root`；cmd_common / check_shared /
+    check 里的同名入口都只是它的包装。只有 tools/check.py 而没有 VERSION 的树
+    不是框架仓库——否则任何恰好带
     tools/check.py 的论文项目都会被框架专属检查误判成框架。
     """
     from cmd_common import is_framework_root as cmd_is_framework_root

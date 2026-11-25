@@ -8,7 +8,7 @@ from pathlib import Path
 
 from check_shared import CheckResult, is_framework_repo, run_git_result
 from lib_common import read_file
-from lib_config import CONFIG_SCHEMA, CONTRACT_DIRS, DOC_KIND_PROFILES
+from lib_config import CONFIG_SCHEMA, DOC_KIND_PROFILES
 
 def check_papergate_config(ctx, ) -> CheckResult:
     """.papergate_config 存在且格式正确"""
@@ -177,9 +177,11 @@ def check_top_dirs(ctx, ) -> CheckResult:
     # 设计内目录 = 模板预置 + tmp/ 收容所；隐藏目录（.git/.github/.idea 等）不参与校验
     # 仅对论文项目生效；框架仓库自身有独立 tests/ 结构（docs/skills 等不在白名单内），跳过
     if not is_framework_repo(ctx):
-        # 契约目录名单一来源 CONTRACT_DIRS；这里再加上按配置可改名的目录与收容所。
-        allowed = set(CONTRACT_DIRS) | {
+        # 设计内目录 = 按配置可改名的目录（取当前名字）+ 固定区名 + 收容所。
+        # 不能整份并入 CONTRACT_DIRS：改了 write_dir 后，遗留的旧 `write/` 会被放行。
+        allowed = {
             ctx.write_dir.name, ctx.scripts_dir.name, ctx.results_dir.name,
+            "references", "data", "processed",
             ctx.review_dir.name, ctx.export_dir.name, "tmp",
             # 项目本地技能目录：技能系统扫描 `<项目>/skills/`（同名覆盖框架技能），
             # 不在这里放行的话，按文档装一个技能反而会被判成结构违规。
@@ -557,7 +559,11 @@ def check_hardcoded_paths(ctx, ) -> CheckResult:
     patterns = [re.compile(re.escape(p) + r"(?=[/\\'\"\s\)\],]|$)") for p in prefixes]
 
     found_any = False
-    for py_file in sorted(ctx.scripts_dir.rglob("*.py")):
+    # Python 与 R 脚本都要查：R 里的绝对路径同样不可移植。
+    script_files = sorted(
+        p for p in ctx.scripts_dir.rglob("*")
+        if p.is_file() and p.suffix in (".py", ".R", ".r"))
+    for py_file in script_files:
         rel = py_file.relative_to(ctx.root_dir)
         content = py_file.read_text(encoding="utf-8", errors="ignore")
         for lineno, line in enumerate(content.splitlines(), 1):

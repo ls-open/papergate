@@ -26,7 +26,9 @@ pytestmark = pytest.mark.e2e
 # 自包含 fixture（替代依赖外部 test-explore 项目）
 FIXTURE = _PAPERGATE / "tests" / "fixtures" / "demo_project"
 
-VALID_SEVERITIES = {"critical", "major", "minor", "info"}
+from check_shared import VALID_SEVERITIES as _VALID_SEVERITIES  # noqa: E402
+
+VALID_SEVERITIES = set(_VALID_SEVERITIES)
 
 
 def _run_check_all(project_dir) -> dict:

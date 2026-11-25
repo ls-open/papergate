@@ -31,7 +31,7 @@
 - `paper_title_hierarchy` 直接挂 `writing` + `submission`
 - `cmd_compare` 的契约目录探测遵守 `has_data` / `has_scripts`，纯写作项目不再被报「缺失 data/processed/scripts」
 - `ProjectContext` 移除 `sessions_dir` 字段（技能自行从 `review_dir` 推导自己的子路径，核心不再持有技能目录结构）
-- **生命周期阶段与检查域分开定义**：生命周期阶段是 `prepare/writing/submission/revision`；检查域是 `basic/writing/citation/submission/revision`。`citation` 只是引用检查分组，不再是「阶段」
+- **生命周期阶段与检查域分开定义**：生命周期阶段是 `prepare/writing/submission/revision`；`prepare` 只用于状态判定，没有检查项。检查域先收敛为 `basic/writing/citation/submission/revision`，随后移除 `citation`（见下条）
 - **恢复简洁的管线过期检查**：`results_manifest` 重新作为核心检查（写作期 warning / 投稿期 error），复用 `lib_manifest` 原语，只判「有脚本无登记 / 登记产出缺失 / 依赖已变更」
 - **兼容通用技能**：只有 `SKILL.md`（无 `manifest.yaml`）的标准技能可直接被发现和使用，不接入框架命令/检查，也不要求改造
 - **移除 `citation` 检查域**：引用/笔记类检查全部挂在 `writing`，`citation` 从未对应生命周期，`--stage citation` 只是重复入口；检查域收敛为 `basic/writing/submission/revision`

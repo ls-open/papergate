@@ -442,5 +442,7 @@ def load_skills(roots: list[tuple[Path | str, str]] | None = None) -> SkillRepor
                 report.overridden.append(f"{previous.source}:{previous.path.name} 被 {source}:{child.name} 覆盖")
             seen[spec.name] = spec
 
-    report.skills = sorted(seen.values(), key=lambda s: s.name)
+    # 保留加载顺序（框架目录 → 项目目录，各自内部按名字）：命令/检查重名时
+    # 「先加载者生效」依赖的就是这个顺序；按技能名重排会让两者对不上。
+    report.skills = list(seen.values())
     return report

@@ -11,6 +11,7 @@
 import pytest
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -54,6 +55,42 @@ class TestWriteDirCleanNegative(unittest.TestCase):
             self.assertTrue(any("old_draft.md" in w["message"] for w in cr.warning_items))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+class TestRPipelineNegative(unittest.TestCase):
+    """R 管线也要纳入「有脚本就该有登记」，R 里的绝对路径也必须被扫到。"""
+
+    def _ctx(self, tmp: Path):
+        (tmp / ".papergate_config").write_text(
+            "[project]\nname = demo\nhas_data = true\n", encoding="utf-8")
+        (tmp / "scripts").mkdir()
+        (tmp / "results").mkdir()
+        return _ctx_for_base(tmp)
+
+    def test_r_only_pipeline_without_manifest_warns(self):
+        tmp = Path(tempfile.mkdtemp(prefix="pk_rpipe_"))
+        try:
+            ctx = self._ctx(tmp)
+            ctx.stage = ["writing"]
+            (tmp / "scripts" / "collect_x.R").write_text("x <- 1\n", encoding="utf-8")
+            cr = check.check_results_manifest(ctx)
+            self.assertTrue(cr.warning_items, "R-only 管线无 manifest 必须告警")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_r_script_absolute_path_flagged(self):
+        tmp = Path(tempfile.mkdtemp(prefix="pk_rpath_"))
+        try:
+            ctx = self._ctx(tmp)
+            ctx.stage = ["writing"]
+            (tmp / "scripts" / "clean_x.R").write_text(
+                f'd <- read.csv("{Path.home()}/data.csv")\n', encoding="utf-8")
+            cr = check.check_hardcoded_paths(ctx)
+            hits = cr.error_items + cr.warning_items
+            self.assertTrue(any("clean_x.R" in str(i) for i in hits),
+                            "R 脚本里的绝对路径必须被 hardcoded_paths 抓到")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

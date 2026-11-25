@@ -95,7 +95,7 @@ python3 ../papergate/papergate.py note find "关键词" --scope 摘录          
 |:--|:--|
 | `notes_frontmatter` | 新格式只强制 `title`；旧字段仍接受 |
 | `evidence_card` | 存在 `## 摘录` 时，逐条核位置与逐字原文（`支撑` 不再强制） |
-| `evidence_level` | 按摘录/全文定级；聚合列出「有笔记但被引且无摘录」供补摘录 |
+| `evidence_level` | 按摘录/全文定级（由可选审查技能提供，核心无此项） |
 | `notes_flatness` | `references/notes/` 禁止子目录 |
 | `notes_bib_closure` | 笔记/PDF 文件名（= citekey）都在 bib 里 |
 

@@ -104,10 +104,13 @@ papergate/
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
 │   ├── lib_common.py      ← 统一入口（聚合重导出）；实现分在 lib_text / lib_bib / lib_notes
+│   ├── lib_text.py        ← frontmatter、References 切分、字数口径
+│   ├── lib_bib.py         ← bib 解析、正文引用提取
+│   ├── lib_notes.py       ← 笔记索引与证据等级
 │   ├── lib_config.py      ← .papergate_config 加载、CONFIG_SCHEMA、git 命令封装
 │   ├── lib_lifecycle.py   ← 项目阶段状态机（detect_status）、投稿包与修订轮次判据
 │   ├── lib_log.py
-│   ├── lib_manifest.py   ← results/manifest.json 与 table_map 解析、stale 判定（§五 列为唯一入口）
+│   ├── lib_manifest.py   ← results/manifest.json 与 table_map 解析、stale 判定（唯一入口）
 │   ├── rename_notes.py    ← citekey 变更批量重命名 notes/pdfs
 │   ├── note_section.py    ← 笔记章节定位
 │   └── git-hooks/         ← commit-msg（提交格式）、pre-commit（门卫：大文件/密钥/
@@ -145,16 +148,16 @@ CHECK_REGISTRY = {
 ```
 prepare → writing → submission → revision
 ```
-（注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` 的检查，另加修订专属检查）。
+（注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` 的检查，另加修订专属检查）。
 
 - **生命周期阶段 ≠ 检查域**：生命周期阶段是 `prepare / writing / submission / revision`（`status` 返回的位置）；检查域是 `basic / writing / submission / revision`（`check --stage` 的筛选分组）；两者的桥是 `lib_lifecycle.STAGE_KEY_MAP`。
-- 阶段判定：`lib_lifecycle.detect_status`（`lib_config` 惰性兼容重导出），显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
+- 阶段判定：`lib_lifecycle.detect_status`（唯一实现，`lib_config` 不再重导出生命周期符号），显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
   1. **准备期**——正文区一字未写，且没有修订目录、投稿包、投稿标签；
   2. **修订期**——投稿包内有 `R<n>/` 且曾投过稿（任一 tag 含 `-submitted`）；
   3. **投稿期**——投稿包就绪（`export/` 下有非隐藏子目录）；
   4. **退稿重投**（阶段仍报写作期，substage 为 `resubmit`）——曾投过稿、无活跃修订目录；
   5. **写作期**——以上都不匹配。
-- 同一条规则在不同阶段不同严格度（哲学 §四）：写作期 warning 不阻塞，投稿期 error 阻塞
+- 同一条规则在不同阶段不同严格度：写作期 warning 不阻塞，投稿期 error 阻塞
 - 早期草稿子阶段：`is_early_draft` 按正文词数阈值放宽（`EARLY_DRAFT_MIN_WORDS`）
 - 修订期子阶段：`lib_lifecycle.revision_letter_state` 提供回复信槽位是否已填的判定原语，核心自身不注册独立返修检查，由可选技能按需消费。
 
@@ -212,7 +215,7 @@ skills/ ──────────────→ 技能扩展（按需提�
 | 改检查阈值/规则 | `check_*.py` 对应函数 + `standards/` 同步文档 |
 | 新增/修改硬门禁语义 | 同步 `tests/fixtures/CLAIMS.md`（声称对照表；`tests/test_claims_sync.py` 锁死：声称 ↔ CHECK_REGISTRY ↔ 测试引用三向一致）|
 | 新增带写操作的工具 | 先做破坏性操作分级：可能破坏既有数据/结果的一律加前置防护（干跑确认、存档检查）。动手前先问「它最坏能毁掉什么、毁掉前有谁拦它」，无拦即补拦 |
-| 新增核心检查项 | 步骤见 §3.1；好/坏样本对见 `tests/fixtures/README.md` |
+| 新增核心检查项 | 定义 → 注册 → 测试 → 登记声称（好/坏样本对见 `tests/fixtures/README.md`）|
 | 新增可选能力 | 建 `skills/<name>/`（`SKILL.md` + `manifest.yaml`，契约见 `skills/README.md`），在 `manifest.yaml` 里声明 `checks` / `status` / `commands`，**不要改核心注册表**；技能检查项会进 `check --list`，与核心检查项同等对待 |
 | 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步。`standards_code_refs` 检查兜底抓 `check_*` 类残留（扫 standards/ + framework/ + skills/ + template/ + ARCHITECTURE.md），其余靠自查纪律|
 | 改阶段判定 | `lib_lifecycle.detect_status` + `check_shared` 的阶段函数 |

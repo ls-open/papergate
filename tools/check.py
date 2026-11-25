@@ -230,12 +230,12 @@ def _skill_errors_notice(errors: list[str]) -> CheckResult:
     return cr
 
 
-
 def get_checks_for_stage(stage, filter_pattern: str | None = None, registry=None) -> list:
     """根据阶段和过滤条件返回要运行的检查列表。
 
     stage: "basic" | "writing" | "submission" | "revision" | "all"
-           或上述阶段的 list（多阶段合并执行，basic 自动包含）
+           或上述阶段的 list（多阶段合并执行；命令行会自动带上 basic，
+           本函数只按给定阶段精确匹配）
     filter_pattern: 可选，仅运行显示名称或注册名称包含此字符串的检查
     registry: 可选，默认模块级 CHECK_REGISTRY。传入合并了技能检查项的注册表时，
               技能检查项与核心检查项在此处无差别——它们只是注册表里的普通条目。
@@ -411,7 +411,11 @@ def main():
         if args.all:
             current_stage = "all"
         elif args.stage:
-            current_stage = args.stage # list（action="append"）
+            # 显式 --stage 也带上 basic：配置/目录/必备技能这类基础项在任何阶段都该先过，
+            # 否则「自检问题先修再进」会看不到 basic 的阻塞项。get_checks_for_stage 本身
+            # 只按给定阶段精确匹配，这一步只在命令行层做。
+            current_stage = (args.stage if "basic" in args.stage
+                             else ["basic", *args.stage])
             # 阶段错位提醒（仅提示不阻断）：显式请求 submission 检查但项目
             # 实际不在该阶段时提醒——AI/用户不应误以为通过即代表该阶段工作已完成。
             # 提示语说人话：显示状态机的阶段名（写作期/修订期/…），不是内部键。
@@ -500,7 +504,7 @@ def main():
     notes_index = None
 
     needs_bib = any(name in ("notes_bib_closure", "bib_quality", "evidence_level",
-                              "citation_bidirectional", "citation_volume")
+                              "citation_bidirectional")
                     for name, _ in checks_to_run)
     needs_notes = any(name in ("notes_bib_closure", "evidence_level",
                                 "notes_frontmatter") for name, _ in checks_to_run)
@@ -527,8 +531,6 @@ def main():
     INJECTIONS = {
         "notes_bib_closure": _when(bib_keys is not None, bib_keys=bib_keys),
         "bib_quality": _when(bib_entries is not None, bib_entries=bib_entries),
-        # 文献体量（总量/时效/外文）需要 bib 的 year / language 字段
-        "citation_volume": _when(bib_entries is not None, bib_entries=bib_entries),
         "evidence_level": _when(bib_abstracts is not None and notes_index is not None,
                                 bib_abstracts=bib_abstracts, notes_index=notes_index),
         "system_md_consistency": {"ops_files": ops_files},

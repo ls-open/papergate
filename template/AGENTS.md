@@ -14,8 +14,10 @@
 ├── tmp/ — 临时文件（git 忽略）
 ├── paper-a/ — 论文项目（自带 .papergate_config）
 │   ├── write/ — paper.md、研究方案、references.bib
+│   ├── export/ — 投稿包（<目标>/：docx、要求存档、留痕）
 │   ├── references/ — notes/、pdfs/
 │   ├── results/ — 分析产出 + manifest.json + figures/
+│   ├── data/ processed/ scripts/ — 仅含数据项目（--no-data 省略）
 │   └── tmp/skills/ — 技能默认输出（git 忽略）
 └── paper-b/
 ```
@@ -29,7 +31,7 @@
 ## §二 文档导航
 
 阶段由 `status` 判定，无需手工推断。文档相对 `__PAPERGATE_DIR__/`。
-**本表只答「读什么」；「跑什么命令」见 §六。**
+**本表只答「读什么」；命令不在此列。**
 
 ### 2.1 论文全流程标准（按阶段读）
 
@@ -53,6 +55,7 @@
 | `skills/README.md` | 技能契约（`manifest.yaml` 字段、检查项接线、产出边界、必备技能）|
 | `tests/README.md` | 测试体系说明（跑测试/加测试/仿真项目）|
 | `skills/<技能>/SKILL.md` | 技能说明（文献笔记指南见 `literature-manager/note-guide.md`）|
+| `skills/literature-manager/reference.md` | Zotero API 写请求与故障排查（按需）|
 
 ---
 
@@ -110,7 +113,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> # 看某个技能怎么用
 __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 ```
 
-任何带 `SKILL.md` 的目录都能放进 `<框架>/skills/<技能名>/` 或 `<项目>/skills/<技能名>/`；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准。
+任何带 `SKILL.md` 的目录都能放进 `<框架>/skills/<技能名>/` 或 `<项目>/skills/<技能名>/`；没有列出的技能就是没装，不要假设可用。必备技能缺失时 `check` 报 **error**，不是「未启用」——名单以 `__PAPERGATE_DIR__/tools/skill_loader.py` 的 `REQUIRED_SKILLS` 为准。
 
 **技能产出边界**：技能会产出文件，但产物落在哪由目录契约定，技能只能认领、不能开辟；技能本身与核心检查完全解耦（不修改核心目录与既有配置结构即可插拔）。
 
@@ -127,7 +130,7 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 
 ## §六 命令速查表
 
-> **本表只列「跑什么」。读什么见 §二**——两处不重复同一份文档清单。
+> **本表只列「跑什么」；读什么不在此重复。**
 > 项目级命令在**项目目录内**运行；工作区命令（new / list / remove / compare）在工作区根运行。
 
 | 场景 | 命令 |
@@ -139,11 +142,10 @@ __PAPERGATE_PROJECT_CMD__ skills <name> --full # 打印完整 SKILL.md
 | 技能扩展命令 | `__PAPERGATE_PROJECT_CMD__ skills <name>`（查看已安装技能提供的命令，如导出/文献等）|
 | 体系自检 | `__PAPERGATE_PROJECT_CMD__ check`（`--all` 全量；全量异常见 `results/diagnostics/papergate_check.json`）|
 | 自检问题先修再进 | `check --stage writing`（看全部）→ `--fixable` / `--severity <级别>` / `--priority required` → `--fix` |
-
 | 框架自检 | `cd __PAPERGATE_DIR__ && python3 papergate.py check --framework` |
 | 检查项权威清单 | `check --list`（含技能贡献的检查项）|
 | 仿真项目（演示/测试）| `__PAPERGATE_DIR__/tests/fixtures/demo_project*`，说明见 `tests/README.md` |
-| 框架测试 | `cd __PAPERGATE_DIR__/tests && python3 -m pytest -q` |
+| 框架测试 | `cd __PAPERGATE_DIR__ && python3 -m pytest -q` |
 | 产物定稿留档 | `__PAPERGATE_PROJECT_CMD__ record [--all \| <产物路径>]`（封存环境与产物，消除过期提示）|
 | 字数统计 | `__PAPERGATE_PROJECT_CMD__ wordcount [--json]` |
 | 提交格式钩子 | `__PAPERGATE_PROJECT_CMD__ hooks install`（格式校验/暂存区门卫/测试守卫；状态：`hooks status`）|

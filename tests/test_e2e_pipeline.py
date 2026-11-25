@@ -133,6 +133,18 @@ class TestPipelineRouting(unittest.TestCase):
                   "paper_forbidden_syntax"):
             assert k not in names, f"内容检查 {k} 不应挂投稿期"
 
+    def test_cli_stage_also_runs_basic(self):
+        """命令行 `--stage writing` 必须同时跑 basic（AGENTS「先修再进」依赖它）。"""
+        tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_rt_"))
+        try:
+            _setup(tmp)
+            _, data = _run(tmp, ["writing"])
+            keys = {c.get("check_key") for c in (data or {}).get("checks", [])}
+            assert "papergate_config" in keys, \
+                f"--stage writing 应带 basic 检查，实际: {sorted(keys)}"
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 class TestWritingDetection(unittest.TestCase):
     def test_frontmatter_present_passes(self):
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_wr_"))

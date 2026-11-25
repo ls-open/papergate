@@ -40,7 +40,9 @@ def _expected_count(stage: str) -> int:
             n += 1
     return n
 
-VALID_SEVERITIES = {"critical", "major", "minor", "info"}
+from check_shared import VALID_SEVERITIES as _VALID_SEVERITIES  # noqa: E402
+
+VALID_SEVERITIES = set(_VALID_SEVERITIES)
 
 def _run_check(project_dir: Path, *extra_args):
     """运行 `check.py --json <extra_args>` 于 project_dir，返回 (json_dict, returncode)。"""
@@ -97,8 +99,7 @@ class TestCheckEndToEnd(unittest.TestCase):
                 f"{[w['message'] for w in c.get('warning_items', [])][:2]}")
 
     def test_e2e_default_run_includes_all_basic_checks(self):
-        # basic 是基础阶段，默认随运行自动包含（不能用 --stage basic 单独指定，
-        # --stage 只接受已注册的检查阶段）。
+        # basic 是基础阶段，默认运行与显式 --stage 都会自动带上。
         # 注意：必须在非 git 的临时副本上跑——fixture 位于 papergate/ 框架仓库内，
         # 框架仓库的阶段证据会被 detect_stage 判为别的阶段；临时副本无该证据 → 写作期。
         tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_def_"))
@@ -115,7 +116,9 @@ class TestCheckEndToEnd(unittest.TestCase):
     def test_e2e_stage_writing_includes_multi_stage_checks(self):
         data, _ = _run_check(FIXTURE, "--stage", "writing")
         names = {c["check_key"] for c in data["checks"]}
-        self.assertEqual(len(data["checks"]), _expected_count("writing"))
+        # 命令行显式 --stage 也会带 basic，与默认运行的集合语义一致。
+        expected = len(_check_mod.get_checks_for_stage(["basic", "writing"]))
+        self.assertEqual(len(data["checks"]), expected)
         # 写作期既含 primary-writing 检查，也含引用/笔记类检查
         self.assertIn("paper_md_frontmatter", names) # primary writing
         self.assertIn("bib_duplicate_citekeys", names) # 多阶段

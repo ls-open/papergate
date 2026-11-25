@@ -58,7 +58,7 @@ extra_paths = notes/, write/notes.md
 
 ## 二、跨模块共用的坐标系
 
-### 2.4 严重性体系（Severity System）
+### 严重性体系（Severity System）
 
 Severity 术语定义为两套独立用途的坐标轴（分属不同场景，不归一）：
 
@@ -83,11 +83,11 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 
 ## 三、技能体系
 
-**技能来源**：框架自带 `papergate/skills/` + 项目本地 `<项目>/skills/`（同名覆盖），以 `papergate.py skills` 的输出为准。当前对话按索引判断需要哪个技能后，`Read papergate/skills/<name>/SKILL.md` 获取详细使用说明。
+**技能来源**：框架自带 `papergate/skills/` + 项目本地 `<项目>/skills/`（同名覆盖），以 `papergate.py skills` 的输出为准。当前对话按索引判断需要哪个技能后，用 `papergate.py skills <name> --full` 读取完整说明。
 
 > **关键要求**：所有技能脚本使用相对路径（`$SCRIPT_DIR/csl/` 这类），不依赖调用方的当前目录；凭据属于**用户级配置**，放 `~/.config/papergate/<技能名>.env`，不要放进技能目录——技能目录是 git 追踪的，会被分发出去。
 
-**技能清单（含统一 CLI 入口与触发条件）见 `AGENTS.md §五`**，本文件不重复（新增做法见 §六）。
+**技能清单（含统一 CLI 入口与触发条件）见 `AGENTS.md` 的技能索引**，本文件不重复。
 
 ---
 
@@ -103,16 +103,16 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 每个项目对应一个 Zotero 集合，在项目 `.papergate_config` 的 `[zotero]` section 配置 `collection_key`/`collection_name` 实现隔离。文献管理由技能提供；核心只读取配置并在未配置时提示。
 
 ### 4.4 引用 / 笔记检查阈值配置
-`.papergate_config` 可覆盖检查阈值（默认值即工作库常态）。**优先走项目级配置**，这样跟着框架升级不用处理冲突；直接改框架代码也可以，那是你自己的副本，只是升级时要自己合并差异。完整可配置项见 `papergate/tools/lib_config.py` 的 `CONFIG_SCHEMA`（唯一权威；写了不认识的键会被 check 报出来）。
+`.papergate_config` 可覆盖检查阈值（默认值即工作库常态）。**优先走项目级配置**，这样跟着框架升级不用处理冲突；直接改框架代码也可以，那是你自己的副本，只是升级时要自己合并差异。完整可配置项见 `tools/lib_config.py` 的 `CONFIG_SCHEMA`（唯一权威；写了不认识的键会被 check 报出来）。
 
 ---
 
 ## 五、测试与仿真项目
 
-框架测试体系是**独立模块**（`tests/`），含仿真项目（`tests/fixtures/demo_project*`）与 CI。正常 AI 工作流不深入此模块；**需要跑测试/改检查项/操作仿真项目时**，入口见 `papergate/tests/README.md`。
+框架测试体系是**独立模块**（`tests/`），含仿真项目（`tests/fixtures/demo_project*`）与 CI。正常 AI 工作流不深入此模块；**需要跑测试/改检查项/操作仿真项目时**，入口见 `tests/README.md`。
 
 ---
 
 ## 六、新增模块指南
 
-**新增检查项的详细步骤见 `ARCHITECTURE.md §3.1`**（定义 → 注册 → 测试 → 在 `tests/fixtures/CLAIMS.md` 登记声称，三处同步由测试锁死；设计约束见 §五）。**新增可选能力不用改核心**：建 `skills/<name>/`（`SKILL.md` + 可选 `manifest.yaml`，契约见 `skills/README.md`）即可。
+**新增检查项的详细步骤见 `ARCHITECTURE.md` 的检查注册表一节**（定义 → 注册 → 测试 → 在 `tests/fixtures/CLAIMS.md` 登记声称，三处同步由测试锁死）；设计约束同在该文件。**新增可选能力不用改核心**：建 `skills/<name>/`（`SKILL.md` + 可选 `manifest.yaml`，契约见 `skills/README.md`）即可。

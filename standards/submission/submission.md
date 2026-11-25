@@ -44,8 +44,8 @@ main                                      ← 单一分支：源稿与各期刊�
 |:-------|:---------|
 | `submission_manuscript` | `export/` 无根目录散落文件、能解析出唯一当前包、`write/paper.md` 存在、无遗留 `submission_manuscript.md` 副本，交付 `.docx` 存在，并提醒核对声明件 |
 | `export_freshness` | 当前包内 `.docx` 必须晚于 `write/paper.md`（或同名 `.md`）与唯一格式 `.txt`（投稿期过期则阻塞） |
-| `check_csl_path` | `write/paper.md` 挂载的 `csl:` 路径（绝对路径或相对 `write/`）真实存在 |
-| `figure_exists` / `figure_references` / `table_refs` | 图文件不丢失；正文图/表引用与题注在投稿前双向闭环、编号连续 |
+| `csl_path` | `write/paper.md` 挂载的 `csl:` 路径（绝对路径或相对 `write/`）真实存在 |
+| `figure_exists` / `figure_references` / `table_refs` | 图不丢失、图表引用与题注闭环（语义见 `standards/writing/data-flow.md`） |
 
 > **渲染人工抽查（必做）**：导出 `--pdf` 后，务必人工抽查首页信息、宽表换行与分页、公式编号、参考文献排版，并记录要点于 `export/<目标>/generation_log.md`；需要盲审脱敏时，作者/致谢/资助信息独立放入 `title_page.md` → `Title_Page.docx`，主稿中保持中性自引。
 
@@ -55,11 +55,11 @@ main                                      ← 单一分支：源稿与各期刊�
 
 1. **同一期刊 Revise & Resubmit**：
    - 在 `main` 上修改 `write/paper.md`（涉及数据重分析时先更新 `scripts/` 与 `results/`，再同步正文与 `table_map.json`）；
-   - 按 §二 重新导出 `export/<目标>/` 中的 `.docx`；
+   - 按上文导出步骤重新生成 `export/<目标>/` 中的 `.docx`；
    - 在 `export/<目标>/R<轮次>/` 中保存期刊来信与逐条回复信（确保客观修改均能核实到实际文件或结果产物，仅做已有内容澄清时标明原文位置）；
    - 定稿提交后打修订标签 `<项目名>-v<主版本>.<次版本>-<目标>-revised-R<轮次>`。
    > 若工作区安装了返修或投稿辅助技能，可使用其提供的轮次脚手架、Word 差异对比、标签及留痕自动化检查（执行 `papergate.py skills` 查看已安装能力）。
 2. **被拒后改投新期刊**：
    - 保留原目标包作为存档，新建 `export/<新目标>/`，在 `.papergate_config` 切换 `[submission] active`；
-   - 更新 `write/paper.md` 的 `csl:` 与结构/字数适配，按 §二 导出验证；
+   - 更新 `write/paper.md` 的 `csl:` 与结构/字数适配，按上文导出步骤验证；
    - 新目标首次投稿标签重新从 `v1.0` 起算。

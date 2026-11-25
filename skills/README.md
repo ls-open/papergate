@@ -13,7 +13,7 @@ python3 papergate.py skills <name> --full   # 打印完整 SKILL.md
 
 ## 一、为什么放在文件夹，而不是 Agent 技能目录
 
-**技能属于项目/框架，Agent 只是调用者**：各 Agent 的技能目录与清单格式不同，绑死任一会随客户端失效；放在 `skills/` 则换 Agent 无需重装，删目录即卸载对应能力（缺失时怎么报见 4.1 / 4.5）。
+**技能属于项目/框架，Agent 只是调用者**：各 Agent 的技能目录与清单格式不同，绑死任一会随客户端失效；放在 `skills/` 则换 Agent 无需重装，删目录即卸载对应能力（缺失时的报法见下文技能契约）。
 
 ---
 
@@ -90,8 +90,8 @@ writes:
 | `commands` | 否 | 每项必须含 `name` 与 `entry`（相对技能目录） |
 | `requires` | 否 | Python 模块名列表；只探测是否安装，不导入 |
 | `writes` | 否 | 允许写的路径；缺省只有 `tmp/skills/<name>/` |
-| `checks` | 否 | 贡献给 `CHECK_REGISTRY` 的检查项（见 4.1） |
-| `status` | 否 | 补充阶段子状态的钩子（见 4.2） |
+| `checks` | 否 | 贡献给 `CHECK_REGISTRY` 的检查项（见下文的检查项一节） |
+| `status` | 否 | 补充阶段子状态的钩子（见下文的状态钩子一节） |
 
 命令接线规则：
 
@@ -127,8 +127,8 @@ checks:
 - 入口不存在、模块导不进、函数名写错 → 该技能加载失败，`check` 里单列一项
   「技能加载」（警告）报出来。**装坏的技能比没装更危险，因为它看起来装好了。**
 
-没装技能时该阶段就是 **0 项检查**——核心不为任何特定技能做特判，也不替技能声明能力状态。
-`python3 papergate.py check --list` 只打印已注册的检查项。
+没装某项技能时，它贡献的检查就是 **0 项**——核心检查照常运行；核心不为任何特定技能做特判，
+也不替技能声明能力状态。`python3 papergate.py check --list` 只打印已注册的检查项。
 
 ### 4.2 状态钩子（`status`）
 
@@ -207,7 +207,7 @@ def describe(project_root, status):
 | `md-to-word-academic` | `export/<目标>/` 投稿包 | 投稿期检查读不到产物，且无法重新生成 |
 
 缺失时 `check` 报 **error**（不是「未启用」）：能力缺失必须说成「缺」。「未启用」留给
-检索这类真正的可选能力（见 4.1）。
+检索这类真正的可选能力（见上文检查项）。
 
 名字为什么由核心声明、而不由技能自报？**技能没装，谁也报不出自己该在。**
 
@@ -225,13 +225,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "tools"))
 from skill_api import load_config, read_file, get_logger
 ```
 
+这段路径注入只适用于**框架自带**技能（`<框架>/skills/<name>/`）。项目本地技能经
+`papergate.py` 转发时，框架会注入 `PYTHONPATH`，直接 `from skill_api import ...` 即可。
+
 `skill_api` 是向后兼容承诺：已导出的名字不删、不改签名，新增只追加。
 
 ---
 
 ## 六、删除与替换
 
-- 删除：直接删掉整个 `skills/<name>/` 目录。核心检查、`status`、`check --framework` 不受影响；
+- 删除：直接删掉整个 `skills/<name>/` 目录。框架仍可运行；若删的是必备技能，
+  `required_skills` 会因稿件契约没有生产者报 error；
 - 替换：项目本地放同名技能即可覆盖框架技能（`skills` 会打印「同名覆盖」）。
 
 凭据属于**用户**，不属于技能：需要密钥的技能（如 Zotero）应把配置放到
