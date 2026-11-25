@@ -300,6 +300,19 @@ class TestSkillCompleteness(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
             shutil.rmtree(pk.parent, ignore_errors=True)
 
+    def test_good_hidden_dirs_ignored_in_skills(self):
+        tmp = _copy_fixture()
+        pk = _fake_papergate_tree()
+        try:
+            (pk / "skills" / ".cache").mkdir()
+            ctx = _ctx_framework_for(tmp)
+            ctx.skill_dir = pk / "skills"
+            self.assertEqual(check.check_skill_completeness(ctx).error_items, [])
+            self.assertEqual(check.check_skill_md_references(ctx).error_items, [])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+            shutil.rmtree(pk.parent, ignore_errors=True)
+
 class TestSkillMdReferences(unittest.TestCase):
     def _ctx(self, pk):
         ctx = _ctx_framework_for(pk)

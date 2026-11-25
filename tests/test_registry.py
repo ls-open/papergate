@@ -55,3 +55,16 @@ class TestRegistry(unittest.TestCase):
             sorted(defined - registered), [],
             "以下检查函数已定义但未注册进 CHECK_REGISTRY，`check` 永远不会调用它们")
 
+    def test_unknown_cli_command_lists_compare(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        root = Path(check.__file__).resolve().parent.parent
+        res = subprocess.run(
+            [sys.executable, str(root / "papergate.py"), "nonexistent_cmd"],
+            cwd=str(root), capture_output=True, text=True,
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("compare", res.stdout)
+

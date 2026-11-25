@@ -588,6 +588,7 @@ def main():
             print("🔴 审查准入未通过：写作期/引用期存在致命问题", file=sys.stderr)
             print("=" * 60, file=sys.stderr)
             results["errors"].extend(str(e) for e in gate_cr.errors)
+            results["warnings"].extend(str(w) for w in gate_cr.warnings)
             results["action_items"].extend(gate_cr.action_items)
             # 有些 error 没有配 action（纯事实陈述）：给一条兜底，保证每个阻塞项
             # 都至少有一个可执行入口，但不覆盖已经带指令的那些。

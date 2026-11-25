@@ -240,3 +240,13 @@ def test_pkcheck_line_carries_skipped_count():
     }
     out = _capture(results)
     assert "|unverifiable=0|skipped=1" in out
+
+
+def test_print_check_list_includes_revision_stage():
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        check_report._print_check_list({"revision_dirs": (lambda ctx: None, ("revision", "submission"))})
+    out = buf.getvalue()
+    assert "修订期 (1):" in out
+    assert "投稿期 (1):" in out
+    assert " - revision_dirs" in out

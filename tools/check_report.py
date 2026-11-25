@@ -19,9 +19,10 @@ def _print_check_list(registry):
         "citation": "引用期",
         "review": "审查期",
         "submission": "投稿期",
+        "revision": "修订期",
         "framework": "框架自省（仅 --framework）",
     }
-    order = ["basic", "writing", "citation", "review", "submission", "framework"]
+    order = ["basic", "writing", "citation", "review", "submission", "revision", "framework"]
     grouped = {s: [] for s in order}
     multi_names = []
     for name, (func, stage) in sorted(registry.items()):

@@ -19,6 +19,7 @@ sys.path.insert(0, str(TOOLS_DIR))
 
 from cmd_common import (  # noqa: E402
     COMMANDS,
+    INTERNAL_COMMAND_NAMES,
     TEMPLATE_DIR,
     _all_commands,
     _install_hooks,
@@ -389,7 +390,7 @@ def main():
     commands = _all_commands(_skill_report())
     if cmd not in commands:
         print(f"错误：未知命令 '{cmd}'")
-        print(f"可用命令: init, new, remove, status, list, record, hooks, wordcount, skills, "
+        print(f"可用命令: {', '.join(INTERNAL_COMMAND_NAMES)}, "
               f"{', '.join(sorted(commands.keys()))}")
         sys.exit(1)
 

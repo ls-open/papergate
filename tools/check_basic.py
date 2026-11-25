@@ -25,7 +25,8 @@ def check_skill_completeness(ctx, ) -> CheckResult:
     if not ctx.skill_dir.exists():
         cr.add(True, detail={"note": "未安装任何技能（skills/ 目录不存在，属正常状态）"})
         return cr
-    for skill_dir in sorted([d for d in ctx.skill_dir.iterdir() if d.is_dir()]):
+    for skill_dir in sorted([d for d in ctx.skill_dir.iterdir()
+                             if d.is_dir() and not d.name.startswith(".")]):
         exists = (skill_dir / "SKILL.md").exists()
         cr.add(exists, {"skill": skill_dir.name, "has_skill_md": exists},
                error=f"papergate/skills/{skill_dir.name}/ 缺少 SKILL.md" if not exists else None)
@@ -45,7 +46,8 @@ def check_skill_md_references(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "未安装任何技能（skills/ 目录不存在，属正常状态）"})
         return cr
 
-    for skill_dir in sorted([d for d in ctx.skill_dir.iterdir() if d.is_dir()]):
+    for skill_dir in sorted([d for d in ctx.skill_dir.iterdir()
+                             if d.is_dir() and not d.name.startswith(".")]):
         skill_md = skill_dir / "SKILL.md"
         if not skill_md.exists():
             continue  # 缺 SKILL.md 由 check_skill_completeness 报
@@ -890,7 +892,8 @@ def check_env_placeholders(ctx, ) -> CheckResult:
     # 只校验声明了 env 契约的技能（.env.example 或 .env）；核心技能不再内置具体清单
     env_skills = sorted(
         d.name for d in ctx.skill_dir.iterdir()
-        if d.is_dir() and ((d / ".env.example").exists() or (d / ".env").exists())
+        if d.is_dir() and not d.name.startswith(".")
+        and ((d / ".env.example").exists() or (d / ".env").exists())
     ) if ctx.skill_dir.exists() else []
     for skill_name in env_skills:
         skill_dir = ctx.skill_dir / skill_name

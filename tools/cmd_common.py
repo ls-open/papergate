@@ -40,8 +40,10 @@ def get_version() -> str:
     except Exception:
         return "unknown"
 
-# 将 tools/ 加入 sys.path，使 lib_config / lib_common 可在模块顶层静态导入
-sys.path.insert(0, str(TOOLS_DIR))
+INTERNAL_COMMAND_NAMES = (
+    "init", "new", "remove", "status", "list",
+    "compare", "record", "hooks", "wordcount", "skills",
+)
 
 COMMANDS = {
     "check": TOOLS_DIR / "check.py",
