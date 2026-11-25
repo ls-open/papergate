@@ -894,9 +894,12 @@ def _load_pdf_pages(project_root: Path, citekey: str):
         return None, None, f"未找到 PDF: {pdf}"
 
     try:
-        import fitz  # noqa: F401  # 先探测依赖，避免 pdf2text 直接 sys.exit
+        import pymupdf  # noqa: F401  # 先探测依赖，避免 pdf2text 直接 sys.exit
     except ImportError:
-        return None, None, "需要 PyMuPDF（pip install PyMuPDF）才能从 PDF 提取文本层"
+        try:
+            import fitz  # noqa: F401  # 旧版 PyMuPDF
+        except ImportError:
+            return None, None, "需要 PyMuPDF（pip install 'PyMuPDF>=2.1'）才能从 PDF 提取文本层"
 
     skill_dir = Path(__file__).resolve().parent.parent / "skills" / "literature-manager"
     if str(skill_dir) not in sys.path:

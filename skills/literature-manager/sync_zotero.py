@@ -1490,7 +1490,10 @@ def _pdf_check_bib_match(pdf_path: Path, norm_title: str) -> bool | None:
     if not norm_title:
         return None
     try:
-        import fitz  # PyMuPDF（与 pdf2text.py 同依赖，纯本地）
+        try:
+            import pymupdf as fitz  # PyMuPDF>=2.1（与 pdf2text.py 同依赖，纯本地）
+        except ImportError:
+            import fitz  # 旧版 PyMuPDF
 
         doc = fitz.open(pdf_path)
         meta_title = _norm_title(str(doc.metadata.get("title") or ""))

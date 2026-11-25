@@ -8,7 +8,9 @@
 输出 MD：{output}/<PDF 文件名>.md（按命名规范即 {citekey}.md；每页以 <!-- Page N --> 分隔）
 
 设计说明：
-- 本脚本只做文本层提取（PyMuPDF get_text），纯本地，不调用任何 API。
+- 本脚本只做文本层提取，纯本地，不调用任何 API。PyMuPDF 2.1 起用
+  `to_markdown(page_chunks=True)`：带版面分析的文本层（阅读顺序、标题层级、表格、
+  题注/脚注块）；旧版 PyMuPDF 自动回退 `get_text()`。
 - 用途：① 全量文本索引（检索与按页定位）；② 证据卡生成时的逐字摘录回证；③ 给
   L0 文本层笔记反查 `p.N` 页码锚点。**只输出文本层，不生成笔记**：L0 笔记
   （full_text）是可选的一次性转写产物；文本层留在 tmp 可重建，用于检索与回证。
@@ -37,29 +39,42 @@ _LIGATURES = {
     "\u00ad": "",
 }
 
+def _clean_page_text(text: str) -> str:
+    for old, new in _LIGATURES.items():
+        text = text.replace(old, new)
+    # 跨行断词合并（英文 hyphen 断行），保留真正的连字符
+    return re.sub(r"(\w)-\n(\w)", r"\1\2", text)
+
+
 def extract_pages(pdf_path):
-    """用 PyMuPDF 提取每页文本层，返回逐页清洗后的文本列表。"""
+    """用 PyMuPDF 提取每页文本层，返回逐页清洗后的文本列表。
+
+    PyMuPDF >= 2.1 走 `to_markdown(page_chunks=True)`（版面感知：阅读顺序、标题、
+    表格、题注/脚注块）；更老的版本回退 `get_text()`，输出格式与页标记不变。
+    """
     try:
-        import fitz
+        import pymupdf
     except ImportError:
-        logger.error("需要 PyMuPDF: pip install PyMuPDF")
-        sys.exit(1)
+        try:
+            import fitz as pymupdf
+        except ImportError:
+            logger.error("需要 PyMuPDF: pip install 'PyMuPDF>=2.1'")
+            sys.exit(1)
 
     try:
-        doc = fitz.open(pdf_path)
+        doc = pymupdf.open(pdf_path)
     except Exception as e:
         logger.error(f"无法打开 PDF: {e}")
         sys.exit(1)
 
     pages = []
     try:
-        for i in range(doc.page_count):
-            text = doc[i].get_text()
-            for old, new in _LIGATURES.items():
-                text = text.replace(old, new)
-            # 跨行断词合并（英文 hyphen 断行），保留真正的连字符
-            text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)
-            pages.append(text)
+        if hasattr(doc, "to_markdown"):
+            for chunk in doc.to_markdown(page_chunks=True):
+                pages.append(_clean_page_text(chunk.get("text", "")))
+        else:  # 旧版 PyMuPDF：只有纯文本层
+            for i in range(doc.page_count):
+                pages.append(_clean_page_text(doc[i].get_text()))
     finally:
         doc.close()
 
@@ -88,6 +103,11 @@ def main():
         logger.warning("文本层基本为空，疑似扫描版/损坏 PDF——改由 AI 直读 PDF 提取（直读必须带 pages 参数）")
     for w in text_health_warnings(pages):
         logger.warning(f"{w}——建议改由 AI 直读 PDF 提取（直读必须带 pages 参数）")
+    picture_blocks = sum(p.count("Start of picture text") for p in pages)
+    if picture_blocks:
+        logger.warning(
+            f"检测到 {picture_blocks} 处图片/公式内文字（文本层只能给出占位内容）——"
+            "这些位置按页码由 AI 直读 PDF 补全")
 
     out_name = os.path.splitext(os.path.basename(args.pdf))[0] + ".md"
     os.makedirs(args.output, exist_ok=True)
