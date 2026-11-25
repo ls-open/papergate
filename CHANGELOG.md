@@ -17,7 +17,7 @@
 - **精简核心底座并下沉可插拔技能（社会科学定位）**：
   - 将偏流程/阈值类的审查与返修/投稿辅助能力（`revision` / `diff`、引用体量与重复检测、标题/关键词包裹、标签与留痕归档、脚本结构与图命名/DPI 等）从核心底座移出，并扩充 `tools/skill_api.py` 稳定接口供可插拔技能接入
   - 统一简化文献笔记为单一演进模型，清理 `note_type` / `generated_by` / `source_kind` 双分支判断、YAML 双引号洁癖及 `source` 启发式匹配等历史包袱
-  - 解耦 `lib_lifecycle.py` 中对 `review/sessions/` 的硬编码推断（核心改由显式配置或技能状态钩子进入审查期）；`review/` 作为可选技能产物区，核心不预建、不检查其内部结构
+  - 解耦 `lib_lifecycle.py` 中对 `review/sessions/` 的硬编码推断：核心不再推断「审查期」，`review` 只作检查阶段标签，由可选技能贡献检查项（未装技能时 `check --stage review` 报「未启用」）；`status` 只报技能是否安装，`compare` 不再扫描 `review/`
   - 精简 `standards/` 文档体量并消除全部过期 `check_*` 引用告警，同步更新 `AGENTS.md`、`skills/README.md` 与 `ARCHITECTURE.md`
 
 ### 修复与文档对齐
@@ -25,6 +25,10 @@
 - 对齐隐藏目录过滤、`check --list` 修订期分组展示、审查门禁警告透传、内建命令表同步
 - 修正 `note-guide.md`、`project-setup.md`、`CLAIMS.md`、`tests/fixtures/README.md`、`CONTRIBUTING.md`、`md-to-word-academic/SKILL.md` 中的过时描述
 - 为 `examples/demo-paper` 的 15 篇示例笔记补齐 `## 摘录`，实现写作与引用检查 0 error / 0 warning
+- 消除 `lib_config` ↔ `lib_lifecycle` 循环导入：兼容重导出改为 PEP 562 惰性转发，任意导入顺序均可用
+- 阶段中文名单一来源：`check_report` 与 `status` 统一从 `STAGE_KEY_MAP` 取阶段名，不再各自维护映射表
+- `cmd_compare` 的契约目录探测遵守 `has_data` / `has_scripts`，纯写作项目不再被报「缺失 data/processed/scripts」
+- `ProjectContext` 移除 `sessions_dir` 字段（技能自行从 `review_dir` 推导自己的子路径，核心不再持有技能目录结构）
 
 ## 1.1.0 — 2026-11-23
 

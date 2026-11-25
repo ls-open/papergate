@@ -28,7 +28,7 @@ collection_key = TODO_FILL_ME
 collection_name = TODO_FILL_ME
 
 [word_count]
-# 字数区间：留空则按 (文体, 语言) 取基准（journal+en 6000-10000 词、dissertation+zh 2-12 万字）。
+# 字数区间：留空则按 (文体, 语言) 取基准（具体数值见 lib_config.WORD_COUNT_RANGES，此处不复制）。
 # 其余组合框架不判定、只报告字数——硬套一个区间只会误判。需要判定就显式写：
 # body_min = 6000
 # body_max = 10000

@@ -14,6 +14,7 @@ from cmd_common import (
 )
 from lib_common import parse_bib_entries, count_paper_body_words, read_file
 from lib_config import (
+    STAGE_KEY_MAP,
     detect_status,
     find_project_root,
     load_config,
@@ -99,11 +100,9 @@ def show_status(json_output: bool = False):
     plan = config["write_dir"] / "research-plan.md"
     plan_exists = plan.exists()
 
-    # review sessions
-    sessions_dir = project_root / "review" / "sessions"
-    sessions = []
-    if sessions_dir.exists() and any(sessions_dir.iterdir()):
-        sessions = sorted([d.name for d in sessions_dir.iterdir() if d.is_dir()])
+    # 审查能力是否可用只看「有没有技能覆盖 review 阶段」——
+    # 核心不读 review/ 目录，审查产物结构与进度归技能自己。
+    has_review_skill = "review" in skill_report.stage_coverage()
 
     # Zotero 集合配置（load_config 已含 zotero_collection_key）
     zotero_key = config.get("zotero_collection_key")
@@ -224,8 +223,7 @@ def show_status(json_output: bool = False):
                 "exists": plan_exists,
             },
             "review": {
-                "sessions_count": len(sessions),
-                "latest_session": sessions[-1] if sessions else None,
+                "skill_installed": has_review_skill,
             },
             "zotero": {
                 "configured": zotero_configured,
@@ -297,11 +295,8 @@ def show_status(json_output: bool = False):
     else:
         print("论文: 未创建 paper.md")
     print(f"方案: {'✓ 已创建' if plan_exists else '✗ 未创建'}")
-    has_review_skill = "review" in skill_report.stage_coverage()
-    if sessions:
-        print(f"审查: {len(sessions)} 个 session（最近: {sessions[-1]}）")
-    elif has_review_skill:
-        print("审查: 无 session 记录")
+    if has_review_skill:
+        print("审查: 技能已安装（进度以技能自身输出为准）")
     if zotero_configured:
         print(f"Zotero: 已配置集合 {zotero_key}")
     else:
@@ -357,7 +352,8 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
     if not plan_exists:
         hints.append({"level": "major", "action": "create_plan",
                       "message": "未创建研究方案，AI 应引导用户填写 write/research-plan.md（项目起点）"})
-    if stage == "写作期":
+    stage_key = STAGE_KEY_MAP.get(stage, "")
+    if stage_key == "writing":
         if paper_words == 0:
             hints.append({"level": "major", "action": "start_writing",
                           "message": "paper.md 为空或不存在，AI 应引导用户开始写作"})
@@ -367,10 +363,10 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
         if bib_count == 0:
             hints.append({"level": "major", "action": "import_literature",
                           "message": "bib 为空，AI 应引导用户通过 Zotero 导出 bib"})
-    elif stage == "审查期":
+    elif stage_key == "review":
         hints.append({"level": "info", "action": "review",
                       "message": "处于审查期，AI 应主动汇报上一轮审查的闭环状态"})
-    elif stage == "投稿期":
+    elif stage_key == "submission":
         hints.append({"level": "info", "action": "submission",
                       "message": "处于投稿期，AI 应主动检查投稿包完整性（详见 submission.md §二/§五）"})
     return hints

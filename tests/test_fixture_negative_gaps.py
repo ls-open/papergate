@@ -4,17 +4,9 @@
 的 _copy_fixture / _ctx_for 模式，在真实 demo_project 的 tmp 副本里注入错误，断言检查
 报错/告警（与合成片段测试互补，不删除后者）。
 
-覆盖的关键检查（AGENTS 任务点名）：
+覆盖的核心检查（其余负例由合成片段测试覆盖，此处不重复）：
   - bib_git_tracked（引用期：bib 未纳入 Git 跟踪必须报错）
-  - csl_path / submission_tag（投稿期负例由 test_checks_submission 的合成片段覆盖，
-    此处不再重复）
-  - note_structure（full_text 笔记缺 IMRaD 章节 / 缺参考文献 / 页码残留 → 告警）
-  - note_word_preservation（★★★★ 此前 0 测试，本次首次覆盖：保留率过低必须告警）
-  - word_count（正文远低于下限 → major）
-  - abstract_format（非早期草稿却缺 YAML abstract → major）
   - write_dir_clean（write/ 下非预期 .md → 告警）
-  - data_flow（scripts/config.py 存在但数据目录缺失 → 告警）
-  - scripts_naming / scripts_init_py / scripts_main_guard（命名/缺 __init__/缺 main 守卫 → error）
 """
 import pytest
 import shutil

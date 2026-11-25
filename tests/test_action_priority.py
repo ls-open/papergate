@@ -3,8 +3,8 @@
 覆盖三个设计决策：
 1. CheckResult.add() 的 action 自动推断 priority（severity → priority 映射）
 2. aggregate_results 纯 error 注入的 action 也带 priority
-3. 图片三件套（paper_image_files / figures_naming / figure_dpi）注册双阶段，
-   投稿期不被关掉（历史 bug：漏挂 submission 令投稿期更松）
+3. 图检查（figure_exists / figure_references）注册双阶段，
+   投稿期不被关掉（历史 bug：漏挂 submission 令投稿期更松）；paper_image_files 不挂投稿期
 """
 import pytest
 import tempfile
@@ -27,7 +27,6 @@ def _ctx_for(tmp: Path, stage: str = "writing"):
         output_dir=tmp / "results" / "diagnostics",
         scripts_dir=tmp / "scripts",
         review_dir=tmp / "review",
-        sessions_dir=tmp / "review" / "sessions",
         revision_root=None,
         bib_file=tmp / "write" / "references.bib",
         paper_md=tmp / "write" / "paper.md",

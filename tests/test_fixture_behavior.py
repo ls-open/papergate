@@ -53,14 +53,13 @@ class TestTableReferencesBehavior(unittest.TestCase):
         )
 
 class TestPaperImageFormatBehavior(unittest.TestCase):
-    """fixture 上的格式判定分工：**目录层报，引用层不报**（同一张图只报一次）。
+    """fixture 上的图引用契约：引用层只判写法，不判文件格式。
 
     - 好样本：正文引用 overview.png / architecture.pdf（无损，不应报）
-    - 坏样本：结果目录里的 bad_scan.jpg（不合规格式，由 figures_naming 独家报出）
+    - 磁盘上已有 bad_scan.jpg：不得被报成「文件不存在」
 
-    fixture 的 bad_scan.jpg 存在于磁盘（但格式不合规）：
-    文件层存在性由 figure_exists 独家判定；格式合规性由 figures_naming 独家判定；
-    图引用检查仅约束正文引用的契约规范（路径前缀与 alt 题注）。
+    图格式合规性已不在核心（随审查/投稿技能按需提供）；核心只做
+    文件存在性（figure_exists）与引用写法（路径前缀 / 题注闭环）。
     """
 
     def test_good_png_pdf_not_flagged(self):

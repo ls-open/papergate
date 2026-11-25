@@ -226,7 +226,7 @@ def _parse_writes(raw, skill_name: str) -> tuple[str, ...]:
                 "技能不能自行开辟新的产物区，需要新区域请先改项目目录契约")
         # 外挂技能不得声明「区根」：`review/` 会把项目自留的分析笔记一并认领，
         # `write/` 会把源稿区整块占走。区根留给核心与项目自留物；外挂只能声明
-        # 具体子路径（如 `review/sessions/`）。必备技能是稿件契约的生产者，例外。
+        # 具体子路径（如 `results/my_skill/`）。必备技能是稿件契约的生产者，例外。
         if (skill_name not in REQUIRED_SKILLS and len(Path(path).parts) == 1
                 and root != "tmp"):
             raise ValueError(

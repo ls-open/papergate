@@ -153,7 +153,7 @@ writing → citation → review → submission → revision
   2. **修订期**——投稿包内有 `R<n>/` 且曾投过稿（任一 tag 含 `-submitted`）；
   3. **投稿期**——投稿包就绪（`export/` 下有非隐藏子目录）；
   4. **退稿重投**（阶段仍报写作期，substage 为 `resubmit`）——曾投过稿、无活跃修订目录；
-  5. **写作期**——以上都不匹配。（**审查期**核心只由显式 `[project] stage = review` 触发，不硬编码任何审查子目录；技能状态钩子只在核心已判为审查期后补充子状态，契约不允许其改 `stage`。）
+  5. **写作期**——以上都不匹配。（**审查**不是核心推断的生命周期阶段：`review` 只是检查阶段标签，装了覆盖该阶段的技能才出现审查检查项，否则 `check --stage review` 报「未启用」。核心不读 `review/` 内部结构；需要显式报「审查期」时用 `[project] stage = review`。）
 - 同一条规则在不同阶段不同严格度（哲学 §四）：写作期 warning 不阻塞，投稿期 error 阻塞
 - 早期草稿子阶段：`is_early_draft` 按正文词数阈值放宽（`EARLY_DRAFT_MIN_WORDS`）
 - 修订期子阶段：`lib_lifecycle.revision_letter_state` 提供回复信槽位是否已填的判定原语，核心自身不注册独立返修检查，由可选技能按需消费。

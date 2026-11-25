@@ -22,20 +22,25 @@ def _count(pattern_dir: Path, pattern: str) -> int:
 
 def _probe(root: Path) -> dict:
     """采集一个项目的骨架指纹。只读，不判断好坏。"""
+    cfg = load_config(root)
+    # 纯写作/理论项目（has_data / has_scripts = false）本就不该有这些目录，
+    # 不能把它们算进「缺失契约目录」——否则对比表会把配置声明报成缺配。
+    contract_dirs = [
+        d for d in CONTRACT_DIRS
+        if not (d in ("data", "processed") and not cfg.get("has_data", True))
+        and not (d == "scripts" and not cfg.get("has_scripts", True))
+    ]
     export_dir = root / "export"
     packages = [d for d in sorted(export_dir.iterdir())
                 if d.is_dir() and not d.name.startswith(".")] if export_dir.exists() else []
     notes = _count(root / "references" / "notes", "*.md")
-    review_files = sorted(f.name for f in (root / "review").iterdir()
-                          if f.is_file() and not f.name.startswith(".")) \
-        if (root / "review").is_dir() else []
     root_files = sorted(f.name for f in root.iterdir()
                         if f.is_file() and not f.name.startswith(".")) if root.exists() else []
     csl = sorted(p.name for p in (root / "write").glob("*.csl")) \
         if (root / "write").is_dir() else []
     fmt = sorted(p.name for d in packages for p in d.glob("*.txt"))
     return {
-        "缺失契约目录": [d for d in CONTRACT_DIRS if not (root / d).is_dir()],
+        "缺失契约目录": [d for d in contract_dirs if not (root / d).is_dir()],
         "根层散落文件": root_files,
         "write/paper.md": (root / "write" / "paper.md").exists(),
         "write/research-plan.md": (root / "write" / "research-plan.md").exists(),
@@ -52,7 +57,6 @@ def _probe(root: Path) -> dict:
         "export 包内上传清单": any((d / "UPLOAD.md").exists() for d in packages),
         "export 包内格式 txt": len(fmt),
         "references/notes 篇数": notes,
-        "review/ 文件": review_files,
     }
 
 

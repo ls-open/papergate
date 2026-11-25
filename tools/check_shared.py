@@ -53,8 +53,7 @@ class ProjectContext:
     export_dir: Path
     output_dir: Path
     scripts_dir: Path
-    review_dir: Path
-    sessions_dir: Path
+    review_dir: Path  # 技能产物区（核心只认目录名放行，不读其内部结构）
     # 当前投稿包根（`export/<目标>/`），修订轮次直接放它下面；判不出时为 None
     # （无 export/、无包、多包未指定 active）。字段名直说它装的是轮次，不叫 revisions。
     revision_root: Optional[Path]
@@ -122,7 +121,6 @@ def build_context(config: dict) -> "ProjectContext":
         output_dir=results_dir / "diagnostics",
         scripts_dir=config["scripts_dir"],
         review_dir=root / "review",
-        sessions_dir=root / "review" / "sessions",
         revision_root=revision_package_of(root, config.get("submission_active", "")),
         bib_file=config["bib_file"],
         paper_md=write_dir / "paper.md",

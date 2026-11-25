@@ -107,11 +107,11 @@ writes:
 
 ```yaml
 checks:
-  - name: review_sessions          # 注册名，与核心检查键同形
+  - name: my_check                 # 注册名，与核心检查键同形
     entry: checks.py               # 技能目录内的模块
     function: check_my_rule        # 该模块里的函数名
     stage: [review, submission]    # 必填；取值同 check.py --stage
-    help: "审查记录完整性"          # 可选
+    help: "技能自定义检查"          # 可选
 ```
 
 函数签名与核心检查完全一致：`f(ctx: ProjectContext) -> CheckResult`，

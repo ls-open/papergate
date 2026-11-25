@@ -28,7 +28,7 @@ from check_shared import (  # noqa: F401
     stage_severity,
 )
 from check_writing._common import (  # noqa: F401
-    _split_sections as split_paper_sections,
+    split_sections as split_paper_sections,
     caption_defs_refs,
     paper_lang,
 )

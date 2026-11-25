@@ -290,7 +290,7 @@ def caption_defs_refs(body: str, word: str, *, chap_ref_re, plain_ref_re,
     )
 
 
-def _split_sections(body: str) -> dict:
+def split_sections(body: str) -> dict:
     """按 # 一级标题分割正文段落，返回 {标题文字: 段落文本}，不解释含义。
 
     一级标题识别：编号开头（# 1）、英文标题（# Introduction）、中文标题（# 摘要）——与论文语言无关的普适匹配。

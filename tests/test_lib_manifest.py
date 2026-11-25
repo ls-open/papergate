@@ -1,6 +1,6 @@
 """lib_manifest 共享原语单测：manifest/table_map 安全解析、表反查、stale 判定。
 
-判定语义与 check_results_manifest 共用（单一来源）：size+mtime 快速短路 →
+判定语义由 status 结果时效与 record 留档共用（单一来源）：size+mtime 快速短路 →
 带 hash 以内容 sha256 权威裁决、旧格式按 mtime+size 判过期。
 """
 import shutil

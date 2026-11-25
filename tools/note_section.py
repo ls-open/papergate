@@ -137,7 +137,7 @@ def _norm_title(title: str) -> str:
     return t.strip().strip("：: ").lower()
 
 
-def _split_sections(body: str) -> list[dict]:
+def _split_note_sections(body: str) -> list[dict]:
     """把正文切成标题节：每节含 title/level/content（不含标题行）。"""
     lines = body.split("\n")
     heads: list[tuple[int, int, str]] = []
@@ -230,7 +230,7 @@ def _note_model(path: Path) -> dict:
     raw = read_file(path)
     fm_text, body = split_frontmatter(raw)
     fm = parse_frontmatter_dict(fm_text) or {}
-    sections = _split_sections(body)
+    sections = _split_note_sections(body)
 
     excerpts: list[dict] = []
     for sec in _sections_matching(sections, _EXCERPT_TITLES):

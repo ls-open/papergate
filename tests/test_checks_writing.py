@@ -528,7 +528,7 @@ class TestPaperImageFormat(unittest.TestCase):
         self.assertEqual(cr.error_items, [], f"PNG/PDF 引用不应报错: {cr.error_items}")
 
     def test_format_not_judged_here(self):
-        """格式不归本检查——目录白名单（figures_naming）已覆盖，本层判会重叠报两次。
+        """格式不归本检查——核心不做图格式判定，本层也不重复判。
 
         还原护栏：加回"引用里出现 .jpg/.jpeg 即报错"时本用例失败（同一张图两个 error）。
         """
@@ -539,7 +539,7 @@ class TestPaperImageFormat(unittest.TestCase):
                           "\n![图2](../results/figures/fig1.JPEG)\n")
         cr = check.check_paper_image_files(_ctx_for(tmp))
         self.assertEqual(cr.error_items, [],
-                         f"格式判断归 figures_naming，本层不该报: {[e['message'] for e in cr.error_items]}")
+                         f"格式不在核心判定，本层不该报: {[e['message'] for e in cr.error_items]}")
 
     def test_ref_outside_figures_dir_still_caught_by_path_branch(self):
         """目录外的图不再由格式分支兜底，必须仍被**路径前缀**分支拦下（否则漏网）。"""
@@ -1462,13 +1462,13 @@ class TestFigureExists(unittest.TestCase):
 
 class TestSplitSectionsHeadingVariants(unittest.TestCase):
     def test_all_caps_and_cjk_sections(self):
-        from check_writing._common import _split_sections
+        from check_writing._common import split_sections
         text = (
             "# INTRODUCTION\nFirst paragraph.\n\n"
             "# 2. LITERATURE REVIEW\nSecond paragraph.\n\n"
             "# 方法论\n第三段。\n"
         )
-        sections = _split_sections(text)
+        sections = split_sections(text)
         self.assertIn("INTRODUCTION", sections)
         self.assertIn("2. LITERATURE REVIEW", sections)
         self.assertIn("方法论", sections)

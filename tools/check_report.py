@@ -6,6 +6,14 @@ import sys
 from pathlib import Path
 
 from check_shared import _infer_priority
+from lib_lifecycle import STAGE_KEY_MAP
+
+# 阶段显示名单一来源：中文名 ← STAGE_KEY_MAP（detect_status 的输出口径就住在那儿），
+# 清单与报告标题共用这一份，避免两处各抄一遍、改一处漏一处。
+_STAGE_LABELS = {key: cn for cn, key in STAGE_KEY_MAP.items() if key != "prepare"}
+_STAGE_LABELS.update({"basic": "基础", "framework": "框架自省（仅 --framework）"})
+_STAGE_TITLES = {key: f"{label}检查" for key, label in _STAGE_LABELS.items()}
+_STAGE_TITLES.update({"framework": "框架自检", "all": "全部检查"})
 
 
 def _print_check_list(registry):
@@ -13,15 +21,7 @@ def _print_check_list(registry):
 
     多阶段归属的检查在所属每个阶段都列出（与 `check.py --stage X` 的返回一致）。
     """
-    stage_labels = {
-        "basic": "基础",
-        "writing": "写作期",
-        "citation": "引用期",
-        "review": "审查期",
-        "submission": "投稿期",
-        "revision": "修订期",
-        "framework": "框架自省（仅 --framework）",
-    }
+    stage_labels = _STAGE_LABELS
     order = ["basic", "writing", "citation", "review", "submission", "revision", "framework"]
     grouped = {s: [] for s in order}
     multi_names = []
@@ -117,15 +117,7 @@ def print_report(results: dict, quiet: bool, detail_target: str = "papergate_che
 
     detail_target: “全量明细”提示指向的目标（框架模式默认不落盘时指向 --json/--save-to）。
     """
-    stage_names = {
-        "basic": "基础检查",
-        "writing": "写作期检查",
-        "citation": "引用期检查",
-        "review": "审查期检查",
-        "submission": "投稿期检查",
-        "framework": "框架自检",
-        "all": "全部检查",
-    }
+    stage_names = _STAGE_TITLES
     stage_raw = results["stage"]
     if "+" in stage_raw:
         parts = [stage_names.get(p, p) for p in stage_raw.split("+")]

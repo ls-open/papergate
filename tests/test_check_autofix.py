@@ -27,7 +27,6 @@ def _ctx_for(tmp: Path):
         output_dir=tmp / "results" / "diagnostics",
         scripts_dir=tmp / "scripts",
         review_dir=tmp / "review",
-        sessions_dir=tmp / "review" / "sessions",
         revision_root=None,
         bib_file=tmp / "write" / "references.bib",
         paper_md=tmp / "write" / "paper.md",
