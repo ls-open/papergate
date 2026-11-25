@@ -6,6 +6,7 @@ import re
 from check_shared import (
     CheckResult,
     is_early_draft,
+    read_paper,
     stage_severity,
 )
 from lib_common import (
@@ -36,7 +37,7 @@ REQUIRED_FIELDS_BY_TYPE = {
 def check_citation_bidirectional(ctx, ) -> CheckResult:
     """paper.md 与 references.bib 的双向引用校验"""
     cr = CheckResult("引用双向校验（paper↔bib）")
-    paper_content = read_file(ctx.paper_md)
+    paper_content = read_paper(ctx)
     bib_content = read_file(ctx.bib_file)
 
     if not paper_content:
@@ -151,7 +152,7 @@ def check_bib_quality(ctx, bib_entries: dict | None = None) -> CheckResult:
         # 空 bib 的严重性取决于正文有没有引用：还没有 @citekey 说明文献库尚未接入
         # （研究方案阶段正常），给 warning 让新项目一出生不必为这件事红；正文已经有
         # 引用而 bib 为空，则每条引用都悬空，仍是 error。
-        paper_cites = parse_paper_citations(read_file(ctx.paper_md))
+        paper_cites = parse_paper_citations(read_paper(ctx))
         if paper_cites:
             cr.add(False, {"paper_citations": len(paper_cites)},
                    error=(f"bib 文件中无有效条目，但正文已有 {len(paper_cites)} 个 @citekey 引用"

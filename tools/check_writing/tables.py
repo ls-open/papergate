@@ -1,8 +1,8 @@
 # PaperGate — writing 检查：表格数据（正文引用 ↔ 数据源 ↔ 文件闭环）
 import re
 
-from check_shared import CheckResult, is_submission_period
-from lib_common import (mask_comments, paper_reference_titles, read_file,
+from check_shared import CheckResult, is_submission_period, read_paper
+from lib_common import (mask_comments, paper_reference_titles,
                         split_at_references, split_frontmatter)
 from lib_manifest import load_table_map
 from lib_manifest import load_manifest
@@ -149,7 +149,7 @@ def check_table_references(ctx, ) -> CheckResult:
       - 每个表题注在**其所在小节内**至少被引用一次（防表格漂在别节、引用跨了好几节）
     """
     cr = CheckResult("表引用闭环（paper↔表格定义）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -329,7 +329,7 @@ def check_table_data_closure(ctx, ) -> CheckResult:
     if not ctx.project_config.get("has_data", True):
         cr.add_skipped("数据块未启用：.papergate_config 里 has_data = false")
         return cr
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr

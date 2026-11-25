@@ -1,11 +1,11 @@
 # PaperGate 检查框架 — 共享基础设施
 # CheckResult / ProjectContext / build_context / run_git / stage_severity 等
 # 注册表无关的共用符号，供各阶段检查模块导入。
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from lib_common import count_paper_body_words
+from lib_common import count_paper_body_words, read_file
 from lib_config import (
     export_dir_of,
     has_submission_evidence,
@@ -73,6 +73,38 @@ class ProjectContext:
     # 已安装技能扫描结果（SkillReport）。由 check.py 在构建注册表时挂上；
     # 直接调用 build_context 的场景（测试、单函数复用）为 None，用到它的检查需自带兜底。
     skill_report: Any = None
+    # paper.md 内容缓存：(resolved_path, mtime_ns, size, text)。
+    # 同一轮 check 内几十个检查函数重复读同一个长文时免去重复磁盘 I/O 与 UTF-8 解码；
+    # 键含路径/mtime/size，测试复用 ctx 改写文件或切换 --paper 时自动失效。
+    _paper_cache: Optional[tuple[str, int, int, str]] = field(
+        default=None, init=False, repr=False, compare=False)
+
+    def read_paper(self) -> str:
+        """读取 ctx.paper_md 内容并按 (路径, mtime_ns, size) 缓存；缺失/不可读返回空串。"""
+        md = self.paper_md
+        if md is None:
+            return ""
+        try:
+            st = md.stat()
+            resolved = str(md.resolve())
+        except OSError:
+            self._paper_cache = None
+            return ""
+        cached = self._paper_cache
+        if cached is not None and cached[:3] == (resolved, st.st_mtime_ns, st.st_size):
+            return cached[3]
+        text = read_file(md)
+        self._paper_cache = (resolved, st.st_mtime_ns, st.st_size, text)
+        return text
+
+
+def read_paper(ctx) -> str:
+    """读取上下文中的 paper.md（ProjectContext 走缓存，duck-type mock 上下文直接读盘）。"""
+    reader = getattr(ctx, "read_paper", None)
+    if callable(reader):
+        return reader()
+    md = getattr(ctx, "paper_md", None)
+    return read_file(md) if md is not None else ""
 
 def build_context(config: dict) -> "ProjectContext":
     """根据 .papergate_config 构建项目上下文（替代原 set_project_paths）。"""
@@ -426,10 +458,7 @@ def is_early_draft(ctx) -> bool:
     这些是定稿前才该收紧的。判定：paper.md 正文词数（剥离 frontmatter 后）
     < EARLY_DRAFT_MIN_WORDS(2000)。返回 True 时，相关检查应降级为 warning。
     """
-    md = getattr(ctx, "paper_md", None)
-    if md is None or not md.exists():
-        return True # paper.md 尚未创建 = 最早的骨架期，更应宽松
-    text = md.read_text(encoding="utf-8", errors="ignore")
+    text = read_paper(ctx)
     if not text.strip():
         return True
     # 正文词数（统一口径：剥离 frontmatter/References/表格行）；低于阈值即视为骨架早期草稿

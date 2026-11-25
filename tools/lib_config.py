@@ -146,17 +146,27 @@ def package_has_deliverable(pkg_dir: Path) -> bool:
     return bool(package_deliverables(pkg_dir))
 
 
-def write_dir_of(project_root: Path) -> Path:
+def _read_config_parser(project_root: Path, warn: bool = False) -> configparser.ConfigParser:
+    """读取 `<project_root>/.papergate_config`；缺失或损坏时返回空 ConfigParser。"""
+    config = configparser.ConfigParser()
+    cfg_path = project_root / ".papergate_config"
+    try:
+        config.read(cfg_path, encoding="utf-8")
+    except (configparser.Error, UnicodeDecodeError):
+        if warn:
+            print(f"警告：.papergate_config 格式损坏或编码错误，已回退默认配置: {cfg_path}",
+                  file=sys.stderr)
+    return config
+
+
+def write_dir_of(project_root: Path,
+                 config: Optional[configparser.ConfigParser] = None) -> Path:
     """`[project] write_dir` 的轻量读取（不经 load_config 的完整路径解析）。
 
     阶段判定与 status 在只读配置文件时用它，避免把默认的 `write/` 硬编码——
     `load_config` 支持自定义目录，判定层也必须跟同一处配置走。
     """
-    config = configparser.ConfigParser()
-    try:
-        config.read(project_root / ".papergate_config", encoding="utf-8")
-    except (configparser.Error, UnicodeDecodeError):
-        return project_root / "write"
+    config = _read_config_parser(project_root) if config is None else config
     return project_root / config.get("project", "write_dir", fallback="write")
 
 
@@ -171,13 +181,10 @@ def current_package(project_root: Path, active: str = "") -> Optional[Path]:
     return packages[0] if len(packages) == 1 else None
 
 
-def active_submission_target(project_root: Path) -> str:
+def active_submission_target(project_root: Path,
+                             config: Optional[configparser.ConfigParser] = None) -> str:
     """`[submission] active` 的轻量读取（不经 load_config 的完整路径解析）。"""
-    config = configparser.ConfigParser()
-    try:
-        config.read(project_root / ".papergate_config", encoding="utf-8")
-    except (configparser.Error, UnicodeDecodeError):
-        return ""
+    config = _read_config_parser(project_root) if config is None else config
     return config.get("submission", "active", fallback="").strip()
 
 
@@ -429,13 +436,10 @@ _DECLARED_STAGES = {
 }
 
 
-def _declared_stage(project_root: Path) -> str:
+def _declared_stage(project_root: Path,
+                    config: Optional[configparser.ConfigParser] = None) -> str:
     """`[project] stage` 的显式声明；未配置或值不认识时返回空串（回退到文件推断）。"""
-    config = configparser.ConfigParser()
-    try:
-        config.read(project_root / ".papergate_config", encoding="utf-8")
-    except (configparser.Error, UnicodeDecodeError):
-        return ""
+    config = _read_config_parser(project_root) if config is None else config
     value = config.get("project", "stage", fallback="").strip().lower()
     return value if value in _DECLARED_STAGES else ""
 
@@ -464,7 +468,8 @@ def detect_status(project_root: Path) -> dict:
     单仓库合并后无 submit/ 分支，投稿动作 = 打 `<项目名>-v<主>.<次>-<目标>-submitted` 标签；
     阶段判定纯文件 + 项目标签驱动，不依赖 git 结构。
     """
-    declared = _declared_stage(project_root)
+    cfg = _read_config_parser(project_root)
+    declared = _declared_stage(project_root, cfg)
     if declared:
         stage, substage, label, checks, next_step = _DECLARED_STAGES[declared]
         return {
@@ -480,7 +485,7 @@ def detect_status(project_root: Path) -> dict:
     tags = "\n".join(project_tags(project_root))
 
     # 路径
-    paper_md = write_dir_of(project_root) / "paper.md"
+    paper_md = write_dir_of(project_root, cfg) / "paper.md"
     sessions_dir = project_root / "review" / "sessions"
     export_dir = export_dir_of(project_root)
     packages = export_package_dirs_of(project_root)
@@ -488,7 +493,7 @@ def detect_status(project_root: Path) -> dict:
     # 修订轮次直接放在投稿包内（export/<目标>/R<n>/）。当前包按配置
     # [submission] active 解析；未配置且多包时，退到「唯一含 R<n> 的包」。
     # 与 build_context.revision_root 共用同一函数，避免两处对「当前修订包」判断不一。
-    revisions_dir = revision_package_of(project_root, active_submission_target(project_root))
+    revisions_dir = revision_package_of(project_root, active_submission_target(project_root, cfg))
     rev_packages = [p for p in packages if revision_round_dirs(p)]
 
     def _has_real_entries(d: Path) -> bool:
@@ -758,8 +763,6 @@ def detect_status(project_root: Path) -> dict:
         evidence = []
         if tag_info:
             evidence.append("tag:" + tag_info["tag"])
-        if has_sessions:
-            evidence.append("review/sessions/（前次审查产物）")
         return {
             "stage": "写作期",
             "substage": "resubmit",
@@ -863,12 +866,7 @@ def load_config(project_root: Path) -> dict:
     配置文件缺失或格式损坏时回退到默认值（不中断 CLI）——损坏的配置
     不应让整个框架不可用，各检查项会基于默认路径自行发现真实问题。
     """
-    config = configparser.ConfigParser()
-    try:
-        config.read(project_root / ".papergate_config", encoding="utf-8")
-    except (configparser.Error, UnicodeDecodeError):
-        print(f"警告：.papergate_config 格式损坏或编码错误，已回退默认配置: {project_root / '.papergate_config'}",
-              file=sys.stderr)
+    config = _read_config_parser(project_root, warn=True)
 
     papergate_path = config.get("papergate", "path", fallback=None)
     if papergate_path:

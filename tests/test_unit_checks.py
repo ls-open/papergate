@@ -44,5 +44,27 @@ class TestPerCheckUnit(unittest.TestCase):
         ctx.stage = "writing"
         self.assertFalse(is_submission_stage(ctx))
 
+    def test_read_paper_caches_and_invalidates_on_change(self):
+        import shutil
+        import tempfile
+        from types import SimpleNamespace
+        from check_shared import read_paper
+
+        tmp = Path(tempfile.mkdtemp(prefix="pk_cache_"))
+        try:
+            (tmp / "write").mkdir()
+            paper = tmp / "write" / "paper.md"
+            paper.write_text("# v1\n", encoding="utf-8")
+            ctx = check.build_context(check.load_config(tmp))
+            self.assertEqual(read_paper(ctx), "# v1\n")
+            self.assertIsNotNone(ctx._paper_cache)
+            # 改写文件内容（长度不同确保 size 必然变化）→ 缓存自动失效
+            paper.write_text("# v2 updated\n", encoding="utf-8")
+            self.assertEqual(read_paper(ctx), "# v2 updated\n")
+            # duck-typed mock 上下文也兼容
+            self.assertEqual(read_paper(SimpleNamespace(paper_md=paper)), "# v2 updated\n")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 if __name__ == "__main__":
     unittest.main()

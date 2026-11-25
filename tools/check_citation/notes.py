@@ -5,6 +5,7 @@ import re
 
 from check_shared import (
     CheckResult,
+    read_paper,
 )
 from lib_common import (
     CITEKEY_PATTERN,
@@ -443,7 +444,7 @@ def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: di
     if notes_index is None:
         notes_index = build_notes_index(ctx.notes_dir, ctx.root_dir)
 
-    paper_content = read_file(ctx.paper_md)
+    paper_content = read_paper(ctx)
     if not paper_content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -628,7 +629,7 @@ def check_evidence_card(ctx, ) -> CheckResult:
 
     cited: set = set()
     if getattr(ctx, "paper_md", None) and ctx.paper_md.exists():
-        cited = parse_paper_citations(read_file(ctx.paper_md))
+        cited = parse_paper_citations(read_paper(ctx))
 
     if not cited:
         cr.add(True, detail={"note": "正文尚无引用（首次写作前正常）",

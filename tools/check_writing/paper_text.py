@@ -3,7 +3,7 @@ import re
 import os
 from pathlib import Path
 
-from check_shared import CheckResult, is_early_draft
+from check_shared import CheckResult, is_early_draft, read_paper
 from lib_common import (
     PAPER_CITE_PATTERN,
     count_paper_body_words,
@@ -42,7 +42,7 @@ def check_word_count(ctx, ) -> CheckResult:
         与 table_references / figure_references 共用 caption_defs_refs。
     """
     cr = CheckResult("字数统计")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -203,7 +203,7 @@ def check_abstract_format(ctx, ) -> CheckResult:
     不预设期刊要求，仅报告格式类型和字数。
     """
     cr = CheckResult("摘要格式检查")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -288,7 +288,7 @@ def check_paper_md_frontmatter(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
 
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     fm = load_frontmatter(content)
     if fm is None:
         cr.add(False, error="paper.md 缺少 YAML frontmatter 或 frontmatter 非法")
@@ -360,7 +360,7 @@ def check_paper_references_heading(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
 
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     _, body = split_frontmatter(content)
     body = mask_comments(body)  # 注释里的 `# References` 不是手动标题
 
@@ -400,7 +400,7 @@ def check_paper_title_hierarchy(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
 
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     content = mask_comments(content)  # 注释不是标题；`%%` 行在下面的循环里单独跳过
     lines = content.splitlines()
 
@@ -551,7 +551,7 @@ def check_paper_image_files(ctx, ) -> CheckResult:
     命名规范（figures_naming）、表格映射（table_data_closure）分属其他检查。
     """
     cr = CheckResult("图引用契约（路径规范与反向未引用）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -621,7 +621,7 @@ def check_paper_comment_blocks(ctx, ) -> CheckResult:
     注释**内容**不参与任何判定：引用、题注、字数统计都走 `mask_comments`。
     """
     cr = CheckResult("注释块完整性（<!-- -->）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -667,7 +667,7 @@ def check_paper_comment_blocks(ctx, ) -> CheckResult:
 def check_paper_forbidden_syntax(ctx, ) -> CheckResult:
     """paper.md 中不应出现旧 `:::` 块与 Obsidian wikilink（`%% 样式行` 已合法）。"""
     cr = CheckResult("paper.md 禁用语法（无导出样式行、无 wikilink）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -885,7 +885,7 @@ def check_paper_symbols(ctx, ) -> CheckResult:
     密度（人类合法写法，按符号抓必误伤）。
     """
     cr = CheckResult("paper.md 符号卫生（符号与标点）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, {"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -1008,7 +1008,7 @@ def _numeric_citation_hits(content: str) -> tuple[list[tuple[int, str]], bool]:
 def check_citation_format(ctx, ) -> CheckResult:
     """paper.md 引用格式规范（多引用合并、括号内空白、源稿引用形态混用）"""
     cr = CheckResult("paper.md 引用格式规范（多引用合并、括号内空白、引用形态）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -1081,7 +1081,7 @@ def check_paper_stat_format(ctx, ) -> CheckResult:
       - 代码围栏（``` 块）内不检查
     """
     cr = CheckResult("paper.md 统计报告格式（p 值写法）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -1142,7 +1142,7 @@ def check_template_placeholder(ctx, ) -> CheckResult:
     # paper.md: 检查是否包含模板占位标记。单源后标题写在 `%% 论文标题` 样式行，
     # 旧式 `# 论文标题` 也要认——否则新建项目把占位标题直接导出也无人提示。
     if ctx.paper_md.exists():
-        content = read_file(ctx.paper_md)
+        content = read_paper(ctx)
         if content:
             style_title = " ".join(style_line_values(content, {"论文标题", "Title"})).strip()
             has_placeholder_title = (

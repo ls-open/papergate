@@ -6,6 +6,7 @@ import re
 from check_shared import (
     citation_density_baseline,
     CheckResult,
+    read_paper,
     stage_severity,
 )
 from lib_config import DOC_KIND_PROFILES
@@ -17,7 +18,6 @@ from lib_common import (
     extract_chapter_citations,
     parse_paper_citations,
     paper_reference_titles,
-    read_file,
     split_at_references,
     split_frontmatter,
 )
@@ -151,7 +151,7 @@ def check_citation_volume(ctx, bib_entries: dict | None = None) -> CheckResult:
     段级密度由审查技能/人工判断。
     """
     cr = CheckResult("引用密度（各章节引用键数）")
-    paper_content = read_file(ctx.paper_md)
+    paper_content = read_paper(ctx)
     if not paper_content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr
@@ -298,7 +298,7 @@ def check_citation_repetition(ctx, ) -> CheckResult:
         cr.add(True, detail={"note": "write/paper.md 不存在"})
         return cr
 
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     _, body = split_frontmatter(content)
     # 先掩注释再切 References（与 check_word_count / count_paper_body_words 同序）
     body = mask_comments(body)
@@ -330,7 +330,7 @@ def check_citation_overuse(ctx, ) -> CheckResult:
     同一文献在摘要+方法+讨论被多次引用也可能合法，属语义/风格判断，不给 error。
     """
     cr = CheckResult("单篇文献被引次数统计与超频提醒")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在或为空，跳过"})
         return cr

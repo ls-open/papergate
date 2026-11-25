@@ -4,9 +4,9 @@ import re
 import struct
 from pathlib import Path
 
-from check_shared import CheckResult, is_submission_period
+from check_shared import CheckResult, is_submission_period, read_paper
 from lib_manifest import load_table_map
-from lib_common import (mask_comments, paper_reference_titles, read_file,
+from lib_common import (mask_comments, paper_reference_titles,
                         split_at_references, split_frontmatter)
 from lib_config import run_git
 
@@ -172,7 +172,7 @@ def _referenced_images(ctx) -> list[tuple[str, int, Path]]:
     # 注释先掩掉：注释里的 `![](...)` 不是引用（否则对被删的图报 critical）。
     # 读取走 read_file 的容错口径（非 UTF-8 历史稿件降级 replace），
     # 不能直接 read_text(encoding="utf-8")——一个编码异常会让整项检查抛错。
-    content = mask_comments(read_file(ctx.paper_md))
+    content = mask_comments(read_paper(ctx))
     if not content:
         return []
     paper_dir = ctx.paper_md.parent
@@ -546,7 +546,7 @@ def check_figure_references(ctx, ) -> CheckResult:
       - `图` 后紧跟中文字的词（"图表/图像/图片"等复合词，不是编号引用）
     """
     cr = CheckResult("图引用闭环（paper↔图题注）")
-    content = read_file(ctx.paper_md)
+    content = read_paper(ctx)
     if not content:
         cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
         return cr

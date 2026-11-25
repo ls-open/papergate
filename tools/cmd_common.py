@@ -17,7 +17,11 @@ TEMPLATE_DIR = _SCRIPT_DIR / "template"
 VERSION_FILE = _SCRIPT_DIR / "VERSION"
 
 sys.path.insert(0, str(TOOLS_DIR))
-from lib_config import find_project_root, is_framework_root as _lib_is_framework_root  # noqa: E402
+from lib_config import (  # noqa: E402
+    _read_config_parser,
+    find_project_root,
+    is_framework_root as _lib_is_framework_root,
+)
 from skill_loader import load_skills, skill_roots  # noqa: E402
 
 
@@ -91,11 +95,9 @@ def _install_hooks(project_path: Path) -> str | None:
     （git 运行钩子时 cwd 为仓库根，见下方实测注释），框架更新钩子即自动生效。
     返回错误信息（成功返回 None）。
     """
-    import configparser
     cfg_path = project_path / ".papergate_config"
     if cfg_path.exists():
-        cfg = configparser.ConfigParser()
-        cfg.read(cfg_path, encoding="utf-8")
+        cfg = _read_config_parser(project_path)
         kit_dir = (project_path / cfg.get("papergate", "path", fallback="../papergate")).resolve()
     elif is_framework_root(project_path):
         # 框架仓库自身没有 .papergate_config（它的提交也要过同一套格式校验）
