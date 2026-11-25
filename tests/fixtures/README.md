@@ -25,7 +25,7 @@ tests/fixtures/
 1. **框架测试**：check 工具的 golden 样本
 2. **流程演示**：展示不同项目形态（写作主项目 / 管线形态）
 3. **AI 实操演练**：在不污染真实项目的前提下，演练全链路：
-   - 笔记读取（note --list/--at/--abstract）
+   - 笔记读取（note list/show/find/full）
    - check 校验（`python3 ../papergate/papergate.py check`）
 
 ## 怎么运行 check

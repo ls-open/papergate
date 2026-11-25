@@ -402,13 +402,14 @@ def test_locate_json_fields(project):
     }
 
 
-# ── 低层兼容模式仍在 ────────────────────────────────────────────────
+# ── 旧低层模式已移除 ────────────────────────────────────────────────
 
-def test_legacy_list_mode_still_works(project):
+def test_legacy_flags_rejected(project):
     note = project / "references" / "notes" / "new_note_2024.md"
-    proc = _run(str(note), "--list", cwd=project)
-    assert proc.returncode == 0, proc.stderr
-    assert "摘要" in proc.stdout or "全文" in proc.stdout
+    for args in ((str(note), "--list"), ("--at", "Method"), ("--abstract",)):
+        proc = _run(*args, cwd=project)
+        assert proc.returncode == 2
+        assert "未知子命令" in proc.stderr
 
 
 def test_flat_points_section_not_duplicated(project):

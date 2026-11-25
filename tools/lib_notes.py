@@ -55,7 +55,7 @@ class Heading(NamedTuple):
     """笔记正文的一个标题节点。
 
     gist 是提取时新写的节摘要（note-guide.md §2.2），兼作导航；
-    **它不是证据**——引用判定仍须回原文（note --at）。
+    **它不是证据**——引用判定仍须回原文（note show / note full）。
     """
 
     level: int
