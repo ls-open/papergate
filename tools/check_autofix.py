@@ -149,34 +149,8 @@ def _fix_frontmatter(content: str, item: dict) -> tuple:
     new_content = "---\n" + new_fm_body + "\n---" + rest
     return (new_content != original, new_content)
 
-def _fix_init_py(ctx) -> bool:
-    """创建 scripts/__init__.py 空文件（包标识文件）。
-
-    Returns: True if created, False if already exists or creation failed.
-    """
-    init_file = ctx.scripts_dir / "__init__.py"
-    if init_file.exists():
-        return False
-    try:
-        init_file.write_text("", encoding="utf-8")
-        return True
-    except OSError:
-        return False
-
 def _fix_references_heading(content: str, item: dict) -> tuple:
-    """删除 paper.md 正文中手动写入的 # References / ## References 标题行。
-
-    参考文献标题由 `%% 参考文献标题` 样式行承担；正文再写 `# References` 会让
-    导出结果出现两个标题、文献列表结构错乱。
-
-    frontmatter 切分走 lib_common.split_frontmatter（与全系统同一份，容错 BOM /
-    CRLF / 收尾 `---` 在 EOF）。裸 `content.find("---", 3)` 不行：遇 BOM 时
-    `startswith("---")` 不成立 → 整篇（含 frontmatter）被当成正文做替换；
-    遇 frontmatter 内含内联 `---`（如 `title: a --- b`）则切在错误位置。
-    prefix 由长度反推（原样带回 frontmatter 与其分隔符），故输出与输入逐字节对齐。
-
-    Returns: (fixed: bool, new_content: str)
-    """
+    """删除 paper.md 正文中手动写入的 # References / ## References 标题行。"""
     _, body = split_frontmatter(content)
     prefix = content[:len(content) - len(body)]
     new_body = re.sub(r"^#{1,2}\s+References\s*$", "", body, flags=re.MULTILINE)
@@ -207,25 +181,6 @@ def _fix_gitattributes(ctx, item: dict) -> bool:
                 f.write(f"\n{line}")
         else:
             ctx.gitattributes.write_text(f"{line}\n", encoding="utf-8")
-        return True
-    except OSError:
-        return False
-
-def _fix_config_py(ctx) -> bool:
-    """创建 scripts/config.py（从 template/scripts/config.py 复制完整模板）。
-
-    单一来源：template/scripts/config.py 是 config.py 的唯一权威模板
-    （data-flow.md 与 --fix 都引用它），避免多份模板漂移。
-
-    Returns: True if created, False if already exists or creation failed.
-    """
-    if ctx.config_py.exists():
-        return False
-    template_file = ctx.papergate_dir / "template" / "scripts" / "config.py"
-    if not template_file.exists():
-        return False
-    try:
-        ctx.config_py.write_text(template_file.read_text(encoding="utf-8"), encoding="utf-8")
         return True
     except OSError:
         return False
@@ -271,8 +226,6 @@ _FIX_HANDLERS = {
     "paper_image_files": ("paper", _fix_image_path),
     "paper_references_heading": ("paper", _fix_references_heading),
     "gitattributes": ("file", lambda ctx, item, target: _fix_gitattributes(ctx, item)),
-    "scripts_structure": ("file", lambda ctx, item, target:
-                          _fix_config_py(ctx) if "config.py" in target else _fix_init_py(ctx)),
     "top_dirs": ("file", lambda ctx, item, target: _fix_mkdir(ctx, target)),
     "submission_manuscript": ("file", lambda ctx, item, target: _fix_mkdir(ctx, target)),
 }

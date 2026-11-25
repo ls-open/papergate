@@ -95,41 +95,15 @@ class TestAggregatePriority(unittest.TestCase):
         self.assertEqual(item["severity"], "major")
 
 class TestFiguresDoubleStage(unittest.TestCase):
-    """图命名/DPI 挂投稿期；paper_image_files（依赖 paper.md）不挂投稿期。"""
+    """图存在性与题注闭环挂投稿期；paper_image_files 不挂投稿期。"""
 
     def test_figures_checks_registered_for_submission(self):
         names = {name for name, (_, stage) in check.CHECK_REGISTRY.items()
                  if "submission" in (stage if isinstance(stage, (tuple, list)) else (stage,))}
-        for k in ("figures_naming", "figure_dpi"):
-            self.assertIn(k, names, f"{k} 漏挂 submission——投稿期不会检查图片问题")
+        for k in ("figure_exists", "figure_references", "table_refs"):
+            self.assertIn(k, names, f"{k} 漏挂 submission——投稿期不会检查图表闭环")
         self.assertNotIn("paper_image_files", names,
-                         "paper_image_files 依赖 write/paper.md，投稿分支不保留源稿，不应挂 submission")
-
-    def test_figures_naming_rename_to_suggestion(self):
-        """命名违规应提供精确 rename_to 建议名（去掉 figN_ 前缀），且保持 confirm。"""
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            ctx = _ctx_for(tmp)
-            ctx.figures_dir.mkdir(parents=True)
-            (ctx.figures_dir / "fig1_sentiment_timeline.png").write_text("", encoding="utf-8")
-            cr = check.check_figures_naming(ctx)
-            self.assertTrue(cr.error_items, "figN_ 前缀必须报错")
-            item = cr.action_items[0]
-            self.assertEqual(item["type"], "confirm", "命名修复不应自动执行")
-            self.assertEqual(item["rename_to"], "sentiment_timeline.png")
-            self.assertEqual(item["priority"], "recommended", "写作期命名违规为建议修")
-
-    def test_figures_naming_submission_required(self):
-        """投稿期命名违规应为 required（阻塞）。"""
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            ctx = _ctx_for(tmp, stage="submission")
-            ctx.figures_dir.mkdir(parents=True)
-            (ctx.figures_dir / "fig1_framework.png").write_text("", encoding="utf-8")
-            cr = check.check_figures_naming(ctx)
-            self.assertTrue(cr.error_items, "figN_ 前缀必须报错")
-            item = cr.action_items[0]
-            self.assertEqual(item["priority"], "required", "投稿期命名违规必须修")
+                         "paper_image_files 不应挂 submission")
 
     def test_figure_exists_missing_writing_error(self):
         """写作期：paper.md 引用不存在的图片应报 error（存在性阻塞，critical → required）。

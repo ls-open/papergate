@@ -118,7 +118,7 @@ class TestCheckEndToEnd(unittest.TestCase):
         names = {c["check_key"] for c in data["checks"]}
         self.assertEqual(len(data["checks"]), _expected_count("writing"))
         # 写作期既含 primary-writing 检查，也含多阶段（writing+citation）检查
-        self.assertIn("word_count", names) # primary writing
+        self.assertIn("paper_md_frontmatter", names) # primary writing
         self.assertIn("bib_duplicate_citekeys", names) # 多阶段
 
     def test_e2e_stage_citation_count(self):

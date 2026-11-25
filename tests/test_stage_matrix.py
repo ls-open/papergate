@@ -15,7 +15,6 @@ from pathlib import Path
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 import check  # noqa: E402
-import check_citation  # noqa: E402
 import check_writing  # noqa: E402
 import check_submission  # noqa: E402
 
@@ -31,33 +30,6 @@ def _err_msgs(cr):
 
 def _warn_msgs(cr):
     return [i["message"] for i in cr.warning_items]
-
-class TestDensityStageFlip(unittest.TestCase):
-    def test_citation_volume_warning_in_writing_error_in_submission(self):
-        """fixture §5 零引用：写作期 warning；投稿期（--stage submission 手动检查）升 error 硬门禁。
-
-        投稿分支无 paper.md 时检查放行（paper.md 缺失统一放行，见 4d3f13b），
-        注册 submission 不挂；硬门禁在 main 分支准备投稿的手动检查场景生效。
-        """
-        tmp = _copy_fixture()
-        try:
-            ctx_w = _ctx_for(tmp)
-            ctx_w.stage = "writing"
-            cr_w = check_citation.check_citation_volume(ctx_w)
-            self.assertTrue(any("§5 引用键数不足" in m for m in _warn_msgs(cr_w)),
-                             "写作期 §5 零引用应为 warning")
-            self.assertFalse(any("§5 引用键数不足" in m for m in _err_msgs(cr_w)),
-                              "写作期 §5 零引用不应阻塞（非 error）")
-
-            ctx_s = _ctx_for(tmp)
-            ctx_s.stage = "submission"
-            cr_s = check_citation.check_citation_volume(ctx_s)
-            self.assertTrue(any("§5 引用键数不足" in m for m in _err_msgs(cr_s)),
-                             "投稿期 §5 零引用应为 error（硬门禁）")
-            self.assertIn("submission", check.CHECK_REGISTRY["citation_volume"][1],
-                          "citation_volume 注册到 submission（投稿前达标检查）")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
 
 class TestTableRefsStageFlip(unittest.TestCase):
     def test_table2_missing_warning_in_writing_error_in_submission(self):
@@ -137,48 +109,11 @@ class TestCslPathStageRouting(unittest.TestCase):
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 
-class TestKeywordsWrapStageRouting(unittest.TestCase):
-    def test_missing_wrap_errors_and_is_submission_only(self):
-        """投稿副本有 keywords YAML 但缺 ::: 包裹：调用即 error；且注册仅限 submission 期。"""
-        tmp = _copy_fixture()
-        try:
-            ms = _ms(tmp)
-            ms.parent.mkdir(parents=True, exist_ok=True)
-            ms.write_text("---\nkeywords: [a, b, c]\n---\n# Title\nBody.\n", encoding="utf-8")
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_header_wrap(ctx)
-            self.assertTrue(any("Keywords" in m for m in _err_msgs(cr)),
-                             "缺 ::: Keywords 包裹在投稿期必须 error")
-            # 路由不变量：header_wrap 仅注册于 submission（写作期不触发）
-            self.assertEqual(check.CHECK_REGISTRY["header_wrap"][1], "submission")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-class TestSubmissionRoutingIncludesWritingChecks(unittest.TestCase):
-    def test_is_submission_period_functions_routed_to_submission(self):
-        """真路由不变量：仍含 is_submission_period 严格分支的检查必须注册到 submission。
-
-        投稿期仍会重跑 paper_references_heading（缺源稿时优雅跳过），
-        其余内容检查已移除严格分支并退出投稿期路由。
-        """
-        routed = dict(check.get_checks_for_stage(["submission"]))
-        for k in ("paper_references_heading",):
-            self.assertIn(
-                k, routed,
-                f"{k} 含 is_submission_period 分支，必须注册到 submission 阶段，"
-                f"否则投稿期不重跑其严格检查",
-            )
-
-    def test_content_checks_absent_from_submission_and_review(self):
-        """反向不变量：依赖 paper.md 的内容检查不挂投稿期（table_refs 例外——单仓库
-        形态源稿始终保留，表格闭环投稿前必须达标）；审查期也不跑写作期检查。"""
         routed_sub = dict(check.get_checks_for_stage(["submission"]))
         for k in ("paper_image_files",
-                  "table_data_closure", "paper_stat_format", "evidence_level"):
+                  "table_data_closure", "paper_forbidden_syntax"):
             self.assertNotIn(k, routed_sub, f"{k} 不应注册到 submission")
         routed = dict(check.get_checks_for_stage(["review"]))
-        self.assertNotIn("citation_volume", routed)
         self.assertNotIn("table_refs", routed)
         self.assertNotIn("paper_image_files", routed)
         self.assertNotIn("table_data_closure", routed)

@@ -133,11 +133,11 @@ class TestPipelineRouting(unittest.TestCase):
 
     def test_submission_has_key_gate_checks(self):
         names = dict(check.get_checks_for_stage(["submission"]))
-        for k in ("csl_path", "header_wrap", "submission_tag",
+        for k in ("csl_path", "export_freshness",
                   "submission_manuscript", "table_refs"):
             assert k in names, f"--stage submission 应含 {k}"
         for k in ("paper_image_files", "table_data_closure",
-                  "paper_stat_format", "evidence_level"):
+                  "paper_forbidden_syntax"):
             assert k not in names, f"内容检查 {k} 不应挂投稿期"
 
 class TestWritingDetection(unittest.TestCase):
@@ -211,7 +211,7 @@ class TestSubmissionDetection(unittest.TestCase):
         try:
             _setup(tmp, with_tag=True)
             _, data = _run(tmp, ["submission"])
-            for k in ("csl_path", "header_wrap", "submission_tag",
+            for k in ("csl_path", "export_freshness",
                       "submission_manuscript"):
                 assert _errs(data, k) == [], f"{k} 在合规结构下应无错"
         finally:
@@ -228,20 +228,6 @@ class TestSubmissionDetection(unittest.TestCase):
             _, data = _run(tmp, ["submission"])
             assert _errs(data, "csl_path"), \
                 "绝对 csl 路径必须被 csl_path 抓到"
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_missing_keywords_block_flagged(self):
-        tmp = Path(tempfile.mkdtemp(prefix="pk_e2e_sb_"))
-        try:
-            _setup(tmp)
-            # 单源后交付稿就是源稿：删掉关键词样式行，导出件里这段就不见了。
-            src = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
-            _set(tmp, "write/paper.md",
-                 src.replace("%% Keywords sample; simulation; papergate\n\n", ""))
-            _, data = _run(tmp, ["submission"])
-            assert _errs(data, "header_wrap"), \
-                "缺 `%% Keywords` 样式行必须被 header_wrap 抓到"
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -308,15 +294,13 @@ class TestReviewGate(unittest.TestCase):
             _setup(tmp, with_tag=True)
             subprocess.run(["git", "checkout", "-q", "-f", "main"],
                            cwd=str(tmp), check=True, capture_output=True)
-            # pristine 带投稿历史 + revisions/ + export/ → 会判修订期或投稿期；
-            # 移除修订痕迹和投稿包痕迹，仅保留 sessions/ 使自动检测命中审查期
+            # 移除修订痕迹和投稿包痕迹，通过 [project] stage = review 进入审查期
             shutil.rmtree(tmp / "review" / "revisions", ignore_errors=True)
             shutil.rmtree(tmp / "export", ignore_errors=True)
-            # 先改稿、后建会话：审查期判据现在要求「会话晚于稿件」，
-            # 审后改稿会被正确判回写作期
+            cfg = tmp / ".papergate_config"
+            cfg.write_text(cfg.read_text(encoding="utf-8").replace("[project]", "[project]\nstage = review", 1), encoding="utf-8")
             body = (tmp / "write" / "paper.md").read_text(encoding="utf-8")
             _set(tmp, "write/paper.md", body.split("---", 2)[-1].lstrip())
-            (tmp / "review" / "sessions" / "R1_20260813_1200").mkdir(parents=True, exist_ok=True)
             res, _ = self._run_auto(tmp)
             assert res.returncode != 0, "审查期自动模式仍须被写作格式门禁阻断"
             assert "审查准入未通过" in res.stdout + res.stderr, \
@@ -343,7 +327,7 @@ class TestPipelineEndToEndGreen(unittest.TestCase):
                 "无审查技能时应明确显示未启用"
             # 投稿：关键检查全过
             _, sdata = _run(tmp, ["submission"])
-            for k in ("csl_path", "header_wrap", "submission_tag"):
+            for k in ("csl_path", "export_freshness", "submission_manuscript"):
                 assert _errs(sdata, k) == [], f"投稿期 {k} 应无错"
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

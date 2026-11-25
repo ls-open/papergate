@@ -8,7 +8,6 @@ pandoc 依赖检查通过 mock shutil.which 实现 GOOD/BAD（CI 环境 pandoc �
 import os
 import pytest
 import shutil as _shutil
-import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -16,145 +15,9 @@ from unittest import mock
 _PAPERGATE = Path(__file__).resolve().parent.parent
 import check_submission # noqa: E402
 
-from _support import copy_fixture as _copy_fixture, ctx_for as _ctx_for, git_init as _git_init  # noqa: E402
+from _support import copy_fixture as _copy_fixture, ctx_for as _ctx_for  # noqa: E402
 
 pytestmark = pytest.mark.stage_submission
-
-class TestSubmissionTag(unittest.TestCase):
-    """投稿标签状态：**当前目标**的投稿包就绪但未打对应标签 → 投稿动作未完成。"""
-
-    def _commit_all(self, tmp: Path):
-        (tmp / "dummy.txt").write_text("x", encoding="utf-8")
-        subprocess.run(["git", "add", "-A"], cwd=str(tmp), check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-q", "-m", "写作/新增：初稿"],
-                       cwd=str(tmp), check=True, capture_output=True)
-
-    def test_untagged_new_target_flagged_despite_old_tag(self):
-        """改投新期刊后，旧刊标签仍在 —— 但新目标的包没打标签，必须报出来。
-
-        回归护栏：原实现是"项目里有没有任何 -submitted 标签"，曾投过 A 刊就永远放行，
-        改投 B 刊的包可静默漏标（实测踩过：某轮的投稿包始终无标签，check 全程不吭声）。
-        """
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_all(tmp)
-            # 旧目标已归档；当前投稿包是 sage-open（fixture 自带）——两者不同
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-apjml-submitted"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_submission_tag(ctx)
-            self.assertTrue(cr.error_items, "当前目标的包无标签必须报错（旧刊标签不得顶替）")
-            self.assertTrue(any("sage-open" in e["message"] for e in cr.error_items),
-                            f"错误应点名当前目标: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_matching_revised_tag_counts_as_archived(self):
-        """同目标的修订标签也算该目标已归档（`revised-R<n>` 后缀）。"""
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_all(tmp)
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.1-sage-open-revised-R1"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_submission_tag(ctx)
-            self.assertEqual(cr.error_items, [], f"同目标修订标签应算已归档: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_multiple_targets_without_active_checks_each_target(self):
-        """多包并存本身合法：未指定 active 时逐个核对目标标签，不再要求「只留一份」。"""
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_all(tmp)
-            other = tmp / "export" / "old-journal"
-            other.mkdir(parents=True, exist_ok=True)
-            (other / "body.docx").write_text("x", encoding="utf-8")
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_submission_tag(ctx)
-            self.assertTrue(any("old-journal" in e["message"] for e in cr.error_items),
-                            f"未打标签的目标应报 error 并点名: {cr.error_items}")
-            self.assertFalse(any("只应保留" in w["message"] for w in cr.warning_items),
-                             f"多包并存不应再按旧单包假设告警: {cr.warning_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_multiple_targets_with_active_only_checks_active(self):
-        """配置 active 后只核对当前目标，已退役目标未打标签也不点名。"""
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_all(tmp)
-            other = tmp / "export" / "old-journal"
-            other.mkdir(parents=True, exist_ok=True)
-            (other / "body.docx").write_text("x", encoding="utf-8")
-            cfg = tmp / ".papergate_config"
-            cfg.write_text(cfg.read_text(encoding="utf-8")
-                           + "\n[submission]\nactive = sage-open\n",
-                           encoding="utf-8")
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_submission_tag(ctx)
-            self.assertEqual(cr.error_items, [],
-                             f"active 目标已打标签，不应再检查其他包: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_good_submitted_tag_passes(self):
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            (tmp / "dummy.txt").write_text("x", encoding="utf-8")
-            subprocess.run(["git", "add", "-A"], cwd=str(tmp), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-q", "-m", "写作/新增：初稿"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_submission_tag(ctx)
-            self.assertEqual(cr.error_items, [], f"已打投稿标签不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_missing_tag_fails(self):
-        # 投稿包就绪（fixture 的 export 包内有 docx）但无 -submitted 标签 → error
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            (tmp / "dummy.txt").write_text("x", encoding="utf-8")
-            subprocess.run(["git", "add", "-A"], cwd=str(tmp), check=True, capture_output=True)
-            subprocess.run(["git", "commit", "-q", "-m", "写作/新增：初稿"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            cr = check_submission.check_submission_tag(ctx)
-            self.assertTrue(cr.error_items, "投稿包就绪未打标签必须报错")
-            self.assertTrue(any("标签" in e["message"] for e in cr.error_items))
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_git_missing_fails(self):
-        # run_git 仅在 git 二进制缺失（异常）时返回 None → git 执行失败 error
-        tmp = _copy_fixture()
-        try:
-            ctx = _ctx_for(tmp)
-            ctx.stage = "submission"
-            with mock.patch.object(check_submission, "project_tags", return_value=[]):
-                cr = check_submission.check_submission_tag(ctx)
-            self.assertTrue(cr.error_items, "投稿包就绪但标签缺失必须报错")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
 
 class TestExportDir(unittest.TestCase):
     def test_good_export_dir_exists(self):
@@ -632,76 +495,6 @@ class TestExportFreshness(unittest.TestCase):
             _shutil.rmtree(tmp, ignore_errors=True)
 
 
-class TestGitTagNaming(unittest.TestCase):
-    """标签命名规范：只检查本项目前缀标签，格式 <项目名>-v<主>.<次>-<目标>-<动作>。"""
-
-    def _commit_dummy(self, tmp):
-        (tmp / "dummy.txt").write_text("x", encoding="utf-8")
-        subprocess.run(["git", "add", "-A"], cwd=str(tmp), check=True, capture_output=True)
-        subprocess.run(["git", "commit", "-q", "-m", "写作/新增：初稿"],
-                       cwd=str(tmp), check=True, capture_output=True)
-
-    def test_good_no_tags(self):
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            ctx = _ctx_for(tmp)
-            cr = check_submission.check_git_tag_naming(ctx)
-            self.assertEqual(cr.error_items, [], f"无 tag 不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_good_valid_submitted_tag(self):
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_dummy(tmp)
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-sage-open-submitted"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            cr = check_submission.check_git_tag_naming(ctx)
-            self.assertEqual(cr.error_items, [], f"合法 submitted tag 不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_invalid_tag_fails(self):
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_dummy(tmp)
-            subprocess.run(["git", "tag", f"{tmp.name}-v1.0-invalid"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            cr = check_submission.check_git_tag_naming(ctx)
-            self.assertTrue(cr.error_items, "非法 tag 命名必须报错（项目前缀但不符合格式）")
-            self.assertTrue(any("不符合统一格式" in e["message"] for e in cr.error_items))
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_non_git_repo_is_unverifiable_not_pass(self):
-        """非 git 目录下 `git tag` 返回 128、stdout 为空：必须声明无法判定。"""
-        tmp = _copy_fixture()  # 不 git init
-        try:
-            cr = check_submission.check_git_tag_naming(_ctx_for(tmp))
-            self.assertEqual(cr.error_items, [], "判不了不是「有问题」，不应阻塞")
-            self.assertTrue(cr.unverifiable, "非 git 目录必须显式声明无法判定")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_other_project_tags_ignored(self):
-        # 单仓库全局命名空间：其他项目前缀的标签不属本项目，不校验不报错
-        tmp = _copy_fixture()
-        try:
-            _git_init(tmp)
-            self._commit_dummy(tmp)
-            subprocess.run(["git", "tag", "other-project-v1.0-sage-open-submitted"],
-                           cwd=str(tmp), check=True, capture_output=True)
-            ctx = _ctx_for(tmp)
-            cr = check_submission.check_git_tag_naming(ctx)
-            self.assertEqual(cr.error_items, [], f"他项目标签不应报错: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
 class TestSubmissionPeriodGate(unittest.TestCase):
     """G3 门控：非投稿期（basic 阶段 / --all 无投稿痕迹）投稿期检查静默跳过。
 
@@ -713,7 +506,7 @@ class TestSubmissionPeriodGate(unittest.TestCase):
         tmp = _copy_fixture()
         try:
             ctx = _ctx_for(tmp)  # stage="basic"（自动检测写作/审查期）
-            cr = check_submission.check_submission_tag(ctx)
+            cr = check_submission.check_submission_manuscript(ctx)
             self.assertEqual(cr.error_items, [], f"非投稿期不应 error: {cr.error_items}")
             self.assertEqual(cr.warning_items, [], f"非投稿期应静默跳过: {cr.warning_items}")
         finally:
@@ -737,163 +530,13 @@ class TestSubmissionPeriodGate(unittest.TestCase):
         # 门控的另一面：--all 下项目有投稿痕迹（export 产物存在）→ 投稿期检查照常运行
         tmp = _copy_fixture()
         try:
+            (tmp / "write" / "paper.md").unlink()
             ctx = _ctx_for(tmp)
             ctx.stage = "all"
-            cr = check_submission.check_submission_tag(ctx)
-            # fixture 自带投稿包但未打标签 → 检查运行并报"未打标签"（证明门控放行）
+            cr = check_submission.check_submission_manuscript(ctx)
+            # fixture 自带投稿包但缺源稿 → 检查运行并报错（证明门控放行）
             self.assertTrue(cr.error_items,
-                            f"投稿痕迹项目在 --all 下应运行（未打标签应报错）: {cr.error_items}")
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-class TestBlockSeparation(unittest.TestCase):
-    """块级标记与正文的空行分隔（写作期 warning / 投稿期 error）。
-
-    标记紧贴正文时 Quarto 会把它们并进相邻段落：标题被吞成正文、围栏块与表格整块
-    退化成字面文本（逐例实测，判据表见 lib_common.block_marker_issues）。
-    源稿始终扫；投稿副本只在投稿期扫。
-    """
-
-    BAD_PAPER = """---
-title: "测试公式紧接段"
-author: "Test"
-date: "2026"
----
-
-# Test
-
-## Methods
-
-前文段紧接公式（无空行）。
-$$
-Y = \\beta_0 + \\beta_1 X + \\epsilon
-$$ {#eq-test}
-后文段紧接公式结束（也无空行）。
-"""
-
-    GOOD_PAPER = """---
-title: "测试公式空行分隔"
-author: "Test"
-date: "2026"
----
-
-# Test
-
-## Methods
-
-前文段与公式间有空行。
-
-$$
-Y = \\beta_0 + \\beta_1 X + \\epsilon
-$$ {#eq-test}
-
-后文段与公式结束也间有空行。
-"""
-
-    def _run(self, paper_content: str, stage: str = "submission"):
-        tmp = _copy_fixture()
-        try:
-            paper_md = tmp / "write" / "paper.md"
-            paper_md.write_text(paper_content, encoding="utf-8")
-            ctx = _ctx_for(tmp)
-            ctx.stage = stage
-            return check_submission.check_block_separation(ctx)
-        finally:
-            _shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_bad_formula_no_separation_errors_at_submission(self):
-        """BAD + 投稿期：报 error（硬门禁）——公式与正文被吞进同一段，导出后正文丢失。"""
-        cr = self._run(self.BAD_PAPER)
-        self.assertTrue(cr.error_items, f"投稿期应报 error: {cr.warning_items}")
-        self.assertTrue(all(e["severity"] == "major" for e in cr.error_items))
-        msg = " ".join(i.get("message", "") for i in cr.error_items)
-        self.assertIn("没隔开", msg, f"error 应明确块级标记与正文没隔开: {msg}")
-
-    def test_good_formula_with_separation_passes(self):
-        """GOOD：公式前后均有空行 → 通过。"""
-        cr = self._run(self.GOOD_PAPER)
-        issues = cr.error_items + cr.warning_items
-        self.assertEqual(issues, [],
-                         f"公式前后有空行不应报错: {issues}")
-
-    def test_single_line_equation_bad_and_good(self):
-        """单行公式：紧接段报 warning，空行分隔则通过。"""
-        bad_single = """---
-title: "Single Bad"
----
-前文文本
-$$ Y = \\beta X $$ {#eq-single}
-后文文本
-"""
-        cr = self._run(bad_single)
-        issues = cr.error_items + cr.warning_items
-        self.assertTrue(issues, "单行公式无空行应报 warning")
-        self.assertTrue(any("无空行" in i.get("message", "") for i in issues))
-
-        good_single = """---
-title: "Single Good"
----
-前文文本
-
-$$ Y = \\beta X $$ {#eq-single}
-
-后文文本
-"""
-        cr_good = self._run(good_single)
-        self.assertEqual(cr_good.error_items + cr_good.warning_items, [], "单行公式有空行应通过")
-
-    def test_code_fence_equation_ignored(self):
-        """代码块内的 $$ 不应误判为公式。"""
-        paper_with_code = """---
-title: "Code Fence"
----
-前文文本
-```markdown
-$$
-y = x
-$$
-```
-后文文本
-"""
-        cr = self._run(paper_with_code)
-        self.assertEqual(cr.error_items + cr.warning_items, [], "代码块内的 $$ 不应报公式空行问题")
-
-    def test_inline_mixed_equation_warns(self):
-        """行内文字与 $$ 混排未独立成行应报 warning。"""
-        mixed_paper = """---
-title: "Mixed"
----
-这是一段说明文字 $$ Y = X $$ 紧接着说明。
-"""
-        cr = self._run(mixed_paper)
-        issues = cr.error_items + cr.warning_items
-        self.assertTrue(issues, "行内文字混排 $$ 应报 warning")
-        self.assertTrue(any("未独立成行" in i.get("message", "") for i in issues))
-
-    def test_writing_stage_reports_as_warning(self):
-        """写作期同样检查源稿，但只提示（warning）——不打断行文，投稿期才硬门禁。
-
-        规则判的是 Markdown 写法，写作期即可发现，补空行是零成本修复。
-        """
-        cr = self._run(self.BAD_PAPER, stage="writing")
-        self.assertEqual(cr.error_items, [], "写作期不应阻断")
-        self.assertTrue(cr.warning_items, "写作期应提示")
-        self.assertTrue(all(w["severity"] == "minor" for w in cr.warning_items))
-        self.assertEqual(cr.ok, cr.total, "warning 不阻塞，应计入通过（ok 口径）")
-
-    def test_writing_stage_does_not_scan_submission_copy(self):
-        """写作期不扫投稿副本：那时副本多为陈旧导出稿，报出来只会误导。"""
-        tmp = _copy_fixture()
-        try:
-            (tmp / "write" / "paper.md").write_text(self.GOOD_PAPER, encoding="utf-8")
-            export = tmp / "export" / "apjml"
-            export.mkdir(parents=True, exist_ok=True)
-            (export / "submission_manuscript.md").write_text(self.BAD_PAPER, encoding="utf-8")
-            ctx = _ctx_for(tmp)
-            ctx.stage = "writing"
-            cr = check_submission.check_block_separation(ctx)
-            self.assertEqual(cr.error_items + cr.warning_items, [],
-                             f"写作期不应扫投稿副本: {cr.warning_items}")
+                            f"投稿痕迹项目在 --all 下应运行: {cr.error_items}")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
 

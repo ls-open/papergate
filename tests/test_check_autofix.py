@@ -105,39 +105,6 @@ def test_autofix_gitattributes_exact_line_match():
         assert "*.png binary" in content
 
 
-def test_autofix_scripts_init_py_uses_ctx():
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        ctx = _ctx_for(tmp)
-        ctx.scripts_dir.mkdir(parents=True)
-        items = [{
-            "type": "auto", "check_key": "scripts_structure",
-            "check_name": "脚本包标识", "target": "scripts/__init__.py",
-            "instruction": "创建 scripts/__init__.py",
-        }]
-        result = _run_autofix(ctx, items)
-        assert result["failed"] == 0
-        assert result["fixed"] == 1
-        assert (ctx.scripts_dir / "__init__.py").exists()
-
-
-def test_autofix_config_py_uses_ctx():
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        ctx = _ctx_for(tmp)
-        ctx.scripts_dir.mkdir(parents=True)
-        items = [{
-            "type": "auto", "check_key": "scripts_structure",
-            "check_name": "配置骨架", "target": "scripts/config.py",
-            "instruction": "创建 scripts/config.py",
-        }]
-        result = _run_autofix(ctx, items)
-        assert result["failed"] == 0
-        assert result["fixed"] == 1
-        content = ctx.config_py.read_text(encoding="utf-8")
-        assert "PROJECT_ROOT" in content
-
-
 def test_autofix_mkdir_results_and_export():
     """目录自动修复用**真实 check 产出**的 action_items 驱动，不用手造 target。
 

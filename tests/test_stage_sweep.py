@@ -20,25 +20,20 @@ class TestStageRouting(unittest.TestCase):
         return {name for name, _ in check.get_checks_for_stage(stage)}
 
     def test_submission_includes_writing_shared_checks(self):
-        """投稿期只含格式适配/投稿专属检查，不重跑依赖 write/paper.md 的内容检查。
-
-        table_refs 例外（2026-08-16 起）：单仓库形态源稿始终保留，表格引用闭环
-        投稿前必须达标（写作期 warning、投稿期 error 的阶段翻转）。
-        """
+        """投稿期只含交付/闭环与投稿专属检查，不重跑通用正文字段/格式检查。"""
         names = self._names("submission")
         for k in ("csl_path", "paper_references_heading",
-                  "figures_naming", "figure_dpi", "table_refs"):
+                  "figure_exists", "figure_references", "table_refs"):
             self.assertIn(
                 k, names,
-                f"投稿期必须含共享写作检查 {k}（漏挂 submission 会令投稿期更松）",
+                f"投稿期必须含共享检查 {k}（漏挂 submission 会令投稿期更松）",
             )
-        for k in ("paper_image_files",
-                  "table_data_closure", "paper_stat_format", "evidence_level"):
+        for k in ("paper_image_files", "table_data_closure", "paper_forbidden_syntax"):
             self.assertNotIn(
                 k, names,
                 f"内容检查 {k} 不应挂 submission（超出投稿期职责）",
             )
-        self.assertIn("header_wrap", names, "投稿期必须含 header_wrap（投稿期专属路由）")
+        self.assertIn("export_freshness", names, "投稿期必须含 export_freshness")
 
     def test_submission_excludes_review_checks(self):
         """审查能力已移出核心：投稿期不再包含内置审查检查。"""
@@ -54,19 +49,20 @@ class TestStageRouting(unittest.TestCase):
         # 标题层级仍是写作/审查共享的确定性检查
         self.assertIn("paper_title_hierarchy", names,
                       "审查期必须含 paper_title_hierarchy（多阶段共享检查）")
-        for k in ("citation_volume", "table_refs", "header_wrap"):
+        for k in ("table_refs", "export_freshness"):
             self.assertNotIn(k, names, f"审查期不应含 {k}（非审查期路由）")
 
     def test_writing_includes_shared_checks(self):
-        """写作期必须含与投稿期共享的 3 项（反向确认共享归属双向成立）。"""
+        """写作期必须含与投稿期共享的检查（反向确认共享归属双向成立）。"""
         names = self._names("writing")
-        for k in ("citation_volume", "table_refs", "csl_path"):
+        for k in ("figure_references", "table_refs", "csl_path"):
             self.assertIn(k, names, f"写作期必须含 {k}")
 
-    def test_citation_includes_density(self):
-        """引用期必须含 citation_volume（多阶段归属）。"""
+    def test_citation_includes_notes(self):
+        """引用期必须含 bib 双向闭合与笔记底线（多阶段归属）。"""
         names = self._names("citation")
-        self.assertIn("citation_volume", names, "引用期必须含 citation_volume")
+        for k in ("citation_bidirectional", "notes_frontmatter", "notes_bib_closure"):
+            self.assertIn(k, names, f"引用期必须含 {k}")
 
     def test_is_submission_functions_registered_for_submission(self):
         """回归守护：函数含 is_submission_period 严格分支 ⇔ 注册表挂 submission。

@@ -50,36 +50,6 @@ class TestBibGitTrackedNegative(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-class TestWordCountNegative(unittest.TestCase):
-    """word_count：正文远低于下限区间 → major。"""
-
-    def test_tiny_body_flagged(self):
-        tmp = _copy_fixture()
-        try:
-            (tmp / "write" / "paper.md").write_text(
-                "# 1. Intro\n\nToo short.\n", encoding="utf-8")
-            cr = check.check_word_count(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "远低于字数下限的短文必须报错")
-            self.assertTrue(any("词" in e["message"] for e in cr.error_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-class TestAbstractFormatNegative(unittest.TestCase):
-    """abstract_format：非早期草稿（≥2000 词）却缺 YAML abstract → major。"""
-
-    def test_missing_abstract_flagged(self):
-        tmp = _copy_fixture()
-        try:
-            body = ("word " * 12 + "\n") * 200  # ≈2400 词，规避早期草稿降级
-            (tmp / "write" / "paper.md").write_text(
-                "# 1. Introduction\n\n" + body + "\n# 2. Method\n\n" + body + "\n",
-                encoding="utf-8")
-            cr = check.check_abstract_format(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "非早期草稿缺 YAML abstract 必须报错")
-            self.assertTrue(any("Abstract" in e["message"] for e in cr.error_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
 class TestWriteDirCleanNegative(unittest.TestCase):
     """write_dir_clean：write/ 下非预期 .md → 告警。"""
 
@@ -90,66 +60,6 @@ class TestWriteDirCleanNegative(unittest.TestCase):
             cr = check.check_write_dir_clean(_ctx_for(tmp))
             self.assertTrue(cr.warning_items, "write/ 下非预期 .md 必须告警")
             self.assertTrue(any("old_draft.md" in w["message"] for w in cr.warning_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-class TestDataFlowNegative(unittest.TestCase):
-    """data_flow：scripts/config.py 存在但数据目录缺失 → 告警（写作期 minor）。"""
-
-    def test_missing_data_dirs_flagged(self):
-        tmp = _copy_fixture()
-        try:
-            (tmp / "scripts").mkdir(parents=True, exist_ok=True)
-            (tmp / "scripts" / "config.py").write_text("# config\n", encoding="utf-8")
-            cr = check.check_data_flow(_ctx_for(tmp))
-            self.assertTrue(cr.warning_items, "数据目录缺失必须告警")
-            self.assertTrue(any("data/" in w["message"] for w in cr.warning_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-class TestScriptsNamingNegative(unittest.TestCase):
-    """scripts_structure：无角色前缀的脚本名 → error。"""
-
-    def test_bad_script_name_flagged(self):
-        tmp = _copy_fixture()
-        try:
-            (tmp / "scripts").mkdir(parents=True, exist_ok=True)
-            (tmp / "scripts" / "foo.py").write_text("# bad\n", encoding="utf-8")
-            cr = check.check_scripts_structure(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "无角色前缀的脚本名必须报错")
-            self.assertTrue(any("foo.py" in e["message"] for e in cr.error_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-class TestScriptsInitPyNegative(unittest.TestCase):
-    """scripts_structure：管线脚本存在但缺 __init__.py → error。"""
-
-    def test_missing_init_py_flagged(self):
-        tmp = _copy_fixture()
-        try:
-            (tmp / "scripts").mkdir(parents=True, exist_ok=True)
-            (tmp / "scripts" / "analyze_x.py").write_text(
-                "def main():\n    pass\n\nif __name__ == '__main__':\n    main()\n",
-                encoding="utf-8")
-            cr = check.check_scripts_structure(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "scripts/ 缺 __init__.py 必须报错")
-            self.assertTrue(any("__init__.py" in e["message"] for e in cr.error_items))
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-class TestScriptsMainGuardNegative(unittest.TestCase):
-    """scripts_structure：管线脚本缺 main()/__main__ 守卫 → error。"""
-
-    def test_missing_main_guard_flagged(self):
-        tmp = _copy_fixture()
-        try:
-            (tmp / "scripts").mkdir(parents=True, exist_ok=True)
-            # 合法命名但不含 main()/守卫
-            (tmp / "scripts" / "collect_x.py").write_text(
-                "def helper():\n    return 1\n", encoding="utf-8")
-            cr = check.check_scripts_structure(_ctx_for(tmp))
-            self.assertTrue(cr.error_items, "缺 main()/__main__ 守卫的管线脚本必须报错")
-            self.assertTrue(any("collect_x.py" in e["message"] for e in cr.error_items))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

@@ -81,14 +81,15 @@ def test_one_written_char_leaves_prepare_stage():
         shutil.rmtree(root, ignore_errors=True)
 
 
-def test_review_session_beats_prepare_stage():
-    """有审查会话就不是准备期：进展证据优先于「正文为空」。"""
+def test_explicit_review_stage_beats_prepare_stage():
+    """显式配置 `[project] stage = review` 优先于「正文为空」的准备期判定。"""
     root = _project(None)
     try:
-        session = root / "review" / "sessions" / "R1_review_20260101"
-        session.mkdir(parents=True)
-        (session / "note.md").write_text("# 审查\n", encoding="utf-8")
-        assert detect_status(root)["stage"] == "审查期"
+        (root / ".papergate_config").write_text(
+            "[project]\nname = demo\nstage = review\n", encoding="utf-8")
+        st = detect_status(root)
+        assert st["stage"] == "审查期"
+        assert st["stage_source"] == "config"
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -137,19 +138,3 @@ def test_declared_stage_overrides_inference(tmp_path):
     st = detect_status(root)
     assert st["stage"] == "修订期"
     assert st["stage_source"] == "config"
-
-
-def test_review_stage_requires_session_newer_than_paper(tmp_path):
-    """审查后改过稿 → 回写作期，不再把历史会话当成「现在在审」。"""
-    import os
-    from lib_config import detect_status
-    root = tmp_path / "p"
-    (root / "write").mkdir(parents=True)
-    paper = root / "write" / "paper.md"
-    paper.write_text("# 1. Introduction\n\n正文。\n", encoding="utf-8")
-    sess = root / "review" / "sessions" / "R1_review_20260101"
-    sess.mkdir(parents=True)
-    os.utime(sess, (1_000_000, 1_000_000))
-    os.utime(paper, (2_000_000, 2_000_000))
-    st = detect_status(root)
-    assert st["substage"] == "post_review_revision", st

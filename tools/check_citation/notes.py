@@ -9,13 +9,10 @@ from check_shared import (
 )
 from lib_common import (
     CITEKEY_PATTERN,
-    build_evidence_inventory,
-    build_notes_index,
     normalize_title,
     load_frontmatter,
     parse_bib_entries,
     parse_bib_full,
-    parse_bib_with_abstracts,
     parse_paper_citations,
     read_file,
     split_frontmatter,
@@ -196,125 +193,6 @@ def check_notes_bib_closure(ctx, bib_keys: set | None = None) -> CheckResult:
             cr.add(in_bib, {"file": pdf_file.name, "citekey": citekey_from_name, "in_bib": in_bib},
                    error=f"{pdf_file.name} 的 citekey `{citekey_from_name}` 不在 references.bib 中（孤儿 PDF）" if not in_bib else None,
                    severity="major" if not in_bib else None)
-    return cr
-
-#: 文献体量统计的可判定下限：bib 中带 year / language 字段的引用占比低于此值即
-#: 不予判定（走 add_unverifiable）。Zotero 导出的条目通常带这两项，但手工录入 /
-#: 网页条目常缺 language——缺字段不等于"没有外文文献"，虚报不达标比不报更糟。
-def check_evidence_level(ctx, bib_abstracts: dict | None = None, notes_index: dict | None = None) -> CheckResult:
-    """证据可用性预统计（被引口径 full/partial/none）
-
-    判定规则（唯一实现在 `lib_common.determine_evidence_level`）：
-      新模型（一份笔记 + 可选节）：
-        full    任一条摘录 locator 为 p.N / p.N-M / URL / pdf；或有 `## 全文`
-        partial 摘录只有 abstract 定位；无摘录但有 `## 要点`；无笔记但有 bib abstract
-        none    只有标题/空的笔记；或既无笔记也无 bib abstract
-      旧格式兼容（迁移期）：带 `note_type` 的笔记仍按 source_kind/generated_by 判。
-
-    只统计 paper.md 实际引用的条目（与审查前置步骤的被引 none 口径一致）；
-    未引用条目由 check_citation_bidirectional 另行提示，不计入证据缺口。
-
-    **不再按笔记覆盖率硬卡阈值**（摘要够支撑就可以不建摘录，覆盖率不是证据力）。
-    改为列出「有笔记但被引且无摘录」的条目：等级仍按要点/全文判（全文=full），
-    但缺可定位摘录会让审计无法直接回查原文。给一条聚合 warning，不据此判通过/不通过。
-
-    两种"没得统计"的情形必须分开记（见 README §三）：
-      · paper.md 尚未创建 → 「首次创建前正常」（与同域 check_citation_bidirectional /
-        check_citation_volume 同一说法），记 add(True) 带 note；
-      · paper.md 已存在但正文无任何 @citekey → 该判而判不了（full/partial/none 与
-        笔记覆盖率均无统计对象），记 add_unverifiable，不得记成全 0 的"通过"。
-    """
-    cr = CheckResult("证据可用性预统计（full/partial/none）")
-    bib_content = read_file(ctx.bib_file)
-    if not bib_content:
-        cr.add(False, error="references.bib 不存在")
-        return cr
-
-    if bib_abstracts is None:
-        bib_abstracts = parse_bib_with_abstracts(bib_content)
-    if notes_index is None:
-        notes_index = build_notes_index(ctx.notes_dir, ctx.root_dir)
-
-    paper_content = read_paper(ctx)
-    if not paper_content:
-        cr.add(True, detail={"note": "write/paper.md 不存在（首次创建前正常）"})
-        return cr
-    paper_cites = parse_paper_citations(paper_content)
-    if not paper_cites:
-        # 正文一个 @citekey 都没有：被引条目的证据等级与笔记覆盖率都无从统计。
-        # 这既非"证据齐备"也非"证据缺口"，是全 0 的"通过"最容易掩盖的静默失效。
-        cr.add_unverifiable(
-            {"total": 0, "full": 0, "partial": 0, "none": 0, "none_items": [],
-             "total_cited": 0, "with_notes": 0, "without_notes": 0, "coverage_pct": 0.0},
-            reason="证据可用性无法判定：write/paper.md 已存在但正文未检测到任何 @citekey 引用，"
-                   "full/partial/none 分级与笔记覆盖率均无统计对象。"
-                   "待正文写入引用（或论文确为无引用的非研究型文稿）后重跑")
-        return cr
-    bib_entries = [
-        {"citekey": k, "has_abstract": v}
-        for k, v in bib_abstracts.items()
-        if k in paper_cites
-    ]
-    inventory = build_evidence_inventory(bib_entries, notes_index)
-
-    # ── 笔记与摘录分布（仅统计，不用覆盖率卡门禁） ──
-    bib_keys = set(bib_abstracts)
-    valid_cites = paper_cites & bib_keys
-    with_notes = [k for k in sorted(valid_cites) if k in notes_index]
-    without_notes = [k for k in sorted(valid_cites) if k not in notes_index]
-    notes_without_excerpt = [k for k in with_notes
-                             if not notes_index[k].get("excerpts")]
-    coverage = len(with_notes) / len(valid_cites) if valid_cites else 0
-
-    cr.add(True, detail={
-        "total": inventory["total_citekeys"],
-        "full": inventory["by_level"]["full"],
-        "partial": inventory["by_level"]["partial"],
-        "none": inventory["by_level"]["none"],
-        "none_items": inventory["none_items"],
-        "total_cited": len(valid_cites),
-        "with_notes": len(with_notes),
-        "without_notes": len(without_notes),
-        "notes_without_excerpt": notes_without_excerpt,
-        "coverage_pct": round(coverage * 100, 1),
-        "missing_notes": without_notes,
-    })
-
-    for citekey in inventory["none_items"]:
-        cr.add(True, warning=f"证据缺口（none）: `{citekey}` 无笔记且 bib 无 abstract")
-
-    if inventory["total_citekeys"] > 0 and inventory["by_level"]["none"] > 0:
-        # 与引用标准对齐（citation-standards.md：被引 none > 0 → 暂停审查交用户决策）：
-        # 写作期给 warning 提醒；审查门禁（严格语境）升为 error，
-        # 防带着证据缺口进审计。审查门禁运行时 ctx.stage 是含 "review" 的 list。
-        n_none = inventory["by_level"]["none"]
-        n_pct = n_none / inventory["total_citekeys"] * 100
-        # 证据缺口是确定性事实，但"有缺口就不能进入审查"是政策，不是事实：
-        # 作者可能已按 PDF 逐句核过。审查期只加重提示，不阻塞——引文审计在
-        # none > 0 时暂停由审查协议自己判，不靠这条检查替它做决定。
-        strict = isinstance(ctx.stage, list) and "review" in ctx.stage
-        if strict:
-            cr.add(True, warning=(f"被引条目存在 {n_none} 个证据缺口（none 级，占 {n_pct:.0f}%）"
-                                  "——进入引文审计前建议补齐笔记或 abstract，或确认已按 PDF 人工核过"),
-                   severity="major")
-        else:
-            cr.add(True, warning=f"被引条目存在 {n_none} 个证据缺口（none 级，占 {n_pct:.0f}%）。AI 应提醒用户补齐笔记或 abstract，或删除无证据引用；引文审计会在 none > 0 时暂停")
-    # 不再单列「none 占比 > 20%」分支：none > 0 已在上面按占比报出（占比为 0
-    # 时该分支永不成立），另设阈值只会对同一事实报两次；且引文审计的准入规则
-    # 本就是 none > 0 暂停，20% 无独立语义。
-
-    # ── 「有笔记但被引且无摘录」清单（warning，不按覆盖率硬卡）──
-    # 摘要够支撑就不必建摘录；但既然已有笔记，给它补一条带位置的摘录成本很低，
-    # 也能把该引用从 partial/none 提到可回查的 full。这里只提示，不判不通过。
-    if notes_without_excerpt:
-        preview = "、".join(notes_without_excerpt[:8])
-        more = f" 等 {len(notes_without_excerpt)} 篇" if len(notes_without_excerpt) > 8 else ""
-        cr.add(True, warning=f"被引文献有 {len(notes_without_excerpt)} 篇笔记但无 `## 摘录`："
-                             f"{preview}{more}。证据等级仍按要点/全文判定（全文=full），"
-                             "但这些引用没有可定位摘录，审计时无法直接回查原文；"
-                             "承重引用建议补「位置 + 逐字原文」的摘录",
-               severity="minor")
-
     return cr
 
 def check_notes_flatness(ctx, ) -> CheckResult:

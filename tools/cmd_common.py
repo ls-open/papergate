@@ -52,9 +52,7 @@ INTERNAL_COMMAND_NAMES = (
 COMMANDS = {
     "check": TOOLS_DIR / "check.py",
     "rename": TOOLS_DIR / "rename_notes.py",
-    "diff": TOOLS_DIR / "diff_docx.py",
     "note": TOOLS_DIR / "note_section.py",
-    "revision": TOOLS_DIR / "revision_new.py",
 }
 
 # 审查、文献等能力由 skills/ 提供，核心不保留对应命令；知网检索不附带。

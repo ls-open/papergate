@@ -120,12 +120,12 @@ def _paper_body_is_empty(paper_md: Path) -> bool:
 def detect_stage(project_root: Path) -> str:
     """推断项目当前阶段（向下兼容），返回 detect_status 的 stage 字段。
 
-    判定规则（与 ARCHITECTURE §3.2 一致），按优先级从上到下取第一个命中：
-    1. 正文区一字未写，且无审查会话 / 修订目录 / 投稿包 / 投稿标签 → 准备期
-    2. 投稿包内有 R<n>/ 且曾投过稿（任一 tag 含 -submitted） → 修订期
-    3. 投稿包就绪（export/ 下有非隐藏子目录） → 投稿期
-    4. 曾投过稿、无活跃修订、无审查会话 → 写作期（substage=resubmit，退稿重投）
-    5. review/sessions/ 非空 → 审查期
+    判定规则，按优先级从上到下取第一个命中：
+    1. 配置显式声明 `[project] stage` → 该阶段
+    2. 正文区一字未写，且无修订目录 / 投稿包 / 投稿标签 → 准备期
+    3. 投稿包内有 R<n>/ 且曾投过稿（任一 tag 含 -submitted） → 修订期
+    4. 投稿包就绪（export/ 下有非隐藏子目录） → 投稿期
+    5. 曾投过稿、无活跃修订 → 写作期（substage=resubmit，退稿重投）
     6. 以上均不匹配 → 写作期（默认）
     """
     return detect_status(project_root)["stage"]
@@ -249,17 +249,12 @@ def detect_status(project_root: Path) -> dict:
     tags = "\n".join(project_tags(project_root))
 
     paper_md = write_dir_of(project_root, cfg) / "paper.md"
-    sessions_dir = project_root / "review" / "sessions"
     export_dir = export_dir_of(project_root)
     packages = export_package_dirs_of(project_root)
 
     revisions_dir = revision_package_of(project_root, active_submission_target(project_root, cfg))
     rev_packages = [p for p in packages if revision_round_dirs(p)]
 
-    def _has_real_entries(d: Path) -> bool:
-        return d.exists() and any(not p.name.startswith(".") for p in d.iterdir())
-
-    has_sessions = _has_real_entries(sessions_dir)
     has_revisions = bool(rev_packages)
     has_paper = paper_md.exists()
 
@@ -282,7 +277,6 @@ def detect_status(project_root: Path) -> dict:
 
     # ── 准备期 ──
     if (_paper_body_is_empty(paper_md)
-            and not has_sessions
             and not has_revisions
             and not has_submission_evidence(project_root)
             and not (sub_info and sub_info["has_submitted_ever"])):
@@ -477,7 +471,7 @@ def detect_status(project_root: Path) -> dict:
             }
 
     # ── 退稿重投 ──
-    if sub_info and sub_info["has_submitted_ever"] and not has_revisions and not has_sessions:
+    if sub_info and sub_info["has_submitted_ever"] and not has_revisions:
         tag_info = latest_tag_info()
         evidence = []
         if tag_info:
@@ -489,41 +483,6 @@ def detect_status(project_root: Path) -> dict:
             "evidence": evidence,
             "checks": ["--stage writing", "--stage citation"],
             "next_step": "根据新期刊要求修改 paper.md → 写完后走标准流程（审查 → 投稿）",
-        }
-
-    # ── 审查期 ──
-    if has_sessions:
-        evidence = ["review/sessions/"]
-        session_dirs = [d for d in sessions_dir.iterdir()
-                        if d.is_dir() and not d.name.startswith(".")]
-        if session_dirs:
-            target = max(session_dirs, key=lambda d: (d.stat().st_mtime, d.name))
-            evidence.append(str(target.relative_to(project_root)))
-            if paper_md.exists() and target.stat().st_mtime < paper_md.stat().st_mtime:
-                return {
-                    "stage": "写作期",
-                    "substage": "post_review_revision",
-                    "substage_label": "审查后稿件已修改，待重新审查或进入投稿",
-                    "evidence": evidence + [rel(paper_md)],
-                    "checks": ["--stage writing", "--stage citation"],
-                    "next_step": "改稿完成后重跑审查，或按目标要求进入投稿准备",
-                }
-            return {
-                "stage": "审查期",
-                "substage": "auditing",
-                "substage_label": "审查会话进行中（审查能力由技能提供，未安装技能时无内置审查检查）",
-                "evidence": evidence,
-                "checks": ["--stage review", "--stage writing", "--stage citation"],
-                "next_step": "安装审查技能后运行 check --stage review；或按技能说明继续审查",
-            }
-
-        return {
-            "stage": "审查期",
-            "substage": "ready",
-            "substage_label": "审查就绪，尚未创建审查会话",
-            "evidence": evidence,
-            "checks": ["--stage review", "--stage writing", "--stage citation"],
-            "next_step": "安装审查技能并创建审查会话",
         }
 
     # ── 写作期（默认） ──

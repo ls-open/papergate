@@ -16,7 +16,7 @@
     默认不落盘（--json stdout / --save-to 显式保存）。
 
   阶段判定: 由 lib_config.detect_status 统一推断（投稿包 + 标签 > 修订目录 >
-    退稿重投 > 审查会话 > 写作期），本文档不重复实现细节。
+    退稿重投 > 配置声明 > 写作期），本文档不重复实现细节。
 
 输入: 无（直接扫描项目根目录）
 输出: 控制台报告（人看）+ results/diagnostics/papergate_check.json（AI 读，结构化 JSON）
@@ -57,19 +57,13 @@ from check_framework import (
 )
 from check_citation import (
     check_bib_duplicate_citekeys,
-    check_bib_quality,
     check_bib_git_tracked,
     check_citation_bidirectional,
-    check_citation_volume,
-    check_citation_overuse,
-    check_citation_repetition,
     check_evidence_card,
-    check_evidence_level,
     check_notes_bib_closure,
     check_notes_flatness,
     check_notes_frontmatter,
 )
-from check_revision import check_revision_dirs
 from check_shared import (
     CHECK_STAGES,
     CheckResult,
@@ -80,41 +74,23 @@ from check_shared import (
 )
 from check_submission import (
     check_csl_path,
-    check_block_separation,
     check_export_freshness,
-    check_generation_log,
-    check_submission_requirements_archive,
-    check_git_tag_naming,
-    check_header_wrap,
     check_submission_manuscript,
-    check_submission_tag,
 )
 from check_writing import (
-    check_abstract_format,
     check_citation_format,
-    check_data_flow,
-    check_artifact_tracking,
-    check_figure_dpi,
     check_figure_exists,
     check_figure_references,
-    check_figures_naming,
     check_paper_comment_blocks,
     check_paper_forbidden_syntax,
     check_paper_image_files,
     check_paper_md_frontmatter,
-    check_paper_symbols,
     check_paper_references_heading,
-    check_paper_stat_format,
     check_paper_title_hierarchy,
-    check_research_plan_sections,
-    check_locale_contract,
     check_raw_data_archive,
-    check_results_manifest,
-    check_scripts_structure,
-    check_table_references,
     check_table_data_closure,
+    check_table_references,
     check_template_placeholder,
-    check_word_count,
     check_write_dir_clean,
 )
 from lib_common import (
@@ -138,20 +114,11 @@ from check_report import (
 )
 
 CHECK_REGISTRY = {
-    # 基础
+    # 基础与环境防呆
     "papergate_config": (check_papergate_config, "basic"),
     "required_skills": (check_required_skills, "basic"),
     "template_completeness": (check_template_completeness, "basic"),
-    "root_agent_md": (check_root_agent_md, "framework"),
-    "skill_completeness": (check_skill_completeness, "framework"),
-    "skill_contract": (check_skill_contract, "framework"),
-    "skill_md_references": (check_skill_md_references, "framework"),
-    "standards_completeness": (check_standards_completeness, "framework"),
-    "standards_code_refs": (check_standards_code_refs, "framework"),
-    "system_md_consistency": (check_system_md_consistency, "framework"),
     "top_dirs": (check_top_dirs, ("basic", "writing")),
-    # 物证契约：反向断言"关键文件不许在别处"。它存在的唯一理由是——路径一改，
-    # 依赖该路径的检查会走"文件不存在=正常"分支，check 全绿而实际没查。
     "artifact_contract": (check_artifact_contract, "basic"),
     "gitignore": (check_gitignore, "basic"),
     "gitattributes": (check_gitattributes, "basic"),
@@ -160,70 +127,41 @@ CHECK_REGISTRY = {
     "bib_not_ignored": (check_bib_not_ignored, "basic"),
     "hardcoded_paths": (check_hardcoded_paths, "basic"),
     "git_commit_messages": (check_git_commit_messages, "basic"),
-    "data_flow": (check_data_flow, ("writing", "submission")),
-    "locale_contract": (check_locale_contract, ("writing", "submission")),
+    # 框架自省
+    "root_agent_md": (check_root_agent_md, "framework"),
+    "skill_completeness": (check_skill_completeness, "framework"),
+    "skill_contract": (check_skill_contract, "framework"),
+    "skill_md_references": (check_skill_md_references, "framework"),
+    "standards_completeness": (check_standards_completeness, "framework"),
+    "standards_code_refs": (check_standards_code_refs, "framework"),
+    "system_md_consistency": (check_system_md_consistency, "framework"),
+    # 写作 / 数据 / 图表底线
     "raw_data_archive": (check_raw_data_archive, ("writing", "submission")),
-    "results_manifest": (check_results_manifest, ("writing", "submission")),
-    # 写作期
-    "word_count": (check_word_count, "writing"),
-    "abstract_format": (check_abstract_format, "writing"),
+    "table_data_closure": (check_table_data_closure, "writing"),
     "paper_md_frontmatter": (check_paper_md_frontmatter, "writing"),
     "paper_references_heading": (check_paper_references_heading, ("writing", "submission")),
     "paper_title_hierarchy": (check_paper_title_hierarchy, ("writing", "review")),
     "paper_image_files": (check_paper_image_files, "writing"),
     "table_refs": (check_table_references, ("writing", "submission")),
-    # 图侧对应表侧 table_refs：题注↔引用闭环同样"投稿前必须达标"
-    # （写作期 warning / 投稿期 error 的阶段翻转依赖挂上 submission，见 test_stage_sweep）
     "figure_references": (check_figure_references, ("writing", "submission")),
-    "table_data_closure": (check_table_data_closure, "writing"),
-    # 注释块是正式写法（导出时剔除）；本项只守两条：必须闭合、不写在行内。
-    # 注释内容本身由各检查经 mask_comments 掩掉，不参与判定。
+    "figure_exists": (check_figure_exists, ("writing", "submission")),
     "paper_comment_blocks": (check_paper_comment_blocks, "writing"),
     "paper_forbidden_syntax": (check_paper_forbidden_syntax, "writing"),
     "citation_format": (check_citation_format, "writing"),
-    "paper_stat_format": (check_paper_stat_format, "writing"),
-    # 符号卫生合并为一项：分隔线 / 模型标记 / 不可见字符 / 全角字母数字 / emoji /
-    # 半角标点 / 省略号 / 行尾标点混合——都是"出现即缺陷"的确定性项，均 warning、
-    # 同扫 paper.md。分界线见 check_paper_symbols docstring（性质而非文件决定归属）。
-    "paper_symbols": (check_paper_symbols, "writing"),
     "template_placeholder": (check_template_placeholder, "writing"),
-    "research_plan_sections": (check_research_plan_sections, "writing"),
     "write_dir_clean": (check_write_dir_clean, "writing"),
-    "scripts_structure": (check_scripts_structure, "writing"),
-    "figures_naming": (check_figures_naming, ("writing", "submission")),
-    "artifact_tracking": (check_artifact_tracking, ("writing", "submission")),
-    "figure_dpi": (check_figure_dpi, ("writing", "submission")),
-    "figure_exists": (check_figure_exists, ("writing", "submission")),
-    # 引用期（多阶段归属：writing + citation，写作期即可发现问题）
+    # 引用与笔记闭环底线
     "citation_bidirectional": (check_citation_bidirectional, ("writing", "citation")),
-    "bib_quality": (check_bib_quality, ("writing", "citation")),
     "bib_git_tracked": (check_bib_git_tracked, ("writing", "citation")),
     "bib_duplicate_citekeys": (check_bib_duplicate_citekeys, ("writing", "citation")),
-    "citation_volume": (check_citation_volume, ("writing", "citation", "submission")),
     "notes_frontmatter": (check_notes_frontmatter, ("writing", "citation")),
     "notes_flatness": (check_notes_flatness, ("writing", "citation")),
     "notes_bib_closure": (check_notes_bib_closure, ("writing", "citation")),
     "evidence_card": (check_evidence_card, ("writing", "citation")),
-    "evidence_level": (check_evidence_level, ("writing", "citation")),
-    "citation_overuse": (check_citation_overuse, ("writing", "citation")),
-    "citation_repetition": (check_citation_repetition, ("writing", "citation")),
-    # 审查期没有专属检查：审查能力由技能提供，未安装技能时该阶段显示「未启用」。
-    # 上面 paper_title_hierarchy 挂在 review 下，只是复用写作期的标题层级判据。
-    # 投稿期
-    "submission_tag": (check_submission_tag, "submission"),
+    # 单源导出底线（精细投稿与修订检查由可选技能提供）
     "export_freshness": (check_export_freshness, "submission"),
-    "submission_requirements_archive": (check_submission_requirements_archive, "submission"),
-    "generation_log": (check_generation_log, "submission"),
     "submission_manuscript": (check_submission_manuscript, "submission"),
-    "git_tag_naming": (check_git_tag_naming, "submission"),
     "csl_path": (check_csl_path, ("writing", "submission")),
-    # 判的是源稿 Markdown 写法，写作期即可发现，不必等投稿期
-    "block_separation": (check_block_separation, ("writing", "submission")),
-    "header_wrap": (check_header_wrap, "submission"),
-    # 修订期自己的检查项。它不需要再借 writing 的位：修订期是独立阶段键，
-    # 写作期/引用期的检查域由 check_shared.STAGE_INHERITS 显式继承过来。
-    # 挂 submission 是因为返修后要重新导出投稿包，那时同样该查这一轮是否齐。
-    "revision_dirs": (check_revision_dirs, ("revision", "submission")),
 }
 
 # 框架自检模式（--framework / 自动识别）运行的检查集合：

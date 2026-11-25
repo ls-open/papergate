@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 
 import check_basic
-import check_citation
 from _support import ctx_for
 from lib_config import CONFIG_SCHEMA, load_config
 
@@ -101,24 +100,6 @@ def test_submission_targets_key_is_rejected():
     msgs = _warnings_of(
         _CONFIG_HEAD.format(name="p") + "\n[submission]\ntargets = a, b\n")
     assert any("未知字段 'targets'" in m for m in msgs), msgs
-
-
-def test_overuse_max_actually_takes_effect():
-    """[citation] overuse_max 必须真的被读到——文档和提示文案都在让用户配这一项。"""
-    root = Path(tempfile.mkdtemp(prefix="pk_overuse_"))
-    try:
-        (root / "write").mkdir()
-        (root / "write" / "paper.md").write_text(
-            "# 引言\n" + "@same " * 3 + "\n", encoding="utf-8")
-        (root / ".papergate_config").write_text(
-            _CONFIG_HEAD.format(name=root.name) + "\n[citation]\noveruse_max = 2\n",
-            encoding="utf-8")
-        cr = check_citation.check_citation_overuse(ctx_for(root))
-        detail = cr.detail_items[0]["detail"] if hasattr(cr, "detail_items") else cr.details[0]
-        assert detail["threshold"] == 2
-        assert "same" in detail["over_threshold"]
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
 
 
 def test_schema_covers_every_key_the_code_reads():
