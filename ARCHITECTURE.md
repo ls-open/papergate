@@ -93,8 +93,8 @@ papergate/
 │   ├── check.py           ← 薄聚合层：CHECK_REGISTRY 单源注册 + 阶段过滤 + CLI 编排
 │   ├── check_autofix.py   ← type=auto action_items 自动修复执行器（run_autofix + _FIX_HANDLERS）
 │   ├── check_report.py    ← 检查报告输出层（清单打印 / JSON 落盘 / 结果汇总 / 控制台报告）
-│   ├── check_basic.py     ← basic 阶段（仓库卫生、模板完整、git 规范）与 framework 阶段
-│   │                        （技能/标准完整性、文档引用与 AGENTS.md 登记一致性）
+│   ├── check_basic.py     ← basic 阶段（仓库卫生、配置、git 规范、物证契约）
+│   ├── check_framework.py ← framework 阶段（技能/标准/模板完整性、文档引用与 AGENTS.md 登记一致性）
 │   ├── check_writing/     ← writing 阶段领域包（paper_text 正文格式 / tables 表格数据 /
 │   │                        scripts_structure 脚本结构 / figures_dataflow 图与数据流）
 │   ├── check_citation/    ← citation 阶段领域包（bib 质量、引用双向、证据等级、NOTE_GUIDE 规范；

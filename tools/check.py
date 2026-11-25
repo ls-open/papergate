@@ -43,6 +43,9 @@ from check_basic import (
     check_hardcoded_paths,
     check_papergate_config,
     check_required_skills,
+    check_top_dirs,
+)
+from check_framework import (
     check_root_agent_md,
     check_skill_completeness,
     check_skill_contract,
@@ -51,7 +54,6 @@ from check_basic import (
     check_standards_completeness,
     check_system_md_consistency,
     check_template_completeness,
-    check_top_dirs,
 )
 from check_citation import (
     check_bib_duplicate_citekeys,

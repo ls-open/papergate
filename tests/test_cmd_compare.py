@@ -41,12 +41,12 @@ def test_diff_rows_marks_one_sided_item(tmp_path):
 
 
 def test_contract_dirs_has_a_single_source():
-    """骨架契约目录不得再各写一份：check_basic 与 cmd_compare 引用同一常量。"""
-    import check_basic
+    """骨架契约目录不得再各写一份：check_framework 与 cmd_compare 引用同一常量。"""
+    import check_framework
     from lib_config import CONTRACT_DIRS
 
     assert cmd_compare.CONTRACT_DIRS is CONTRACT_DIRS
-    assert check_basic.CONTRACT_DIRS is CONTRACT_DIRS
+    assert check_framework.CONTRACT_DIRS is CONTRACT_DIRS
     assert len(CONTRACT_DIRS) == 7
 
 

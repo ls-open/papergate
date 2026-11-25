@@ -18,7 +18,7 @@ from unittest import mock
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 import check # noqa: E402
-import check_basic  # noqa: E402
+import check_framework  # noqa: E402
 
 from _support import DEMO_FIXTURE as FIXTURE, copy_fixture as _copy_fixture, ctx_for as _ctx_for, git_init as _git_init  # noqa: E402
 
@@ -596,7 +596,7 @@ class TestTemplateCompleteness(unittest.TestCase):
         real_template = _PAPERGATE / "template"
         actual = {p.relative_to(real_template).as_posix()
                   for p in real_template.rglob("*") if p.is_file()}
-        missing = actual - set(check_basic.TEMPLATE_REQUIRED_FILES)
+        missing = actual - set(check_framework.TEMPLATE_REQUIRED_FILES)
         self.assertEqual(missing, set(),
                          f"模板文件未登记到 TEMPLATE_REQUIRED_FILES: {sorted(missing)}")
 
