@@ -42,7 +42,15 @@ if git diff --cached | grep -qE '^(<{7}|={7}|>{7})'; then
 fi
 
 # 4) 框架代码改动 → ruff + mypy（范围与命令对齐 CI 的 lint job，避免两套判据漂移）
-if echo "$STAGED" | grep -qE '^papergate/(tools/|skills/|tests/|papergate\.py$)'; then
+# 兼容两种仓库形态：独立框架仓（仓库根即 papergate/，含 VERSION + tools/check.py）
+# 与外层工作区仓（papergate/ 作为子目录）。论文项目自身暂存 skills/ 不触发。
+_FW_TRIGGER=false
+if [ -f VERSION ] && [ -f tools/check.py ]; then
+  echo "$STAGED" | grep -qE '^(tools/|skills/|tests/|papergate\.py$)' && _FW_TRIGGER=true
+elif echo "$STAGED" | grep -qE '^papergate/(tools/|skills/|tests/|papergate\.py$)'; then
+  _FW_TRIGGER=true
+fi
+if [ "$_FW_TRIGGER" = true ]; then
   # 自定位框架根：本钩子就在 <框架>/tools/git-hooks/ 下，不依赖仓库布局
   HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   PAPERGATE_DIR="$(cd "$HOOK_DIR/../.." && pwd)"

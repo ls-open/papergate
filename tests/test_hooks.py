@@ -201,6 +201,19 @@ class TestPreCommitLintGate(unittest.TestCase):
         finally:
             shutil.rmtree(repo, ignore_errors=True)
 
+    @unittest.skipUnless(_HAS_LINT, "本机未安装 ruff/mypy（CI 会装，此处跳过）")
+    def test_standalone_framework_repo_triggers_lint(self):
+        """独立框架仓（仓库根即 papergate/，含 VERSION + tools/check.py）同样触发静态校验。"""
+        repo = self._repo_with_staged("tools/some_module.py")
+        try:
+            (repo / "VERSION").write_text("1.1.0\n", encoding="utf-8")
+            (repo / "tools" / "check.py").write_text("", encoding="utf-8")
+            r = self._run(repo)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("ruff + mypy", r.stdout, "独立框架仓改动应触发静态校验")
+        finally:
+            shutil.rmtree(repo, ignore_errors=True)
+
     def test_paper_only_change_skips_lint(self):
         repo = self._repo_with_staged("demo-project/write/paper.md")
         try:

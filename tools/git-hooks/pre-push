@@ -5,8 +5,12 @@
 
 set -e
 
-if [ ! -d papergate/tests ]; then
-  echo "[pre-push] 无测试套件（papergate/tests/ 缺失），跳过"
+if [ -d papergate/tests ]; then
+  TEST_DIR="papergate/tests"
+elif [ -f VERSION ] && [ -d tests ]; then
+  TEST_DIR="tests"
+else
+  echo "[pre-push] 无测试套件（tests/ 缺失），跳过"
   exit 0
 fi
 
@@ -16,7 +20,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 echo "[pre-push] 跑测试 (pytest)…"
-python3 -m pytest papergate/tests/ -q || {
+python3 -m pytest "$TEST_DIR" -q || {
   echo "[pre-push] 测试失败，push 中止" >&2
   exit 1
 }
