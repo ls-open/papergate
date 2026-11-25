@@ -91,7 +91,7 @@ python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.p
 
 ## 六、 读取与检查
 ```bash
-python3 ../papergate/papergate.py note <笔记.md> --list                   # 标题树 + 节摘要（低层模式）
+python3 ../papergate/papergate.py note list                               # 列出笔记与结构概览
 python3 ../papergate/papergate.py note show <citekey> --section 摘录       # 定点读某一节
 python3 ../papergate/papergate.py note excerpt <citekey> --locator p.12    # 取某条摘录
 python3 ../papergate/papergate.py note find "关键词" --scope 摘录          # 摘录内检索

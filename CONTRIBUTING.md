@@ -42,7 +42,7 @@
 ```bash
 python3 -m pytest -q                 # 全量测试，必须 0 失败
 python3 papergate.py check --framework   # 框架自检，必须 0 error
-ruff check . && mypy papergate.py tools  # 与 CI 同口径
+ruff check tools/ skills/ tests/ papergate.py && mypy tools/ tests/ papergate.py  # 与 pre-commit 钩子同口径
 ```
 
 commit 信息按仓库自己的格式写：`[标识] <领域>/<类型>：<说明>`，钩子会校验。

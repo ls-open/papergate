@@ -16,7 +16,7 @@ tests/fixtures/
 │   ├── .papergate_config             # 独立可运行 check
 │   ├── write/paper.md               # 仿真论文（完整章节 + 规范 frontmatter）
 │   ├── write/references.bib         # 引用条目（与 notes/pdfs 一致）
-│   └── references/notes/            # 文献笔记（frontmatter 含 abstract，标题树定位）
+│   └── references/notes/            # 文献笔记（证据卡结构：## 要点 + ## 摘录）
 └── demo_project_pipeline/           # 写作期·管线形态
 ```
 
@@ -42,7 +42,7 @@ python3 ../../../../papergate.py check        # 或 papergate.py 的相对/绝�
 - `references/notes/*.md` → 挑选结构完整的笔记（full_text + concept_note 两类）
 - `references/pdfs/*.pdf` → 与笔记对应的 PDF
 - 复制后保证：notes 文件名、pdfs 文件名、bib key、paper.md 引用**四处一致**
-- 新规范要求：frontmatter 含 `abstract`/`keywords`，无 `sections`/`zotero_key` 字段
+- 新规范要求：frontmatter 强制 `title`，证据卡以 `## 要点` + `## 摘录` 承载（完整字段见 `skills/literature-manager/note-guide.md`）
 
 ## 约束
 

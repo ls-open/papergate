@@ -25,7 +25,7 @@
 | standards/submission/submission.md | §一 标签策略 | 投稿动作必须有 `<项目名>-vX.Y-<目标>-submitted` 标签（硬闸门） | submission_tag | submission_error |
 | standards/submission/submission.md | §一 标签策略 | 论文标签命名规范（带项目名前缀防冲突） | git_tag_naming | — |
 | papergate/ARCHITECTURE.md | §1.1 核心与技能 | 技能 manifest 的 commands / checks / status / writes 声明必须与代码实现一致，扫描期静态核对，漂移即报出 | skill_contract | — |
-| papergate/ARCHITECTURE.md | §3.4 投稿分文件架构 | 源稿禁止 `:::` 等 L2 导出语法与 wikilink；排版一律用 `%%` 样式行 | paper_forbidden_syntax | — |
+| papergate/ARCHITECTURE.md | §3.4 单源稿架构 | 源稿禁止 `:::` 等 L2 导出语法与 wikilink；排版一律用 `%%` 样式行 | paper_forbidden_syntax | — |
 | standards/submission/submission.md | §二 投稿包文件组织与易错点 | 投稿包导出文件过期（源稿更新后未重导）：投稿期阻塞、写作期提示 | export_freshness | submission_error |
 | standards/submission/submission.md | §五 投稿包生成步骤 | 投稿稿件挂载 CSL 的路径必须真实存在 | csl_path | — |
 | standards/submission/submission.md | §五 投稿包生成步骤 | 留痕文件 generation_log.md 存在，且四节齐全 | generation_log | submission_error |
