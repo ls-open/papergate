@@ -33,7 +33,6 @@ from lib_common import (  # noqa: F401
     load_frontmatter,
     mojibake_count,
     mojibake_hits,
-    needs_gist,
     normalize_doi,
     parse_bib_full,
     parse_bib_keys,

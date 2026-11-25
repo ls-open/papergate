@@ -96,7 +96,7 @@ def main():
         f.write(content)
 
     logger.info(f" 共 {word_count} 词（CJK 逐字 + 英文单词口径），已输出: {out_path}")
-    logger.info(" 下一步：按 skills/literature-manager/note-guide.md 场景 A 精修（含 §2.3 节摘要行）；"
+    logger.info(" 下一步：按 skills/literature-manager/note-guide.md 场景 A 精修；"
                 "文本层异常页与公式/表格密集页由 AI 直读 PDF 补全（直读必须带 pages 参数）")
     logger.info(" 收尾：精修完成后**提请作者对照 PDF 抽查几页**（章节完整性 / 关键数字 / 图表）——"
                 "文本层的损坏脚本查不全，这一步兜不住就没人兜了")

@@ -85,11 +85,7 @@ python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.p
 `abstract` 定位须在判定依据里注明「据摘要」。具体数字、措辞强度、提出权归属
 仍须回原文核，不能拿摘要顶替。
 
-## 五、 长笔记导航（可选）
-主要小节下可写一行 `> 本节：…`（≤40 字），供 `note <笔记.md> --list` 显示目录摘要。
-**它是笔记内部导航，不是证据**，不得写成稿侧引用。
-
-## 六、 读取与检查
+## 五、 读取与检查
 ```bash
 python3 ../papergate/papergate.py note list                               # 列出笔记与结构概览
 python3 ../papergate/papergate.py note show <citekey> --section 摘录       # 定点读某一节
@@ -105,7 +101,7 @@ python3 ../papergate/papergate.py note find "关键词" --scope 摘录          
 | `notes_flatness` | `references/notes/` 禁止子目录 |
 | `notes_bib_closure` | 笔记/PDF 文件名（= citekey）都在 bib 里 |
 
-## 七、 未引用笔记的归档与迁移
+## 六、 未引用笔记的归档与迁移
 **未被正文引用的笔记不迁移**，原格式移到 `references/notes-archive/` 归档。
 归档目录与 `notes/` 平级，不在 `notes/` 下——检查与 `prune` 只扫
 `references/notes/`，归档笔记不会被误报为孤儿或未引用。

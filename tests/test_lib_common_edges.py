@@ -4,8 +4,6 @@
 @gmail 不误判、frontmatter 内 @key 不计、build_notes_index YAML 口径、
 bib 行号宽松匹配、指纹稳定性、统一正文剥离口径。
 """
-import unittest
-
 import pytest
 from types import SimpleNamespace
 
@@ -312,8 +310,7 @@ def test_normalize_doi_handles_empty():
 
 
 # ── strip_non_prose：正文口径（表格与图注不算正文） ────────────────────────
-# 动因：全库实测有 25 个"整节就是一张表"的节（缩略语表、图表索引、题项清单、
-# 人口统计附录）被 needs_gist 判为"该写摘要"，而那种节的摘要只能是标题的同义反复。
+# 动因：整节是一张表、图表索引或题注占位时，非散文内容不得混入正文字数统计。
 
 def test_strip_non_prose_removes_table_rows():
     body = "散文一句。\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n散文二句。"
@@ -354,35 +351,6 @@ def test_strip_non_prose_keeps_prose_sharing_a_line_with_comment():
     out = lib_common.strip_non_prose(body)
     assert "Figure" not in out
     assert "consumers express opinions" in out
-
-
-class TestBodyWordsExcludesNonProse(unittest.TestCase):
-    """`list_headings` 的 body_words 须走同一口径，否则整节是表的节会被误判。"""
-
-    _BODY = " ".join(["word"] * 45)
-
-    def _headings(self, body):
-        return {h.title: h for h in lib_common.list_headings(body)}
-
-    def test_table_only_section_is_not_counted_as_prose(self):
-        body = ("## Abbreviations\n\n| Abbr | Meaning |\n|---|---|\n| STM | Structural Topic Model |\n\n"
-                f"## Real\n\n{self._BODY}\n")
-        heads = self._headings(body)
-        self.assertEqual(heads["Abbreviations"].body_words, 0,
-                         "整节是缩略语表，一句散文都没有")
-        assert not lib_common.needs_gist(heads["Abbreviations"])
-        assert lib_common.needs_gist(heads["Real"])
-
-    def test_figures_index_section_is_not_counted_as_prose(self):
-        body = ("## Figures\n\n<!-- Figure 1: Survey procedure. -->\n"
-                "<!-- Figure 2: Explanations in four conditions. -->\n\n"
-                f"## Real\n\n{self._BODY}\n")
-        self.assertEqual(self._headings(body)["Figures"].body_words, 0)
-
-    def test_prose_with_a_table_still_counts_the_prose(self):
-        """有表格但散文够长，照常要求摘要——剔表不是把有表的节一律免掉。"""
-        body = f"## Results\n\n{self._BODY}\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
-        assert lib_common.needs_gist(self._headings(body)["Results"])
 
 
 def test_find_project_root_is_one_shared_implementation(tmp_path):
