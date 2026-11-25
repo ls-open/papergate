@@ -7,23 +7,22 @@ from typing import Any, Optional
 
 from lib_common import count_paper_body_words, read_file
 from lib_config import (
-    export_dir_of,
-    has_submission_evidence,
     is_framework_root,
     load_config,
-    revision_package_of,
     run_git as _run_git,
     run_git_result as _run_git_result,
+)
+from lib_lifecycle import (
+    export_dir_of,
+    has_submission_evidence,
+    revision_package_of,
 )
 
 # 检查可归属的阶段（单一真相源）：check.py 的 --stage 取值、技能 manifest 的
 # checks[].stage 合法值、--list 的分组顺序都从这里取，不再各写一遍。
-# 生命周期阶段（status 会返回的位置）与检查域（check --stage 的筛选分组）是两件事：
-# citation 只是引用检查的归组，不是生命周期；prepare 只用于状态判定，没有检查项。
-LIFECYCLE_STAGES = ("prepare", "writing", "submission", "revision")
+# 生命周期阶段（status 会返回的位置）由 lib_lifecycle.STAGE_KEY_MAP 派生——
+# 它是「位置」，而这里定义的是「检查域」，两者是两件事：prepare 只用于状态判定，没有检查项。
 CHECK_DOMAINS = ("basic", "writing", "submission", "revision")
-#: 兼容旧名：技能的 manifest 仍用 stage: 声明检查域。
-CHECK_STAGES = CHECK_DOMAINS
 
 # 检查域继承：修订期用**哪些**检查，与它**是**哪个阶段，是两件事。
 #
@@ -195,7 +194,7 @@ def is_submission_period(ctx) -> bool:
     if ctx.stage == "submission":
         return True
     if ctx.stage == "all":
-        # 统一走 lib_config.has_submission_evidence（单一投稿痕迹判定源）
+        # 统一走 lib_lifecycle.has_submission_evidence（单一投稿痕迹判定源）
         return has_submission_evidence(ctx.root_dir)
     return False
 
@@ -282,7 +281,9 @@ def _infer_priority(severity: str) -> str:
 # add() 的取值枚举。写错（如 severity="warning"、action.type="fix"）不会有任何
 # 报错，只是产出物里多一个下游看不懂的值——AI 按契约读 action.type 时认不出，
 # 修复指令等于没说。故取值不合法一律当场 raise：宁可出声，不要静默。
-VALID_SEVERITIES = frozenset({"critical", "major", "minor", "info"})
+#: 严重性有序清单（展示排序 / CLI 取值都从这里取）；合法集合由它派生。
+SEVERITY_ORDER = ("critical", "major", "minor", "info")
+VALID_SEVERITIES = frozenset(SEVERITY_ORDER)
 VALID_ACTION_TYPES = frozenset({"auto", "confirm"})
 
 

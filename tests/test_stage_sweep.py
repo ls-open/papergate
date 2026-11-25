@@ -13,7 +13,7 @@ import unittest
 
 import check  # noqa: E402
 
-pytestmark = pytest.mark.stage_review
+pytestmark = pytest.mark.stage_status
 
 class TestStageRouting(unittest.TestCase):
     def _names(self, stage):

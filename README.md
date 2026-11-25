@@ -61,7 +61,7 @@ pip install -e "papergate[all]"    # 连导出、文献管理、Word 对比一�
 执行层   skills/ + 你的脚本    产出：稿件、图表、数据、Word
 ```
 
-再加两个支撑：**阶段状态机**（准备 / 写作 / 审查 / 投稿 / 修订）和**检查内核**
+再加两个支撑：**阶段状态机**（准备 / 写作 / 投稿 / 修订）和**检查内核**
 （`ProjectContext` / `CheckResult` / 阶段严重性）。
 
 命令一览：`python3 papergate.py --help`（由代码生成，不会漂）。

@@ -1,4 +1,4 @@
-# PaperGate — citation 域检查（注册为 writing+citation 多阶段）
+# PaperGate — 引用与文献库检查（挂 writing；revision 经 STAGE_INHERITS 复用）
 import difflib
 import re
 
@@ -220,7 +220,7 @@ def check_notes_flatness(ctx, ) -> CheckResult:
 # 它的等级由 evidence_level 如实降级。
 EVIDENCE_CARD_SOURCE_KINDS = {"pdf", "abstract", "web"}
 _CARD_PAGE_RE = re.compile(r"^p\.\d+(?:-\d+)?$")
-# 兼容 check_citation/__init__ 的既有重导出；解析实现已统一到 lib_notes。
+# 兼容 check_references/__init__ 的既有重导出；解析实现已统一到 lib_notes。
 _CARD_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
 _CARD_EXCERPT_RE = re.compile(r"^-\s+\*\*(?P<loc>[^*]+?)\*\*\s*(?P<rest>.*)$")
 

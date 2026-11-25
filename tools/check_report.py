@@ -5,12 +5,12 @@ import json
 import sys
 from pathlib import Path
 
-from check_shared import _infer_priority
+from check_shared import CHECK_DOMAINS, SEVERITY_ORDER, _infer_priority
 from lib_lifecycle import STAGE_KEY_MAP
 
 # 阶段显示名单一来源：中文名 ← STAGE_KEY_MAP（detect_status 的输出口径就住在那儿），
-# 清单与报告标题共用这一份，避免两处各抄一遍、改一处漏一处。
-_STAGE_LABELS = {key: cn for cn, key in STAGE_KEY_MAP.items() if key != "prepare"}
+# 只取检查域里的键；清单顺序与 check --stage 的合法值同取 CHECK_DOMAINS。
+_STAGE_LABELS = {key: cn for cn, key in STAGE_KEY_MAP.items() if key in CHECK_DOMAINS}
 _STAGE_LABELS.update({"basic": "基础", "framework": "框架自省（仅 --framework）"})
 _STAGE_TITLES = {key: f"{label}检查" for key, label in _STAGE_LABELS.items()}
 _STAGE_TITLES.update({"framework": "框架自检", "all": "全部检查"})
@@ -22,7 +22,7 @@ def _print_check_list(registry):
     多阶段归属的检查在所属每个阶段都列出（与 `check.py --stage X` 的返回一致）。
     """
     stage_labels = _STAGE_LABELS
-    order = ["basic", "writing", "submission", "revision", "framework"]
+    order = [*CHECK_DOMAINS, "framework"]
     grouped = {s: [] for s in order}
     multi_names = []
     for name, (func, stage) in sorted(registry.items()):
@@ -81,7 +81,7 @@ def aggregate_results(results: dict) -> dict:
       避免 AI 按 action_items 自动修复时漏看阻塞项。
     - 末尾按 severity 排序（critical → major → minor → info）。
     """
-    severity_order = {"critical": 0, "major": 1, "minor": 2, "info": 3}
+    severity_order = {s: i for i, s in enumerate(SEVERITY_ORDER)}
     for check in results["checks"]:  # type: ignore[index]
         results["errors"].extend(check.get("errors", []))  # type: ignore[attr-defined]
         results["warnings"].extend(check.get("warnings", []))  # type: ignore[attr-defined]

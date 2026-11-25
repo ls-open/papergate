@@ -1,7 +1,7 @@
 """PaperGate 配置读取 — 定位项目路径、配置校验、git 命令与文体档位。
 
-项目生命周期状态机（阶段/投稿包/返修轮次判定）已拆入 `lib_lifecycle.py`；
-本模块保留兼容重导出，既有 `from lib_config import ...` 调用无需修改。
+项目生命周期状态机（阶段/投稿包/返修轮次判定）在 `lib_lifecycle.py`；
+两模块单向依赖：`lib_lifecycle` 可以 import 本模块，反过来不行。
 """
 
 import configparser
@@ -197,38 +197,3 @@ def load_config(project_root: Path) -> dict:
         ],
     }
 
-
-# 向下兼容重导出：生命周期状态机已迁至 lib_lifecycle.py。
-# 必须**惰性**转发（PEP 562）：lib_lifecycle 自身依赖本模块的配置原语，
-# 若在导入期反向 import 它，先导入 lib_lifecycle 的进程会拿到半初始化模块
-# （ImportError: partially initialized module）。模块级 __getattr__ 让依赖保持单向。
-_LIFECYCLE_EXPORTS = frozenset({
-    "JOURNAL_LETTER_EXTS",
-    "REVISION_DIR_RE",
-    "REVISION_JOURNAL_LETTER",
-    "REVISION_LETTER",
-    "REVISION_MANIFEST",
-    "STAGE_KEY_MAP",
-    "_paper_body_is_empty",
-    "current_package",
-    "detect_stage",
-    "detect_status",
-    "export_dir_of",
-    "export_package_dirs_of",
-    "has_submission_evidence",
-    "latest_revision_dir",
-    "package_deliverables",
-    "package_has_deliverable",
-    "project_tags",
-    "revision_letter_state",
-    "revision_package_of",
-    "revision_round_dirs",
-})
-
-
-def __getattr__(name: str) -> Any:
-    if name in _LIFECYCLE_EXPORTS:
-        import lib_lifecycle
-
-        return getattr(lib_lifecycle, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

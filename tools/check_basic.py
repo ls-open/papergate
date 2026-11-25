@@ -8,7 +8,7 @@ from pathlib import Path
 
 from check_shared import CheckResult, is_framework_repo, run_git_result
 from lib_common import read_file
-from lib_config import CONFIG_SCHEMA, DOC_KIND_PROFILES
+from lib_config import CONFIG_SCHEMA, CONTRACT_DIRS, DOC_KIND_PROFILES
 
 def check_papergate_config(ctx, ) -> CheckResult:
     """.papergate_config 存在且格式正确"""
@@ -177,9 +177,10 @@ def check_top_dirs(ctx, ) -> CheckResult:
     # 设计内目录 = 模板预置 + tmp/ 收容所；隐藏目录（.git/.github/.idea 等）不参与校验
     # 仅对论文项目生效；框架仓库自身有独立 tests/ 结构（docs/skills 等不在白名单内），跳过
     if not is_framework_repo(ctx):
-        allowed = {
+        # 契约目录名单一来源 CONTRACT_DIRS；这里再加上按配置可改名的目录与收容所。
+        allowed = set(CONTRACT_DIRS) | {
             ctx.write_dir.name, ctx.scripts_dir.name, ctx.results_dir.name,
-            ctx.review_dir.name, ctx.export_dir.name, "references", "data", "processed", "tmp",
+            ctx.review_dir.name, ctx.export_dir.name, "tmp",
             # 项目本地技能目录：技能系统扫描 `<项目>/skills/`（同名覆盖框架技能），
             # 不在这里放行的话，按文档装一个技能反而会被判成结构违规。
             "skills",

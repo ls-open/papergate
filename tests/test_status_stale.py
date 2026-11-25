@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-pytestmark = pytest.mark.stage_review
+pytestmark = pytest.mark.stage_status
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 _PAPERGATE_PY = _PAPERGATE / "papergate.py"

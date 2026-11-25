@@ -15,7 +15,7 @@ from pathlib import Path
 
 import lib_common  # noqa: E402
 
-pytestmark = pytest.mark.stage_citation
+pytestmark = pytest.mark.stage_references
 
 def test_nested_braces_fully_parsed():
     """嵌套花括号（受保护词）字段值必须完整，不得在第一个 } 截断。"""

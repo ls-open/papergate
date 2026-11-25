@@ -30,7 +30,7 @@
 
 ---
 
-## 三、核心确定性底线（`check --stage citation`）
+## 三、核心确定性底线（`check --stage writing`）
 
 核心对引用与文献笔记仅强制检查可100%客观判定的闭合与格式不变量：
 
@@ -56,4 +56,4 @@
 ### 4.2 `.bib` 单向同步与引用撤回
 
 - **默认路径**：通过文献管理技能从 Zotero 等文献库增删修改并同步生成 `write/references.bib`，避免手工编辑后被下次同步覆盖；误改时可用 `git checkout -- write/references.bib` 恢复。
-- **撤回引用闭环**：从 `write/paper.md` 移除不再使用的 `@citekey` 后，重跑 `papergate.py check --stage citation` 核对闭合，并按需决定保留或清理对应文献库条目、笔记与 PDF。
+- **撤回引用闭环**：从 `write/paper.md` 移除不再使用的 `@citekey` 后，重跑 `papergate.py check --stage writing` 核对闭合，并按需决定保留或清理对应文献库条目、笔记与 PDF。

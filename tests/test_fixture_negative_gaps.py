@@ -20,7 +20,7 @@ import check          # noqa: E402
 from _support import copy_fixture as _copy_fixture, ctx_for as _ctx_for_base, git_init as _git_init  # noqa: E402
 
 
-pytestmark = pytest.mark.stage_citation
+pytestmark = pytest.mark.stage_references
 
 def _ctx_for(project_root: Path):
     ctx = _ctx_for_base(project_root)

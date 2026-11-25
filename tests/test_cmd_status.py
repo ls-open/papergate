@@ -8,7 +8,7 @@ import json
 import pytest
 
 import cmd_status
-import lib_config
+import lib_lifecycle
 
 pytestmark = pytest.mark.smoke
 
@@ -25,7 +25,7 @@ def test_detect_status_honors_configured_write_dir(tmp_path):
     (manuscript / "paper.md").write_text(
         "# 1. Introduction\n\nbody text\n", encoding="utf-8")
 
-    status = lib_config.detect_status(tmp_path)
+    status = lib_lifecycle.detect_status(tmp_path)
 
     assert status["stage"] == "写作期", status
 

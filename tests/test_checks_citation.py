@@ -1,4 +1,4 @@
-"""检查正确性测试 —— 引用期（check_citation 模块）逐检查 GOOD/BAD 对。
+"""检查正确性测试 —— 引用与文献库检查（check_references 模块）逐检查 GOOD/BAD 对。
 
 每个目标检查给一对（或一组）用例，断言 error_items 空(GOOD)/非空含特征文案(BAD)。
 原先散落在 test_checks_correctness.py / round3/4/6/9/10 的引用期检查在此集中，已去重
@@ -13,12 +13,12 @@ from pathlib import Path
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 import check # noqa: E402
-import check_citation  # noqa: E402
+import check_references  # noqa: E402
 import lib_common  # noqa: E402
 
 from _support import DEMO_FIXTURE as FIXTURE, clear_notes as _clear_notes, copy_fixture as _copy_fixture, ctx_for as _ctx_for, git_init as _git_init, write_paper as _write_paper  # noqa: E402
 
-pytestmark = pytest.mark.stage_citation
+pytestmark = pytest.mark.stage_references
 
 _BIB_GOOD = """@article{Smith2020,
   title = {Good Work},
@@ -873,7 +873,7 @@ class TestEvidenceCard(unittest.TestCase):
         _clear_notes(tmp)
         (tmp / "references" / "notes" / "doe_test_2020.md").write_text(card, encoding="utf-8")
         _write_paper(tmp, paper)
-        return check_citation.check_evidence_card(_ctx_for(tmp))
+        return check_references.check_evidence_card(_ctx_for(tmp))
 
     def test_complete_card_passes(self):
         cr = self._check()
@@ -930,5 +930,5 @@ class TestEvidenceCard(unittest.TestCase):
         tmp = _copy_fixture(test_case=self)
         (tmp / "write" / "paper.md").write_text("正文 @doe_test_2020。", encoding="utf-8")
         shutil.rmtree(tmp / "references" / "notes")
-        cr = check_citation.check_evidence_card(_ctx_for(tmp))
+        cr = check_references.check_evidence_card(_ctx_for(tmp))
         self.assertTrue(cr.skipped_items, "无 notes 目录应报「未启用」而不是通过")

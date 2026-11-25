@@ -14,13 +14,15 @@ from cmd_common import (
 )
 from lib_common import parse_bib_entries, count_paper_body_words, read_file
 from lib_config import (
-    STAGE_KEY_MAP,
-    detect_status,
     find_project_root,
     load_config,
-    project_tags,
     run_git,
     run_git_result,
+)
+from lib_lifecycle import (
+    STAGE_KEY_MAP,
+    detect_status,
+    project_tags,
 )
 
 

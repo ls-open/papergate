@@ -22,7 +22,7 @@ from lib_config import CONFIG_SCHEMA, load_config
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 
-pytestmark = pytest.mark.stage_review
+pytestmark = pytest.mark.stage_status
 
 _CONFIG_HEAD = """[papergate]
 path = ../papergate

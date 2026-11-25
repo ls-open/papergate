@@ -343,7 +343,7 @@ def check_standards_code_refs(ctx, ) -> CheckResult:
 
     defined: set[str] = set()
     tools_dir = ctx.papergate_dir / "tools"
-    # 检查实现可能在单文件（check_basic.py/check_framework.py）或域包（check_writing/ / check_citation/）里
+    # 检查实现可能在单文件（check_basic.py/check_framework.py）或域包（check_writing/ / check_references/）里
     py_files = set(tools_dir.glob("*.py"))
     for pkg in tools_dir.glob("check_*"):
         if pkg.is_dir():

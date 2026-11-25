@@ -14,7 +14,7 @@ from lib_common import (
     project_root_relative_hint,
     resolve_manuscript_path,
 )
-from lib_config import package_has_deliverable
+from lib_lifecycle import package_has_deliverable
 
 
 def _is_newer(src, dst) -> bool:
@@ -161,7 +161,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     一条 error，同一个根因两个红。
 
     CSL 是否挂载/存在归 `csl_path` 检查。声明件无法自动判定，保留一条上位概念提醒；
-    源稿或包内旧副本（兼容期）任一处出现声明关键词即视为已覆盖。
+    只看源稿（交付稿就是它），包内遗留的旧副本会单独报错要求删除。
 
     阶段感知：非投稿期静默跳过，避免写作/修订期项目被"未投稿却被问投稿包"误报 error。
     """

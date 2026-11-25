@@ -20,7 +20,7 @@ import check_submission  # noqa: E402
 
 from _support import copy_fixture as _copy_fixture, ctx_for as _ctx_for  # noqa: E402
 
-pytestmark = pytest.mark.stage_review
+pytestmark = pytest.mark.stage_status
 
 def _ms(tmp: Path) -> Path:
     return tmp / "write" / "paper.md"

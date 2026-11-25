@@ -15,8 +15,8 @@
     在框架仓库本身运行（无需 .papergate_config）；只跑 FRAMEWORK_CHECK_KEYS 框架检查集合，
     默认不落盘（--json stdout / --save-to 显式保存）。
 
-  阶段判定: 由 lib_lifecycle.detect_status 统一推断（lib_config 兼容重导出；
-    配置声明 > 投稿包 + 标签 > 修订目录 > 退稿重投 > 写作期），本文档不重复实现细节。
+  阶段判定: 由 lib_lifecycle.detect_status 统一推断
+    （配置声明 > 投稿包 + 标签 > 修订目录 > 退稿重投 > 写作期），本文档不重复实现细节。
 
 输入: 无（直接扫描项目根目录）
 输出: 控制台报告（人看）+ results/diagnostics/papergate_check.json（AI 读，结构化 JSON）
@@ -55,7 +55,7 @@ from check_framework import (
     check_system_md_consistency,
     check_template_completeness,
 )
-from check_citation import (
+from check_references import (
     check_bib_duplicate_citekeys,
     check_bib_git_tracked,
     check_citation_bidirectional,
@@ -65,7 +65,8 @@ from check_citation import (
     check_notes_frontmatter,
 )
 from check_shared import (
-    CHECK_STAGES,
+    CHECK_DOMAINS,
+    SEVERITY_ORDER,
     CheckResult,
     ProjectContext,  # noqa: F401  # 聚合层 re-export（test_unit_checks 依赖 check.ProjectContext）
     build_context,
@@ -100,11 +101,13 @@ from lib_common import (
     read_file,
 )
 from lib_config import (
-    STAGE_KEY_MAP,
-    detect_framework_root as _detect_framework_root,
-    detect_stage,
+    detect_framework_root,
     find_project_root,
     load_config,
+)
+from lib_lifecycle import (
+    STAGE_KEY_MAP,
+    detect_stage,
 )
 from check_autofix import run_autofix
 from check_report import (
@@ -227,13 +230,6 @@ def _skill_errors_notice(errors: list[str]) -> CheckResult:
     return cr
 
 
-def detect_framework_root(start: Path | None = None) -> Path | None:
-    """从 start 向上找框架根：目录同时含 tools/check.py 与 VERSION。
-
-    判据与向上查找都收敛在 `lib_config.detect_framework_root`；这里保留同名导出，
-    供本模块 main() 与测试按既有名字调用。
-    """
-    return _detect_framework_root(start)
 
 def get_checks_for_stage(stage, filter_pattern: str | None = None, registry=None) -> list:
     """根据阶段和过滤条件返回要运行的检查列表。
@@ -318,7 +314,7 @@ def main():
     parser = argparse.ArgumentParser(description="PaperGate 体系自检脚本")
     parser.add_argument(
         "--stage",
-        choices=list(CHECK_STAGES),
+        choices=list(CHECK_DOMAINS),
         action="append",
         help="按阶段执行检查（可多次指定，如 --stage writing --stage submission）。"
              "--stage basic 只跑配置、目录、技能等基础检查（准备期默认就是这个）；"
@@ -334,7 +330,7 @@ def main():
     parser.add_argument("--fix", action="store_true",
                         help="AI-native：自动执行 type=auto 的 action_items，修复后重跑验证")
     parser.add_argument("--severity", type=str, default=None,
-                        choices=["critical", "major", "minor", "info"],
+                        choices=list(SEVERITY_ORDER),
                         help="只显示指定严重性级别的 action_items")
     parser.add_argument("--fixable", action="store_true",
                         help="只显示可自动修复的 action_items（type=auto）")

@@ -18,7 +18,7 @@ import lib_common  # noqa: E402
 
 from _support import copy_fixture as _copy_fixture  # noqa: E402
 
-pytestmark = pytest.mark.stage_review
+pytestmark = pytest.mark.stage_status
 
 _PAPERGATE = Path(__file__).resolve().parent.parent
 _PAPERGATE_PY = _PAPERGATE / "papergate.py"

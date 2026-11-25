@@ -4,7 +4,7 @@
 
 ### 架构与模块化
 
-- **框架自检与生命周期拆解**：框架自身校验拆入 `tools/check_framework.py`，阶段状态机与修订判据拆入 `tools/lib_lifecycle.py`（`lib_config.py` 保留兼容重导出）
+- **框架自检与生命周期拆解**：框架自身校验拆入 `tools/check_framework.py`，阶段状态机与修订判据拆入 `tools/lib_lifecycle.py`（`lib_config.py` 不再重导出生命周期符号，核心一律直接从 `lib_lifecycle` 导入）
 - **配置解析与正文读取收敛**：统一 `_read_config_parser` 入口，`ProjectContext.read_paper()` / `read_paper(ctx)` 缓存减少多检查重复 IO
 - **独立仓钩子适配**：`tools/git-hooks/pre-commit` 与 `pre-push` 适配框架独立仓库与工作区仓库两种路径
 
@@ -25,7 +25,7 @@
 - 对齐隐藏目录过滤、`check --list` 修订期分组展示、审查门禁警告透传、内建命令表同步
 - 修正 `note-guide.md`、`project-setup.md`、`CLAIMS.md`、`tests/fixtures/README.md`、`CONTRIBUTING.md`、`md-to-word-academic/SKILL.md` 中的过时描述
 - 为 `examples/demo-paper` 的 15 篇示例笔记补齐 `## 摘录`，实现写作与引用检查 0 error / 0 warning
-- 消除 `lib_config` ↔ `lib_lifecycle` 循环导入：兼容重导出改为 PEP 562 惰性转发，任意导入顺序均可用
+- 消除 `lib_config` ↔ `lib_lifecycle` 循环导入：删除兼容重导出，依赖保持单向（`lib_lifecycle` → `lib_config`）
 - 阶段中文名单一来源：`check_report` 与 `status` 统一从 `STAGE_KEY_MAP` 取阶段名，不再各自维护映射表
 - **核心不再特判审查**：删除 `review` 检查阶段、`review_capability` 伪检查项、投稿期自动附带 review 检查、`status` 的审查技能字段与提示；审查什么时候跑、跑哪些，全部由技能决定，审查准入门禁也移入技能流程
 - `paper_title_hierarchy` 直接挂 `writing` + `submission`
@@ -36,6 +36,9 @@
 - **兼容通用技能**：只有 `SKILL.md`（无 `manifest.yaml`）的标准技能可直接被发现和使用，不接入框架命令/检查，也不要求改造
 - **移除 `citation` 检查域**：引用/笔记类检查全部挂在 `writing`，`citation` 从未对应生命周期，`--stage citation` 只是重复入口；检查域收敛为 `basic/writing/submission/revision`
 - **技能命令/检查重名可见**：`skills` 输出与 `--json` 增加冲突列表（先加载者生效），不再静默吞掉后者的声明
+- **收敛单一真源**：删除 `CHECK_STAGES` 兼容别名（统一 `CHECK_DOMAINS`）；`check --list` 分组顺序与阶段名从 `CHECK_DOMAINS` / `STAGE_KEY_MAP` 派生；生命周期阶段清单与配置声明阶段名同样从 `STAGE_KEY_MAP` 派生，不再手写第二份
+- **`check_citation/` 更名 `check_references/`**：原包名沿用一个已删除的检查域，现按检查对象命名；引用类检查仍挂 `writing`
+- **测试标记对齐**：`stage_citation` / `stage_review` 更名为 `stage_references` / `stage_status`；标准与文档中残留的 `--stage citation` 示例改为 `--stage writing`
 
 ## 1.1.0 — 2026-11-23
 

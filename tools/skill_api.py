@@ -15,7 +15,7 @@ import os
 from pathlib import Path
 
 from check_shared import (  # noqa: F401
-    CHECK_STAGES,
+    CHECK_DOMAINS,
     CheckResult,
     ProjectContext,
     active_package,
@@ -72,23 +72,25 @@ from lib_common import (  # noqa: F401
 )
 from lib_config import (  # noqa: F401
     DOC_KIND_PROFILES,
+    active_submission_target,
+    find_project_root,
+    load_config,
+    run_git,
+    run_git_result,
+    word_count_range,
+)
+from lib_lifecycle import (  # noqa: F401
     JOURNAL_LETTER_EXTS,
     REVISION_DIR_RE,
     REVISION_JOURNAL_LETTER,
     REVISION_LETTER,
     REVISION_MANIFEST,
-    active_submission_target,
     current_package,
     export_dir_of,
-    find_project_root,
-    load_config,
     package_has_deliverable,
     project_tags,
     revision_letter_state,
     revision_round_dirs,
-    run_git,
-    run_git_result,
-    word_count_range,
 )
 from lib_log import configure_logging, get_logger  # noqa: F401
 

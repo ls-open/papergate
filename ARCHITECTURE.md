@@ -46,7 +46,7 @@
 |:--|:--|:--|:--|
 | ① 项目骨架 | 目录、命名、配置、提交格式 | — | 一切失效 |
 | ② 稿件契约 | `paper.md` 结构、图表引用闭环、引用与 bib 闭合 | ① | 核心价值不在 |
-| ③ 阶段状态机 | 写作 / 投稿 / 修订的判定与路由 | ① | 阶段命令失去依据 |
+| ③ 阶段状态机 | 准备 / 写作 / 投稿 / 修订的判定与路由 | ① | 阶段命令失去依据 |
 | ④ 数据管线 | 脚本→产物→论文数字可溯源 | ① | 置 `has_data` / `has_scripts = false` 即不参与；② 照跑 |
 
 **技能层（`skills/<name>/`，有就用、没有就不用）**
@@ -97,8 +97,8 @@ papergate/
 │   ├── check_writing/     ← writing 阶段领域包（paper_text 正文格式 / tables 表格数据 /
 │   │                        scripts_structure 原始数据存档、管线登记与 write 整洁 /
 │   │                        figures_dataflow 图文件存在与图引用闭环）
-│   ├── check_citation/    ← citation 阶段领域包（bib 闭合与跟踪 / notes frontmatter、
-│   │                        扁平性与摘录底线；bib / notes 两个模块）
+│   ├── check_references/  ← 引用与文献库域（bib 闭合与跟踪 / notes frontmatter、
+│   │                        扁平性与摘录底线；bib / notes 两个模块；挂写作期）
 │   ├── check_submission.py← submission 阶段（投稿包就绪、产物新鲜度、CSL 路径）
 │   ├── check_shared.py    ← ProjectContext / CheckResult / 阶段判定
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
@@ -143,9 +143,9 @@ CHECK_REGISTRY = {
 ### 3.2 阶段感知与严重性机制
 
 ```
-writing → citation → submission → revision
+prepare → writing → submission → revision
 ```
-（注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `citation` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` + `citation` 的检查，另加修订专属检查）。
+（注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` 的检查，另加修订专属检查）。
 
 - **生命周期阶段 ≠ 检查域**：生命周期阶段是 `prepare / writing / submission / revision`（`status` 返回的位置）；检查域是 `basic / writing / submission / revision`（`check --stage` 的筛选分组）；两者的桥是 `lib_lifecycle.STAGE_KEY_MAP`。
 - 阶段判定：`lib_lifecycle.detect_status`（`lib_config` 惰性兼容重导出），显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
@@ -197,7 +197,7 @@ cwd/祖先目录同时含 `tools/check.py` 与 `VERSION`）以「无配置全 fa
 .papergate_config ──load_config──→ ProjectContext（所有路径/配置）
                                         │
 paper.md ───────────────→ check_writing（结构/语法/图表引用闭环/原始数据存档）
-references.bib ────────→ check_citation（bib 闭合与跟踪/notes 结构与摘录底线）
+references.bib ────────→ check_references（bib 闭合与跟踪/notes 结构与摘录底线）
 results/*.json|csv ────→ check_writing（表格→数据源 table_map 精确核对）
 export/ ─────────→ check_submission（投稿包就绪/产物新鲜度/CSL）
 skills/ ──────────────→ 技能扩展（按需提供命令与检查）
@@ -246,7 +246,7 @@ skills/ ──────────────→ 技能扩展（按需提�
 | 读配置 | `lib_config.load_config` |
 | 跑 git | `lib_config.run_git` |
 | 找项目根/工作区 | `lib_config.find_project_root` |
-| 判阶段 | `lib_config.detect_stage` + `check_shared.is_submission_stage` / `is_submission_period` / `is_early_draft` |
+| 判阶段 | `lib_lifecycle.detect_stage` / `detect_status` + `check_shared.is_submission_stage` / `is_submission_period` / `is_early_draft` |
 | 检查结果容器 | `check_shared.CheckResult`（写 `error_items`/`warning_items`，`errors`/`warnings` 为派生属性）|
 | 项目上下文 | `check_shared.build_context`（首参 config，禁止模块级全局）|
 

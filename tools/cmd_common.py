@@ -29,7 +29,7 @@ def get_version() -> str:
     """读取 VERSION 文件供 `-v` 展示。缺失则回退 unknown。
 
     关于这个版本号的定位（别再往它身上加承诺）：
-      - VERSION **文件**是承重的——`tools/check.py:detect_framework_root` 用
+      - VERSION **文件**是承重的——`lib_config.detect_framework_root` 用
         「同时含 tools/check.py 与 VERSION」判定框架根，删文件会废掉
         `check --framework` 的自动识别；数字内容本身不被任何逻辑消费。
       - 框架与项目同仓、无远端、无分发流程，**版本兼容性语义由 git 承担**

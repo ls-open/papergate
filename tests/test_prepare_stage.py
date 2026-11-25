@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pytest
 
-from lib_config import STAGE_KEY_MAP, detect_status
+from lib_lifecycle import STAGE_KEY_MAP, detect_status
 
-pytestmark = pytest.mark.stage_review
+pytestmark = pytest.mark.stage_status
 
 _TEMPLATE_STYLE = """---
 bibliography: references.bib
@@ -129,7 +129,7 @@ def test_empty_package_dir_is_incomplete_submission():
 
 def test_declared_stage_overrides_inference(tmp_path):
     """`[project] stage` 显式声明优先于文件推断，并标明来源。"""
-    from lib_config import detect_status
+    from lib_lifecycle import detect_status
     root = tmp_path / "p"
     (root / "write").mkdir(parents=True)
     (root / "write" / "paper.md").write_text("# 1. Introduction\n\n正文。\n", encoding="utf-8")
@@ -141,8 +141,9 @@ def test_declared_stage_overrides_inference(tmp_path):
 
 
 def test_lifecycle_stages_and_check_domains_are_distinct():
-    """citation 只是检查域，不是生命周期阶段；prepare 只用于状态判定。"""
-    from check_shared import CHECK_DOMAINS, LIFECYCLE_STAGES
+    """位置与检查域是两件事：prepare 只用于状态判定，没有检查项。"""
+    from check_shared import CHECK_DOMAINS
+    from lib_lifecycle import LIFECYCLE_STAGES
 
     assert "citation" not in CHECK_DOMAINS
     assert "citation" not in LIFECYCLE_STAGES

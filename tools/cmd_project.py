@@ -13,10 +13,12 @@ from cmd_common import (
     _SCRIPT_DIR,
 )
 from lib_config import (
-    detect_stage,
     load_config,
-    project_tags,
     run_git,
+)
+from lib_lifecycle import (
+    detect_stage,
+    project_tags,
 )
 
 

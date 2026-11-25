@@ -97,6 +97,9 @@ STAGE_KEY_MAP = {
     "修订期": "revision",
 }
 
+#: 生命周期阶段清单由上面这张表派生，不再手写第二份元组。
+LIFECYCLE_STAGES = tuple(STAGE_KEY_MAP.values())
+
 
 def _paper_body_is_empty(paper_md: Path) -> bool:
     """正文除 YAML frontmatter 与 HTML 注释外，是否一个字都没有。
@@ -210,12 +213,15 @@ def revision_package_of(project_root: Path, active: str = "") -> Optional[Path]:
     return rev_packages[0] if rev_packages else current
 
 
+# 配置声明的阶段只补子阶段/建议命令；中文阶段名一律从 STAGE_KEY_MAP 取，
+# 不在第二张表里再抄一遍。
+_STAGE_LABELS = {key: label for label, key in STAGE_KEY_MAP.items()}
 _DECLARED_STAGES = {
-    "writing": ("写作期", "writing", "写作中（配置声明）",
+    "writing": ("writing", "写作中（配置声明）",
                 ["--stage writing"], "继续写作与引用整理"),
-    "submission": ("投稿期", "ready", "投稿准备（配置声明）",
+    "submission": ("ready", "投稿准备（配置声明）",
                    ["--stage submission"], "核对投稿包并打 tag"),
-    "revision": ("修订期", "revising", "修订中（配置声明）",
+    "revision": ("revising", "修订中（配置声明）",
                  ["--stage revision"], "逐条处理审稿意见，修改 paper.md"),
 }
 
@@ -233,9 +239,9 @@ def detect_status(project_root: Path) -> dict:
     cfg = _read_config_parser(project_root)
     declared = _declared_stage(project_root, cfg)
     if declared:
-        stage, substage, label, checks, next_step = _DECLARED_STAGES[declared]
+        substage, label, checks, next_step = _DECLARED_STAGES[declared]
         return {
-            "stage": stage,
+            "stage": _STAGE_LABELS[declared],
             "substage": substage,
             "substage_label": label,
             "evidence": [f"config:[project] stage = {declared}"],
