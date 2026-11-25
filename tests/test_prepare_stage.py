@@ -138,3 +138,13 @@ def test_declared_stage_overrides_inference(tmp_path):
     st = detect_status(root)
     assert st["stage"] == "修订期"
     assert st["stage_source"] == "config"
+
+
+def test_lifecycle_stages_and_check_domains_are_distinct():
+    """citation 只是检查域，不是生命周期阶段；prepare 只用于状态判定。"""
+    from check_shared import CHECK_DOMAINS, LIFECYCLE_STAGES
+
+    assert "citation" in CHECK_DOMAINS
+    assert "citation" not in LIFECYCLE_STAGES
+    assert "prepare" in LIFECYCLE_STAGES
+    assert "prepare" not in CHECK_DOMAINS

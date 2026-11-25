@@ -38,6 +38,7 @@ def skills_cmd(args: list[str]) -> None:
                     "status_hook": s.status.function if s.status is not None else None,
                     "missing_requires": s.missing_requires(),
                     "writes": list(s.writes),
+                    "framed": s.framed,
                 }
                 for s in report.skills
             ],
@@ -91,6 +92,8 @@ def skills_cmd(args: list[str]) -> None:
             print(f"      检查项: {len(spec.checks)} 项（覆盖 {', '.join(sorted(stages))}）")
         if spec.status is not None:
             print("      状态钩子: 补充阶段子状态")
+        if not spec.framed:
+            print("      说明: 通用技能（只读 SKILL.md，未接入框架命令/检查）")
         missing = spec.missing_requires()
         if missing:
             print(f"      缺少依赖: {', '.join(missing)}")

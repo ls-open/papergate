@@ -1,6 +1,10 @@
-# PaperGate — writing 检查：原始数据存档与 write 目录整洁度
-from check_shared import CheckResult, is_early_draft
+# PaperGate — writing 检查：原始数据存档、管线登记与 write 目录整洁度
+import lib_manifest
+from check_shared import CheckResult, is_early_draft, is_submission_period
 from lib_config import run_git
+
+_PIPELINE_PREFIXES = ("collect_", "clean_", "feature_", "model_",
+                      "analyze_", "robust_", "figure_")
 
 
 def check_raw_data_archive(ctx, ) -> CheckResult:
@@ -99,4 +103,80 @@ def check_write_dir_clean(ctx, ) -> CheckResult:
                        "instruction": f"检查 {', '.join(stray)} 是否为旧版本或笔记，归档或删除"})
     else:
         cr.add(True, {"stray_files": []})
+    return cr
+
+
+def check_results_manifest(ctx, ) -> CheckResult:
+    """管线产出登记与过期检测（results/manifest.json）。
+
+    只做一件事：有管线脚本就该有登记；登记过的分析产出，依赖变了就提示重跑。
+    快照条目（kind=snapshot）不参与过期判定；投稿期升级为 error。
+    """
+    cr = CheckResult("管线产出登记与过期检测（results/manifest.json）")
+    if not ctx.project_config.get("has_data", True):
+        cr.add_skipped("数据块未启用：.papergate_config 里 has_data = false")
+        return cr
+
+    submission = is_submission_period(ctx)
+    scripts = ([p for p in ctx.scripts_dir.glob("*.py")
+                if p.name.startswith(_PIPELINE_PREFIXES)]
+               if ctx.scripts_dir.exists() else [])
+    manifest_path = ctx.results_dir / "manifest.json"
+    if not manifest_path.exists():
+        if not scripts:
+            cr.add_skipped("未接管线：没有管线脚本，也没有 results/manifest.json")
+            return cr
+        msg = (f"results/manifest.json 不存在（有 {len(scripts)} 个管线脚本）——"
+               "分析脚本应接入 scripts/pipe_meta.py 的 finalize_manifest() 自动登记产出与依赖")
+        cr.add(not submission, {"manifest": "missing", "scripts": len(scripts)},
+               error=msg if submission else None,
+               warning=None if submission else msg,
+               severity="major",
+               action={"type": "confirm", "target": "scripts/",
+                       "instruction": "在管线脚本里 from pipe_meta import finalize_manifest；"
+                                      "结尾调用 finalize_manifest(OUTPUTS, inputs=INPUTS)"})
+        return cr
+
+    manifest = lib_manifest.load_manifest(ctx.results_dir)
+    if manifest is None:
+        cr.add(True, {"manifest": "invalid"},
+               warning="results/manifest.json 不是合法 JSON", severity="major")
+        return cr
+
+    entries = manifest.get("entries") or {}
+    if not entries:
+        cr.add(True, {"manifest": "empty"},
+               warning="results/manifest.json 无登记条目", severity="major")
+        return cr
+
+    table_map = lib_manifest.load_table_map(ctx.results_dir) or {}
+    issues = 0
+    for rel_out, entry in sorted(entries.items()):
+        out_path = ctx.root_dir / rel_out
+        if not out_path.exists():
+            msg = f"manifest 声明产出不存在: `{rel_out}`"
+            cr.add(not submission, {"output": rel_out},
+                   error=msg if submission else None,
+                   warning=None if submission else msg, severity="major")
+            issues += 1
+            continue
+        if entry.get("kind") == "snapshot":
+            continue
+        stale = lib_manifest.stale_deps_for(ctx.root_dir, entry)
+        if not stale:
+            continue
+        detail = {"output": rel_out, "stale_deps": stale}
+        tables = lib_manifest.tables_for_output(table_map, rel_out)
+        if tables:
+            detail["tables"] = tables
+        shown = "、".join(sorted(set(stale)))
+        msg = (f"`{rel_out}` 由过期管线产出：{shown} 已变更，需重跑；"
+               "若仅注释/格式微调，可执行 `papergate record` 留档")
+        cr.add(not submission, detail,
+               error=msg if submission else None,
+               warning=None if submission else msg, severity="major")
+        issues += 1
+
+    if issues == 0:
+        cr.add(True, {"entries": len(entries)})
     return cr

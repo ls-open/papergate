@@ -446,3 +446,17 @@ def test_skill_check_runs_with_its_declared_stage(tmp_path):
     _, keys_single = _run_check(project, "--check", "demo_check")
     assert "demo_check" in keys_single
 
+
+
+def test_plain_standard_skill_without_manifest(tmp_path):
+    """通用标准技能（只有 SKILL.md）可被发现，但不接入命令/检查，也不要求改造。"""
+    skill_dir = tmp_path / "tavily-search"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: tavily-search\ndescription: \"外部搜索技能\"\n---\n\n正文\n",
+        encoding="utf-8")
+    report = load_skills([(tmp_path, "framework")])
+    assert report.errors == []
+    (spec,) = report.skills
+    assert spec.framed is False
+    assert spec.commands == () and spec.checks == () and spec.status is None

@@ -92,6 +92,9 @@ class SkillSpec:
     writes: tuple[str, ...] = ()
     checks: tuple[SkillCheck, ...] = ()
     status: SkillStatusHook | None = None
+    #: 是否有 PaperGate 的 manifest.yaml。没有 = 通用技能（只读 SKILL.md），
+    #: 不接入命令/检查/状态钩子，也不需要为框架改造。
+    framed: bool = False
 
     @property
     def skill_md(self) -> Path:
@@ -273,7 +276,7 @@ def _parse_checks(raw, skill_dir: Path) -> tuple[SkillCheck, ...]:
 
 
 def _parse_check_stage(raw, name: str) -> str | tuple[str, ...]:
-    from check_shared import CHECK_STAGES  # 单一真相源，避免两处各列一遍
+    from check_shared import CHECK_DOMAINS  # 单一真相源，避免两处各列一遍
 
     if raw is None:
         raise ValueError(f"检查 {name} 必须声明 stage（否则永远不会被选中）")
@@ -282,9 +285,9 @@ def _parse_check_stage(raw, name: str) -> str | tuple[str, ...]:
         raise ValueError(f"检查 {name} 的 stage 必须是非空字符串或字符串列表")
     stages: list[str] = []
     for item in items:
-        if not isinstance(item, str) or item.strip() not in CHECK_STAGES:
+        if not isinstance(item, str) or item.strip() not in CHECK_DOMAINS:
             raise ValueError(
-                f"检查 {name} 的 stage 只接受 {'/'.join(CHECK_STAGES)}，收到 {item!r}")
+                f"检查 {name} 的 stage 只接受 {'/'.join(CHECK_DOMAINS)}，收到 {item!r}")
         stage = item.strip()
         if stage not in stages:
             stages.append(stage)
@@ -336,6 +339,7 @@ def _load_one(skill_dir: Path, source: str) -> SkillSpec:
         writes=_parse_writes(manifest.get("writes"), name),
         checks=_parse_checks(manifest.get("checks"), skill_dir),
         status=_parse_status(manifest.get("status"), skill_dir),
+        framed=bool(manifest),
     )
 
 

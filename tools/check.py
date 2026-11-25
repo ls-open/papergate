@@ -88,6 +88,7 @@ from check_writing import (
     check_paper_references_heading,
     check_paper_title_hierarchy,
     check_raw_data_archive,
+    check_results_manifest,
     check_table_data_closure,
     check_table_references,
     check_template_placeholder,
@@ -137,6 +138,7 @@ CHECK_REGISTRY = {
     "system_md_consistency": (check_system_md_consistency, "framework"),
     # 写作 / 数据 / 图表底线
     "raw_data_archive": (check_raw_data_archive, ("writing", "submission")),
+    "results_manifest": (check_results_manifest, ("writing", "submission")),
     "table_data_closure": (check_table_data_closure, "writing"),
     "paper_md_frontmatter": (check_paper_md_frontmatter, "writing"),
     "paper_references_heading": (check_paper_references_heading, ("writing", "submission")),

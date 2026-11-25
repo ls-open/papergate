@@ -39,7 +39,7 @@ data/ → processed/ → scripts/ 分析 → results/ (CSV/JSON/TXT/图表) → 
    - 按角色前缀组织脚本：`collect_`（采集）、`clean_`（清洗）、`feature_`（特征）、`model_`（建模）、`analyze_`（主分析）、`robust_`（稳健性）、`figure_`（绘图）；
    - R 脚本避免 `getwd()`，建议通过向上定位 `.papergate_config` 推导项目根路径。
 2. **产出登记与留档（`results/manifest.json` + `papergate.py record`）**：
-   - 脚本结尾可调用 `scripts/pipe_meta.py` 的 `finalize_manifest()` 登记输出与输入依赖，供 `papergate.py status` 识别陈旧产出；
+   - 脚本结尾可调用 `scripts/pipe_meta.py` 的 `finalize_manifest()` 登记输出与输入依赖，供 `papergate.py status` 与 `check` 的 `results_manifest` 识别陈旧产出；
    - 当论文数值定稿或仅修改了脚本注释/排版导致 `status` 提示陈旧时，运行 `papergate.py record [--all | <产物路径>]` 将依赖指纹对齐到当前版本，消除虚警。
 
 ---

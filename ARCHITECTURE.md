@@ -95,7 +95,7 @@ papergate/
 │   ├── check_basic.py     ← basic 阶段（仓库卫生、配置、git 规范、物证契约）
 │   ├── check_framework.py ← framework 阶段（技能/标准/模板完整性、文档引用与 AGENTS.md 登记一致性）
 │   ├── check_writing/     ← writing 阶段领域包（paper_text 正文格式 / tables 表格数据 /
-│   │                        scripts_structure 原始数据存档与 write 整洁 /
+│   │                        scripts_structure 原始数据存档、管线登记与 write 整洁 /
 │   │                        figures_dataflow 图文件存在与图引用闭环）
 │   ├── check_citation/    ← citation 阶段领域包（bib 闭合与跟踪 / notes frontmatter、
 │   │                        扁平性与摘录底线；bib / notes 两个模块）
@@ -147,6 +147,7 @@ writing → citation → submission → revision
 ```
 （注：CHECK_REGISTRY 的自检分阶段为 `basic` / `writing` / `citation` / `submission` / `revision` / `framework`；`framework` 只在 `check --framework` 下运行，见 §3.5。修订期是独立阶段键 `revision`，通过 `check_shared.STAGE_INHERITS` 继承 `writing` + `citation` 的检查，另加修订专属检查）。
 
+- **生命周期阶段 ≠ 检查域**：生命周期阶段是 `prepare / writing / submission / revision`（`status` 返回的位置）；检查域是 `basic / writing / citation / submission / revision`（`check --stage` 的筛选分组）。`citation` 只是引用检查的归组，不是生命周期阶段；两者的桥是 `lib_lifecycle.STAGE_KEY_MAP`。
 - 阶段判定：`lib_lifecycle.detect_status`（`lib_config` 惰性兼容重导出），显式 `[project] stage` 优先，其次按优先级从上到下取第一个命中的文件/标签分支：
   1. **准备期**——正文区一字未写，且没有修订目录、投稿包、投稿标签；
   2. **修订期**——投稿包内有 `R<n>/` 且曾投过稿（任一 tag 含 `-submitted`）；

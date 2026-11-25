@@ -18,7 +18,12 @@ from lib_config import (
 
 # 检查可归属的阶段（单一真相源）：check.py 的 --stage 取值、技能 manifest 的
 # checks[].stage 合法值、--list 的分组顺序都从这里取，不再各写一遍。
-CHECK_STAGES = ("basic", "writing", "citation", "submission", "revision")
+# 生命周期阶段（status 会返回的位置）与检查域（check --stage 的筛选分组）是两件事：
+# citation 只是引用检查的归组，不是生命周期；prepare 只用于状态判定，没有检查项。
+LIFECYCLE_STAGES = ("prepare", "writing", "submission", "revision")
+CHECK_DOMAINS = ("basic", "writing", "citation", "submission", "revision")
+#: 兼容旧名：技能的 manifest 仍用 stage: 声明检查域。
+CHECK_STAGES = CHECK_DOMAINS
 
 # 检查域继承：修订期用**哪些**检查，与它**是**哪个阶段，是两件事。
 #

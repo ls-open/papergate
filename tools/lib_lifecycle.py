@@ -85,7 +85,8 @@ def project_tags(project_root: Path) -> list:
     return tags.splitlines()
 
 
-# 中文阶段标签 → check 阶段键（与 detect_stage 输出对齐；集中定义，避免调用方重复映射）
+# 生命周期阶段（中文标签）→ 检查域键（与 detect_stage 输出对齐；集中定义，避免重复映射）
+# 注意：这里是「位置 → 检查域」的桥；citation 等检查域不是生命周期阶段。
 STAGE_KEY_MAP = {
     "准备期": "prepare",
     "写作期": "writing",

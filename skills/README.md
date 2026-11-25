@@ -188,7 +188,13 @@ def describe(project_root, status):
   目录规则，但越界物至少是可见的；
 - 外来技能的产物要进正式目录必须**显式提升**：复核 → 复制到对应区 → 跑 `check`。
 
-### 4.4 必备技能
+### 4.4 通用技能（没有 `manifest.yaml`）
+
+按标准 Agent Skill 规范写的技能（`SKILL.md` + 自己的脚本）直接放进 `skills/` 即可被
+`skills` 发现和读取；不写 `manifest.yaml` 就不会接入框架的命令/检查，也不需要改造。
+想接入 `check` 或 `papergate.py` 子命令时再加 `manifest.yaml`。
+
+### 4.5 必备技能
 
 少数技能不是可选能力——核心检查**无条件读它们的产物**。这类由核心声明为必备：
 

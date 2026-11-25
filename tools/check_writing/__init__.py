@@ -15,6 +15,7 @@ from .paper_text import (
 )
 from .scripts_structure import (
     check_raw_data_archive,
+    check_results_manifest,
     check_write_dir_clean,
 )
 from .tables import (
@@ -33,6 +34,7 @@ __all__ = [
     "check_paper_references_heading",
     "check_paper_title_hierarchy",
     "check_raw_data_archive",
+    "check_results_manifest",
     "check_table_data_closure",
     "check_table_references",
     "check_template_placeholder",
