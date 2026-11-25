@@ -17,6 +17,7 @@
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -139,13 +140,23 @@ def _norm_title(title: str) -> str:
     return t.strip().strip("：: ").lower()
 
 
+_SECTION_TITLES = frozenset(
+    _norm_title(t)
+    for t in (_POINT_TITLES + _EXCERPT_TITLES + _FULL_TITLES + _BOUNDARY_TITLES)
+)
+
+
 def _split_note_sections(body: str) -> list[dict]:
-    """把正文切成标题节：每节含 title/level/content（不含标题行）。"""
+    """把正文切成标题节：每节含 title/level/content（不含标题行）。
+
+    只认四个已知节名（要点/摘录/全文/适用边界）作边界——`## 全文` 里粘贴的
+    PDF 文本本身带 `#`/`###` 标题，不能把它们当成新节，否则全文会被截断。
+    """
     lines = body.split("\n")
     heads: list[tuple[int, int, str]] = []
     for i, line in enumerate(lines):
         m = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
-        if m:
+        if m and _norm_title(m.group(2)) in _SECTION_TITLES:
             heads.append((i, len(m.group(1)), m.group(2).strip()))
     out = []
     for idx, (i, level, title) in enumerate(heads):
@@ -281,14 +292,14 @@ def _page_segments(text: str) -> tuple[list[dict], str]:
     for i, line in enumerate(lines):
         m = _PAGE_MARKER_RE.match(line)
         if m:
-            markers.append((int(m.group(1)), i))
+            markers.append((int(m.group(1)), i, (m.group(2) or "").strip()))
     if not markers:
         return [], "unmarked"
     out = []
-    for idx, (page, start) in enumerate(markers):
+    for idx, (page, start, label) in enumerate(markers):
         end = markers[idx + 1][1] if idx + 1 < len(markers) else len(lines)
         seg = "\n".join(lines[start + 1:end]).strip()
-        out.append({"page": page, "text": seg, "chars": len(seg)})
+        out.append({"page": page, "label": label, "text": seg, "chars": len(seg)})
     return out, "marked"
 
 
@@ -757,10 +768,14 @@ def _cmd_full(args: list) -> None:
         page = _parse_positive_int(page_raw, "--page")
         if kind == "unmarked":
             _note_die("本篇全文无页码，用 --around 或先跑 note locate", code=1)
-        seg = next((p for p in pages if p["page"] == page), None)
+        raw = page_raw.strip()
+        seg = next((p for p in pages
+                    if str(p["page"]) == raw or (p.get("label") or "") == raw), None)
         if seg is None:
             available = "、".join(str(p["page"]) for p in pages) or "无"
-            _note_die(f"未找到第 {page} 页（可用页：{available}）", code=1)
+            _note_die(f"未找到第 {page} 页（可用物理页：{available}）", code=1)
+        page = seg["page"]
+        page_label = seg.get("label") or None
         text = seg["text"]
         total_chars = len(full_text)
     else:
@@ -769,6 +784,7 @@ def _cmd_full(args: list) -> None:
             _note_die(f"全文未找到 [{around}]", code=1)
         text, around_pos = window
         page = _page_for_offset(full_text, around_pos)
+        page_label = next((p.get("label") for p in pages if p["page"] == page), None)
         total_chars = len(full_text)
 
     text, truncated = _truncate_text(text, chars)
@@ -777,7 +793,8 @@ def _cmd_full(args: list) -> None:
             "citekey": model["citekey"],
             "path": str(model["path"]),
             "mode": "page" if page_raw is not None else "around",
-            "page": page if page_raw is not None else page,
+            "page": page,
+            "page_label": page_label,
             "around": around,
             "chars": chars,
             "clamped": clamped,
@@ -789,8 +806,9 @@ def _cmd_full(args: list) -> None:
         })
         return
 
-    loc = f"p.{page}" if page_raw is not None else (
-        f"p.{page}（--around {around}）" if page is not None else f"--around {around}")
+    shown = (f"p.{page_label}（PDF 第 {page} 页）" if page_label and page_label != str(page)
+             else (f"p.{page}" if page is not None else f"--around {around}"))
+    loc = f"{shown}（--around {around}）" if page_raw is None and page is not None else shown
     print(f"# {model['citekey']} — {loc}")
     print()
     print(text)
@@ -818,10 +836,6 @@ def _cmd_audit(args: list) -> None:
         issues.append("全文无页码标记，可按需用 note locate --quote 定位")
     if missing_locator:
         issues.append(f"{missing_locator} 条摘录缺定位")
-    if not model["excerpts"]:
-        issues.append("无摘录")
-    if not has_full:
-        issues.append("无全文")
     if fm_info["missing_required"]:
         issues.append("frontmatter 缺必填字段：" + "、".join(fm_info["missing_required"]))
 
@@ -852,15 +866,15 @@ def _cmd_audit(args: list) -> None:
     if fm_info["missing_required"]:
         print(f"frontmatter 缺必填: {', '.join(fm_info['missing_required'])}")
     print(f"摘录: {len(model['excerpts'])} 条（缺定位 {missing_locator} 条）")
-    print(f"全文: {'有' if has_full else '无'}"
+    print(f"全文: {'有' if has_full else '无（可选）'}"
           + (f"（页码：{page_status}）" if has_full else ""))
     print(f"边界节: {'有' if model['boundary_sections'] else '无'}")
     print("问题: " + ("；".join(issues) if issues else "无"))
 
 
 def _norm_match_text(text: str) -> str:
-    """定位用归一化：casefold，去掉空白与标点，只留字母/数字/CJK。"""
-    text = text.casefold()
+    """定位用归一化：NFKC（全角→半角）→ casefold → 去空白标点，只留字母/数字/CJK。"""
+    text = unicodedata.normalize("NFKC", text).casefold()
     return re.sub(r"[^\w一-鿿]+", "", text, flags=re.UNICODE)
 
 

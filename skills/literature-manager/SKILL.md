@@ -31,7 +31,7 @@ Zotero 线上文献库为单一事实源（SSOT），`.bib` 为 Git 跟踪的编
 ## 工具使用规范：优先使用内置提取管线
 文献笔记提取与生成时，走内置的 `pdf2text.py` 版面感知文本层（PyMuPDF 2.1：阅读顺序、标题、表格、页码）+ AI 直读 PDF 这两条路，并遵守同目录 `note-guide.md` 的精修规范。
 
-**提取口径**：默认保证正文与表格结构；公式/图片内文字只报页码，需要时直读那一页。
+**提取口径**：默认提取正文与表格（表格结构可能拆行，关键表对照 PDF 核）；公式/图片内文字只报页码，需要时直读那一页。
 脚本点名「正文/表格可疑页」时逐页核对，其余页不重复读；兜底是 AI 直读 PDF。
 
 ---
@@ -158,7 +158,7 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | 清理孤儿笔记/PDF | `python3 ../papergate/papergate.py lit prune --orphans [--apply] [--json]`（笔记删除；PDF 移到 `tmp/orphan-pdfs/` 不硬删） |
 | 列出重复文献 | `python3 ../papergate/papergate.py lit zotero duplicates`（**只报告**；清理请到 Zotero 客户端的「重复条目」面板合并——客户端会保留字段并转移子条目） |
 | 导入 PDF 附件 | `python3 ../papergate/papergate.py lit zotero import-pdf` |
-| **结构化读取笔记** | `python3 ../papergate/papergate.py note show <citekey>`（要点+摘录+边界）/ `--section 摘录`；`note excerpt <citekey> --locator p.12`；`note find "<关键词>" --scope 摘录` |
+| **结构化读取笔记** | `note show <citekey>`（要点+摘录+边界）/ `--section 摘录`；`note excerpt <citekey> --locator p.12`；`note find "<关键词>" --scope 摘录`；`note full <citekey> --page p.473`；`note audit <citekey>`；`note locate <citekey> --quote "…"` |
 | **库内找相关文献** | `python3 ../papergate/papergate.py lit related --terms "可复现性\|reproducibility, 数据共享\|data sharing" [--exclude k1,k2]`<br>`\|`＝同一概念的中英/同义写法（任一命中即算）；`,`＝两个概念（要求同段都出现） |
 | **外部查文献元数据** | `python3 ../papergate/papergate.py lit openalex search "<query>" [--max N] [--year 2020-2026] [--oa] [--json]`（英文/有 DOI 文献为主；结果须回 Zotero 核验） |
 | **按 DOI/ID 查单篇** | `python3 ../papergate/papergate.py lit openalex work <10.xxxx/xxx \| W...> [--json]` |

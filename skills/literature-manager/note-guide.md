@@ -77,8 +77,11 @@ python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.p
 
 `abstract` 来源的摘录必须是 bib `abstract` 字段的子串。
 
-**提取到什么程度**：正文与表格以 `pdf2text` 为准；公式/图片内文字只报页码，需要时直读。
-脚本点名「正文/表格可疑页」时逐页核对，其余页不必重读。
+**提取到什么程度**：正文与表格以 `pdf2text` 为准（表格结构可能拆行，关键表对照 PDF 核）；
+公式/图片内文字只报页码，需要时直读。脚本点名「正文/表格可疑页」时逐页核对，其余页不必重读。
+**多文章 PDF**（合订本、期刊页内含下一篇）只把目标文章的页写进 `## 全文`；脚本不判断文章边界。
+**页码**：有印刷页标签时 `p.463` 是印刷页（`note full` 两种都接受）；部分中文期刊没有标签，
+这时 `p.N` 就是 PDF 物理页。扫描件提示 `RapidOCR is missing` 可忽略。
 
 ## 四、 证据等级（审计口径）
 | 等级 | 条件 | 证据力 |
@@ -96,12 +99,15 @@ python3 ../papergate/papergate.py note list                               # 列�
 python3 ../papergate/papergate.py note show <citekey> --section 摘录       # 定点读某一节
 python3 ../papergate/papergate.py note excerpt <citekey> --locator p.12    # 取某条摘录
 python3 ../papergate/papergate.py note find "关键词" --scope 摘录          # 摘录内检索
+python3 ../papergate/papergate.py note full <citekey> --page p.12          # 按印刷页/物理页取窗口
+python3 ../papergate/papergate.py note audit <citekey>                     # 结构审计
+python3 ../papergate/papergate.py note locate <citekey> --quote "…"        # 原句回查页码
 ```
 
 | 检查项 | 管什么 |
 |:--|:--|
 | `notes_frontmatter` | 新格式只强制 `title`；旧字段仍接受 |
-| `evidence_card` | 存在 `## 摘录` 时，逐条核位置与逐字原文（`支撑` 不再强制） |
+| `evidence_card` | 存在 `## 摘录` 时，核位置与 `>` 引用块是否齐全；抄得准不准需回 PDF 核（`note locate`） |
 | `evidence_level` | 按摘录/全文定级（由可选审查技能提供，核心无此项） |
 | `notes_flatness` | `references/notes/` 禁止子目录 |
 | `notes_bib_closure` | 笔记/PDF 文件名（= citekey）都在 bib 里 |

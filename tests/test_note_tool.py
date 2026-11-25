@@ -427,3 +427,35 @@ def test_boundary_section_accepts_applicability_title(tmp_path):
                     encoding="utf-8")
     model = _note_model(note)
     assert [s["title"] for s in model["boundary_sections"]] == ["适用边界"]
+
+
+def test_full_section_keeps_pdf_headings(tmp_path):
+    """`## 全文` 里粘贴的 PDF 标题（#/###）不能被当成新节截断。"""
+    from note_section import _note_model
+
+    note = tmp_path / "y_2024.md"
+    note.write_text(
+        '---\ntitle: "Y"\n---\n\n## 全文\n<!-- Page 1 | p.10 -->\n\n'
+        '# Author Name\n\n### Introduction\n\nbody text.\n\n'
+        '## 适用边界\n- 仅限美国样本。\n',
+        encoding="utf-8")
+    model = _note_model(note)
+    assert "### Introduction" in model["full_text"]
+    assert "body text." in model["full_text"]
+    assert [s["title"] for s in model["boundary_sections"]] == ["适用边界"]
+
+
+def test_page_normalization_is_nfkc():
+    """全角 Ｋａｎｏ 与半角 Kano 归一化后一致（note locate 回证）。"""
+    from note_section import _norm_match_text
+
+    assert _norm_match_text("模糊 Kano 模型") == _norm_match_text("模糊 Ｋａｎｏ 模型")
+
+
+def test_page_segments_keep_printed_label():
+    from note_section import _page_segments
+
+    segs, kind = _page_segments("<!-- Page 11 | p.473 -->\n\ntext\n")
+    assert kind == "marked"
+    assert segs[0]["page"] == 11
+    assert segs[0]["label"] == "473"
