@@ -17,6 +17,7 @@
 """
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -70,10 +71,18 @@ def _write_note(note_path: Path, citekey: str, meta: dict, section: str, force: 
                 return "已有机器生成的全文，未改动（刷新加 --force）"
             note_path.write_text(head + section, encoding="utf-8")
             return "已刷新全文"
-        note_path.write_text(text.rstrip() + "\n\n" + section, encoding="utf-8")
+        # 插在「适用边界」之前——全文是主体，边界收尾；没有边界节就追加到末尾
+        anchor = next((f"\n## {t}" for t in ("适用边界", "不该用来支撑", "边界")
+                       if f"\n## {t}" in text), None)
+        if anchor:
+            text = text.replace(anchor, "\n" + section + anchor, 1)
+            note_path.write_text(text, encoding="utf-8")
+        else:
+            note_path.write_text(text.rstrip() + "\n\n" + section, encoding="utf-8")
         return "已追加全文"
 
-    title = (meta.get("title") or citekey).replace('"', "'")
+    # bib 用花括号保护大小写（{Interpretation}），write 进笔记前要剥掉，否则标题会和 bib 对不上
+    title = re.sub(r"[{}]", "", meta.get("title") or citekey).replace('"', "'")
     authors = (meta.get("author") or meta.get("authors") or "").replace('"', "'")
     year = (meta.get("year") or "").strip()
     source = f'source: "{authors} ({year}). {title}."\n' if authors else ""
