@@ -71,14 +71,8 @@ def _write_note(note_path: Path, citekey: str, meta: dict, section: str, force: 
                 return "已有机器生成的全文，未改动（刷新加 --force）"
             note_path.write_text(head + section, encoding="utf-8")
             return "已刷新全文"
-        # 插在「适用边界」之前——全文是主体，边界收尾；没有边界节就追加到末尾
-        anchor = next((f"\n## {t}" for t in ("适用边界", "不该用来支撑", "边界")
-                       if f"\n## {t}" in text), None)
-        if anchor:
-            text = text.replace(anchor, "\n" + section + anchor, 1)
-            note_path.write_text(text, encoding="utf-8")
-        else:
-            note_path.write_text(text.rstrip() + "\n\n" + section, encoding="utf-8")
+        # 追加到末尾：全文最长，放最后——人打开笔记先看到要点/摘录/边界，不必翻过全文
+        note_path.write_text(text.rstrip() + "\n\n" + section, encoding="utf-8")
         return "已追加全文"
 
     # bib 用花括号保护大小写（{Interpretation}），write 进笔记前要剥掉，否则标题会和 bib 对不上
@@ -108,6 +102,33 @@ def _selfcheck(note_path: Path, n_pages: int, extracted_chars: int) -> tuple[boo
     return ok, msg
 
 
+def build_note(root: Path, citekey: str, force: bool = False) -> tuple[str, bool, str]:
+    """生成/补写 `## 全文`，返回 (动作, 自检是否通过, 检查信息)。
+
+    import-pdf 导入成功后直接调用它，`lit note-build` 也走这里——同一条路径。
+    失败抛 RuntimeError，由调用方决定是报错退出还是只告警（导入场景不该因提取失败回滚）。
+    """
+    bib = Path(load_config(root)["bib_file"])
+    if not bib.is_absolute():
+        bib = root / bib
+    entries = parse_bib_full(bib.read_text(encoding="utf-8", errors="ignore"))
+    if citekey not in entries:
+        raise RuntimeError(f"bib 中没有 citekey `{citekey}`")
+    fields = entries[citekey].get("fields", {})
+
+    pdf = resolve_pdf_for_citekey(citekey, root / "references" / "pdfs")
+    metas = extract_pages_meta(str(pdf))
+    if sum(len(m["text"]) for m in metas) < 200:
+        raise RuntimeError("文本层基本为空（疑似扫描件），改由 AI 直读 PDF")
+
+    section = _build_note_section(metas)
+    note_path = root / "references" / "notes" / f"{citekey}.md"
+    note_path.parent.mkdir(parents=True, exist_ok=True)
+    action = _write_note(note_path, citekey, fields, section, force)
+    ok, msg = _selfcheck(note_path, len(metas), sum(len(m["text"]) for m in metas))
+    return action, ok, msg
+
+
 def main():
     configure_logging()
     parser = argparse.ArgumentParser(description="生成/补写文献笔记的 ## 全文")
@@ -116,37 +137,13 @@ def main():
     args = parser.parse_args()
 
     root = find_project_root(Path.cwd()) or Path.cwd()
-    bib = Path(load_config(root)["bib_file"])
-    if not bib.is_absolute():
-        bib = root / bib
-    entries = parse_bib_full(bib.read_text(encoding="utf-8", errors="ignore"))
-    if args.citekey not in entries:
-        logger.error(f"bib 中没有 citekey `{args.citekey}`")
-        sys.exit(1)
-    fields = entries[args.citekey].get("fields", {})
-
     try:
-        pdf = resolve_pdf_for_citekey(args.citekey, root / "references" / "pdfs")
+        action, ok, msg = build_note(root, args.citekey, args.force)
     except RuntimeError as e:
         logger.error(str(e))
         sys.exit(1)
 
-    metas = extract_pages_meta(str(pdf))
-    if sum(len(m["text"]) for m in metas) < 200:
-        logger.error("文本层基本为空（疑似扫描件），改由 AI 直读 PDF")
-        sys.exit(1)
-
-    section = _build_note_section(metas)
-    note_path = root / "references" / "notes" / f"{args.citekey}.md"
-    note_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        action = _write_note(note_path, args.citekey, fields, section, args.force)
-    except RuntimeError as e:
-        logger.error(str(e))
-        sys.exit(1)
-
-    ok, msg = _selfcheck(note_path, len(metas), sum(len(m["text"]) for m in metas))
-    logger.info(f"{action}: {note_path}")
+    logger.info(f"{action}: {root / 'references' / 'notes' / (args.citekey + '.md')}")
     logger.info(f"检查：{msg}" + ("" if ok else "  ← 不一致，请核对"))
     sys.exit(0 if ok else 2)
 

@@ -1720,6 +1720,7 @@ def cmd_import_pdf(args):
     # 内容校验反查表：citekey → 归一化标题（能对应到 bib 条目时才校验）
     ck2title = {v: k for k, v in bib_map.items()}
     imported, skipped = 0, 0
+    imported_keys: list[str] = []
     for src, citekey in targets:
         dest_name = args.name or (f"{citekey}.pdf" if citekey else src.name)
         # --name 是按字面量使用的完整文件名；忘记写 .pdf 会得到一个无扩展名的文件，
@@ -1748,7 +1749,23 @@ def cmd_import_pdf(args):
             verdict, "未核对（--no-verify）")
         print(f"✅ 已导入 PDF: {src.parent.name}/{src.name} → {dest_name}｜{check}")
         imported += 1
+        if citekey:
+            imported_keys.append(citekey)
     print(f"\n导入完成: {imported} 篇新导入, {skipped} 篇已存在")
+
+    # 导入即提取：拿到全文，笔记其余各节按需补。提取失败只告警——
+    # PDF 已经复制成功，不该因为一次提取失败让整个导入回滚。
+    if imported_keys and not getattr(args, "no_note", False):
+        from note_build import build_note
+
+        print("\n生成笔记全文：")
+        for ck in imported_keys:
+            try:
+                action, ok, msg = build_note(_project_root(), ck)
+                flag = "" if ok else "  ← 不一致，请核对"
+                print(f"   · {ck}: {action}；{msg}{flag}")
+            except Exception as e:  # 提取失败不影响导入结果
+                print(f"   ⚠ {ck} 提取失败：{e}（可稍后 lit note-build {ck} 重试）")
     if imported:
         print("  下一步推荐（PDF 提取标准管线）：")
         pdfs_rel = _rel(_pdfs_dir(_project_root()), _project_root())
@@ -2073,6 +2090,7 @@ if __name__ == "__main__":
     p_import_pdf.add_argument("--name", help="目标文件名（不带 .pdf 时自动补；默认：有 citekey 用 citekey.pdf，否则保留原文件名）")
     p_import_pdf.add_argument("--pdfs-dir", help="目标 pdfs 目录（默认 references/pdfs）")
     p_import_pdf.add_argument("--no-verify", action="store_true", help="跳过内容校验（防错配检查，默认开启）")
+    p_import_pdf.add_argument("--no-note", action="store_true", help="导入后不自动提取笔记全文（默认提取）")
     p_import_pdf.add_argument("-y", "--yes", action="store_true", help="跳过确认")
     p_import_pdf.set_defaults(func=cmd_import_pdf)
 
