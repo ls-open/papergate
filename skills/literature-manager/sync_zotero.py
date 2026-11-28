@@ -1583,6 +1583,10 @@ def cmd_import_pdf(args):
     imported, skipped = 0, 0
     for src, citekey in targets:
         dest_name = args.name or (f"{citekey}.pdf" if citekey else src.name)
+        # --name 是按字面量使用的完整文件名；忘记写 .pdf 会得到一个无扩展名的文件，
+        # 随后 pdf2text 找不到、has_pdf 判定为 False（明明导入了却报"没有 PDF"）。
+        if Path(dest_name).suffix.lower() != ".pdf":
+            dest_name = f"{dest_name}.pdf"
         dest = project_pdfs / dest_name
         if dest.exists():
             print(f"⏭ 已存在，跳过: {dest_name}")
@@ -1927,7 +1931,7 @@ if __name__ == "__main__":
     p_import_pdf.add_argument("--query", help="标题关键词（自动在 Zotero 中定位 PDF 附件）")
     # 注：纯本地形态无 --collection（批量扫描 storage 按 bib 反查，不依赖集合→附件映射；
     # Zotero 未运行时该映射不可得，故不设集合过滤）。
-    p_import_pdf.add_argument("--name", help="目标文件名（默认：有 citekey 用 citekey.pdf，否则保留原文件名）")
+    p_import_pdf.add_argument("--name", help="目标文件名（不带 .pdf 时自动补；默认：有 citekey 用 citekey.pdf，否则保留原文件名）")
     p_import_pdf.add_argument("--pdfs-dir", help="目标 pdfs 目录（默认 references/pdfs）")
     p_import_pdf.add_argument("--no-verify", action="store_true", help="跳过内容校验（防错配检查，默认开启）")
     p_import_pdf.add_argument("-y", "--yes", action="store_true", help="跳过确认")
