@@ -78,26 +78,48 @@ python3 ../papergate/papergate.py lit zotero delete --key <KEY> --purge
 - **AI 负责后置拉取与核对**：用户添加后运行 `pull`，核对元数据与 citekey。
 
 ### 4. 从 Zotero Storage 导入 PDF
+
+**先查库，再谈别处。** 需要某篇的 PDF 时，第一反应不是去网上找，而是问本地库要：
+
 ```bash
-# 批量扫描 storage/ 导入当前项目 bib 关联的所有 PDF
+# 单篇：按 citekey 精确定位（推荐；顺带回答「这篇我们有没有 PDF」）
+python3 ../papergate/papergate.py lit zotero import-pdf --citekey <citekey>
+# 批量：把当前项目 bib 关联的 PDF 全部导入
 python3 ../papergate/papergate.py lit zotero import-pdf
 ```
+
+归属走 **Zotero 本地库**（`storage/<附件key>/` + `itemAttachments`），不靠文件名：
+连接器会自动重命名，手动导入则常保留下载时的原名，文件名不能当主键。
+库读不到时直接报错，不退回文件名猜测。
+
+**导入后看核对结果**：成功行会带 `内容核对一致` / `内容无法核对（无文本层，需人工确认）`；
+不一致会直接跳过——归属对不代表条目下挂的就是对的 PDF，这一行要看见。
 
 ---
 
 ## 二、 写文献笔记的标准流程
 
-**先判断写哪一节**（见 [`note-guide.md`](./note-guide.md) §一）——摘要够支撑就
-只写 `## 要点`，不必建摘录；需要正文细节时才走下面 4 步：
+**一条命令先拿到全文**（查库 → 提取 → 写入 → 自检）：
+
+```bash
+python3 ../papergate/papergate.py lit note-build <citekey>
+```
+
+笔记不存在就新建，有笔记就补 `## 全文`；已有机器生成的全文默认不动（`--force` 刷新），
+手工写过全文的拒绝覆盖。全文按 PDF 页序原样落地，页标记为 `<!-- Page N -->`
+（有刊印页标签时括注），不改标题、不删页眉、不猜页码。
+
+**其余各节按需补**（见 [`note-guide.md`](./note-guide.md) §一）：摘要够支撑就
+不建摘录；要引具体原文时，再读那几页并写 `## 摘录`：
 
 | # | 步骤 | 做什么 |
 |:--:|:--|:--|
-| 1 | **抽文本层** | `python3 ../papergate/papergate.py lit pdf2text --pdf references/pdfs/<citekey>.pdf --output tmp/pdf_text/<citekey>/` |
-| 2 | **读那几页** | 要引的信息在哪页就直读哪页；**不要通读全文再复述** |
-| 3 | **落摘录** | `## 摘录` 下每条写「位置 + `>` 逐字原文」，源侧命题/边界可选（`note-guide.md` §三） |
-| 4 | **摘录回证** | 每条 `p.N` 摘录回 `tmp/pdf_text/<citekey>/` 对应页做归一化子串比对（`note-guide.md` §三）。**对不上就查清**：改写过，还是页码记错 |
+| 1 | **读那几页** | 要引的信息在哪页就 `note full <citekey> --page p.N` 取哪页；**不要通读全文再复述** |
+| 2 | **落摘录** | `## 摘录` 下每条写「位置 + `>` 逐字原文」，源侧命题/边界可选（`note-guide.md` §三） |
+| 3 | **摘录回证** | 每条 `p.N` 摘录回原文做归一化子串比对（`note-guide.md` §三）。**对不上就查清**：改写过，还是页码记错 |
 
-> ⚠ **第 4 步不是可选项。** 摘录只靠自觉就只是一份抄写，核过才算证据。
+> ⚠ **回证不是可选项。** 摘录只靠自觉就只是一份抄写，核过才算证据。
+> 全文由机器生成，**不要手改**——改了就不再自动刷新；需要更细的内容用摘录表达。
 
 ### 直读 PDF 规范（必读）
 

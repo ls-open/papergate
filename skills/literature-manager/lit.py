@@ -61,6 +61,11 @@ def cmd_pdf2text(args):
     _passthrough(args, "pdf2text.py")
 
 
+def cmd_note_build(args):
+    """委托给 note_build.py"""
+    _passthrough(args, "note_build.py", help_when_bare=False)
+
+
 def cmd_related(args):
     """委托给 related.py"""
     _passthrough(args, "related.py")
@@ -104,6 +109,10 @@ if __name__ == "__main__":
     p_pdf2text = sub.add_parser("pdf2text", add_help=False,
                                 help="提取 PDF 文本层（纯本地毫秒级）")
     p_pdf2text.set_defaults(func=cmd_pdf2text)
+
+    p_note_build = sub.add_parser("note-build", add_help=False,
+                                  help="生成/补写笔记全文（查库 → 提取 → 写入 → 自检）")
+    p_note_build.set_defaults(func=cmd_note_build)
 
     p_related = sub.add_parser("related", add_help=False,
                                help="库内同段共现检索：这个说法，库里还有哪几篇讲过")
