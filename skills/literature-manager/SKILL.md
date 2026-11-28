@@ -60,16 +60,9 @@ python3 ../papergate/papergate.py lit zotero delete --key <KEY> --interactive
 # 永久删除（不可恢复）：缺省只移入回收站，确认无误后才加 --purge
 python3 ../papergate/papergate.py lit zotero delete --key <KEY> --purge
 ```
-> 删除默认跳过确认，直接执行；加 `--interactive`（`-I`）时弹出确认提示。
-> ⚠ **`delete` 是整库级操作**——删的是条目本身，**它在所有集合的归属同时消失**，
-> 而本工作区多个论文项目**共用一个 Zotero 库**。**只想把某篇移出本项目集合，用
-> `collections remove`，不要用 `delete`**；执行前先确认该条目不再被任何项目需要。
-> ⚠ **`delete` 之后本地笔记/PDF 默认保留**（只提示不删）：线上条目缺省只是移入
-> 回收站、可恢复（`--purge` 才是永久删除），本地文件删掉没有这层兜底。
-> 确认不再需要时，加 `--clean-local` 才会连带删除
-> `references/notes/<citekey>.md` 与 `references/pdfs/<citekey>.pdf`。
-> 命名约定：面向用户的接口统一用 `citekey`；`citationKey` 仅指 Zotero 7 官方 API 字段。
-> citekey/DOI 定位走项目集合本地比对，不依赖搜索 API 对这些字段的全文索引；
+> ⚠ `delete` 删的是**整库条目**，所有集合的归属同时消失；只想移出本项目集合用
+> `collections remove`。缺省只进回收站（`--purge` 才永久），本地笔记/PDF 默认保留
+> （`--clean-local` 才连带删）。影响范围与恢复路径详见 [`reference.md`](./reference.md)。
 > 删除后需 `pull` 同步本地 bib。
 
 ### 3. 添加文献（人机协作）
@@ -179,7 +172,8 @@ python3 ../papergate/papergate.py lit openalex search "trust calibration" --json
 | 清理未引用条目 | `python3 ../papergate/papergate.py lit prune --unused [--keep <ck...>] [--apply] [--json]`（缺省预览；`--apply` 只移出集合，不删 Zotero 条目） |
 | 清理孤儿笔记/PDF | `python3 ../papergate/papergate.py lit prune --orphans [--apply] [--json]`（笔记删除；PDF 移到 `tmp/orphan-pdfs/` 不硬删） |
 | 列出重复文献 | `python3 ../papergate/papergate.py lit zotero duplicates`（**只报告**；清理请到 Zotero 客户端的「重复条目」面板合并——客户端会保留字段并转移子条目） |
-| 导入 PDF 附件 | `python3 ../papergate/papergate.py lit zotero import-pdf` |
+| 导入 PDF 附件 | `python3 ../papergate/papergate.py lit zotero import-pdf [--citekey <ck>]`（默认导入后自动生成笔记全文，`--no-note` 关闭） |
+| 生成笔记全文 | `python3 ../papergate/papergate.py lit note-build <citekey> [--force]` |
 | **结构化读取笔记** | `note show <citekey>`（要点+摘录+边界）/ `--section 摘录`；`note excerpt <citekey> --locator p.12`；`note find "<关键词>" --scope 摘录`；`note full <citekey> --page p.473`；`note audit <citekey>`；`note locate <citekey> --quote "…"` |
 | **库内找相关文献** | `python3 ../papergate/papergate.py lit related --terms "可复现性\|reproducibility, 数据共享\|data sharing" [--exclude k1,k2]`<br>`\|`＝同一概念的中英/同义写法（任一命中即算）；`,`＝两个概念（要求同段都出现） |
 | **外部查文献元数据** | `python3 ../papergate/papergate.py lit openalex search "<query>" [--max N] [--year 2020-2026] [--oa] [--json]`（英文/有 DOI 文献为主；结果须回 Zotero 核验） |

@@ -1477,7 +1477,8 @@ def attachment_key_map(db_path: Path | None = None) -> dict[str, str]:
              WHERE a.contentType = 'application/pdf'"""
 
     def _query(path: Path):
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        # as_uri() 负责转义：Windows 的反斜杠、含空格或中文的路径直接拼进 URI 会失败
+        con = sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)
         try:
             return con.execute(sql).fetchall()
         finally:
@@ -1486,11 +1487,15 @@ def attachment_key_map(db_path: Path | None = None) -> dict[str, str]:
     try:
         rows = _query(db)
     except sqlite3.OperationalError:
-        # Zotero 运行中时只读连接可能被拒；复制副本再读，不碰原库
+        # Zotero 运行中会持有写锁；连 -wal/-shm 一起复制，否则副本里看不到
+        # 刚同步进来的附件，会误报「没有 PDF 附件」。原库不动。
         import tempfile
         with tempfile.TemporaryDirectory() as td:
-            copy = Path(td) / "zotero.sqlite"
-            shutil.copy2(db, copy)
+            copy = Path(td) / db.name
+            for suffix in ("", "-wal", "-shm"):
+                side = db.with_name(db.name + suffix)
+                if side.exists():
+                    shutil.copy2(side, copy.with_name(copy.name + suffix))
             rows = _query(copy)
     return {a: p for a, p in rows}
 
@@ -1569,25 +1574,20 @@ def _pdf_check_bib_match(pdf_path: Path, norm_title: str) -> bool | None:
         return None
 
 
-def _pdf_citekey_from_bib(bib_map: dict, filename: str) -> str | None:
-    """从 storage PDF 文件名反查 bib citekey（纯文件系统，不依赖任何服务）。
+def _storage_pdfs_by_parent() -> dict[str, list[Path]]:
+    """父条目 key → 该条目在 storage 里的 PDF 路径（库里绝大多数为 0 或 1 份）。
 
-    Zotero storage 附件名约定 "作者 - 年 - 标题-<哈希>.pdf"（CNKI 导入）或
-    "Authors - Year - Title-<数字>.pdf"（出版社导入）。取标题段归一化后先精确
-    匹配 bib 标题，未命中再做双向包含兜底（附件名可能截断标题，要求较长侧
-    ≥15 字符防误撞）。未命中返回 None（该 PDF 不属于项目 bib，批量模式跳过）。
+    这是「某个文献有没有 PDF、在哪」的唯一来源；导入与笔记生成都经它，
+    避免两处各自拼「附件 key → 父条目」的查找逻辑。
     """
-    stem = Path(filename).stem
-    m = re.match(r"^(?:.*?\s-\s\d{4}\s-\s)(.*?)(?:-\d{5,})?$", stem)
-    title = m.group(1).strip() if m else stem
-    tn = _norm_title(title)
-    ck = bib_map.get(tn)
-    if ck:
-        return ck
-    for bt, bck in bib_map.items():
-        if len(bt) >= 15 and (tn in bt or bt in tn):
-            return bck
-    return None
+    storage = _find_storage_dir()
+    if not storage:
+        raise RuntimeError("未找到 Zotero storage 目录（可用 ZOTERO_STORAGE_DIR 指定）")
+    out: dict[str, list[Path]] = {}
+    for akey, pkey in attachment_key_map().items():
+        for p in sorted((storage / akey).glob("*.pdf")):
+            out.setdefault(pkey, []).append(p)
+    return out
 
 
 def _pick_pdf(pdfs: list[Path]) -> Path:
@@ -1602,15 +1602,18 @@ def _pick_pdf(pdfs: list[Path]) -> Path:
     return sorted(pdfs)[0]
 
 
-def resolve_pdf_for_citekey(citekey: str, pdfs_dir: Path | None = None) -> Path:
-    """把 citekey 解析成项目内的 `references/pdfs/<citekey>.pdf`（缺则从 Zotero 复制）。
+def resolve_pdf_for_citekey(citekey: str, pdfs_dir: Path | None = None,
+                            root: Path | None = None) -> Path:
+    """把 citekey 解析成项目内的 `<pdfs_dir>/<citekey>.pdf`（缺则从 Zotero 复制）。
 
     归属走 Zotero 本地库（附件 key → 父条目 → bib key），与文件名无关；
     内容与 bib 标题不符时抛错而不是照抄——归属对不代表条目下挂的就是对的 PDF。
-    已存在则直接返回，不重复复制。
+    已存在则直接返回，不重复复制。root 缺省取 cwd 所在项目。
     """
-    root = _project_root()
+    root = Path(root) if root else _project_root()
     bib_path = _bib_path(root)
+    if not bib_path.exists():
+        raise RuntimeError(f"未找到 bib：{bib_path}（先 lit zotero pull）")
     key2ck = _bib_key_map(bib_path)
     parent = next((k for k, v in key2ck.items() if v == citekey), None)
     if parent is None:
@@ -1621,11 +1624,7 @@ def resolve_pdf_for_citekey(citekey: str, pdfs_dir: Path | None = None) -> Path:
     if dest.exists():
         return dest
 
-    storage = _find_storage_dir()
-    if not storage:
-        raise RuntimeError("未找到 Zotero storage 目录（可用 ZOTERO_STORAGE_DIR 指定）")
-    attach = attachment_key_map()
-    pdfs = [p for a, k in attach.items() if k == parent for p in (storage / a).glob("*.pdf")]
+    pdfs = _storage_pdfs_by_parent().get(parent, [])
     if not pdfs:
         raise RuntimeError(f"`{citekey}` 在 Zotero 库中没有 PDF 附件")
     src = _pick_pdf(pdfs)
@@ -1639,87 +1638,67 @@ def resolve_pdf_for_citekey(citekey: str, pdfs_dir: Path | None = None) -> Path:
     return dest
 
 
-def cmd_import_pdf(args):
+def cmd_import_pdf(args) -> int:
     """从 Zotero 本地 storage 导入 PDF 到项目 pdfs 目录（纯本地文件操作）。
 
-    不调用任何 API、不依赖 Zotero 是否运行：附件 key 即 storage 子目录名，
-    目录里的 PDF 就是该附件对应的文献 PDF（一一对应，无需核对）。
-
-    - --key：单篇，直接复制 storage/<key>/ 下的 PDF
-    - --citekey：单篇，经 Zotero 本地库把 citekey 解析到附件 key（推荐）
-    - --query：单篇，按文件名关键词在 storage 中定位
-    - 无参数：批量，经本地库「附件 key → 父条目 key → bib key → citekey」精确归属；
-      不属于本项目 bib 的跳过，已存在的跳过，可重复运行
+    - --key：单篇，直接复制 storage/<附件 key>/ 下的 PDF（不知道 citekey 时用）
+    - --citekey：单篇，经本地库把 citekey 解析到附件（推荐）
+    - 无参数：批量，经本地库「附件 key → 父条目 key → bib key → citekey」精确归属
 
     归属走 Zotero 本地库而非文件名：连接器会自动重命名，手动导入则常保留原文件名，
-    文件名不可作为主键。库读不到时**直接报错**，不退回文件名猜测。
-    命名优先级：--name > bib 反查 citekey > 原文件名。
+    文件名不可作为主键。库读不到时直接失败，不退回文件名猜测。
+    命名优先级：--name > citekey > 原文件名。
     """
-    storage_dir = _find_storage_dir()
-    if not storage_dir:
-        print("❌ 未找到 Zotero storage 目录（默认 ~/Zotero/storage，可用环境变量 ZOTERO_STORAGE_DIR 指定）")
-        return
+    root = _project_root()
+    bib_path = _bib_path(root)
+    if not bib_path.exists():
+        print(f"❌ 未找到 bib：{bib_path}（先 lit zotero pull）")
+        return 1
+    ck2title = {v: k for k, v in _load_bib_citekey_map(bib_path).items()}
+    key2ck = _bib_key_map(bib_path)
 
-    bib_map_path = _bib_path(_project_root())
-    bib_map = _load_bib_citekey_map(bib_map_path) if bib_map_path.exists() else {}
-
-    targets = []  # [(src_path, citekey_or_None)]
+    project_pdfs = Path(args.pdfs_dir) if args.pdfs_dir else _pdfs_dir(root)
+    targets: list[tuple[Path, str | None]] = []
 
     if args.key:
-        attach_dir = storage_dir / args.key
+        storage = _find_storage_dir()
+        if not storage:
+            print("❌ 未找到 Zotero storage 目录（默认 ~/Zotero/storage，可用 ZOTERO_STORAGE_DIR 指定）")
+            return 1
+        attach_dir = storage / args.key
         pdfs = sorted(attach_dir.glob("*.pdf")) if attach_dir.is_dir() else []
         if not pdfs:
             print(f"❌ storage/{args.key}/ 目录不存在或无 PDF 文件")
-            return
-        targets.append((pdfs[0], None))
-    elif args.query:
-        q = args.query.lower()
-        hits = [p for p in storage_dir.glob("*/*.pdf") if q in p.name.lower()]
-        if not hits:
-            print(f"❌ storage 中未找到文件名含 '{args.query}' 的 PDF")
-            return
-        targets.append((hits[0], None))
+            return 1
+        targets.append((_pick_pdf(pdfs), None))
     else:
-        key2ck = _bib_key_map(bib_map_path) if bib_map_path.exists() else {}
-        ck2title = {v: k for k, v in bib_map.items()}
         try:
-            attach = attachment_key_map()
+            by_parent = _storage_pdfs_by_parent()
         except RuntimeError as e:
             print(f"❌ {e}")
-            return
-        by_parent: dict[str, list[str]] = {}
-        for akey, pkey in attach.items():
-            by_parent.setdefault(pkey, []).append(akey)
+            return 1
 
         if args.citekey:
-            ck = args.citekey
-            parent = next((k for k, v in key2ck.items() if v == ck), None)
+            parent = next((k for k, v in key2ck.items() if v == args.citekey), None)
             if parent is None:
-                print(f"❌ bib 中没有 citekey `{ck}`，或该条缺 Zotero key 字段（先 pull）")
-                return
-            pdfs = [p for a in by_parent.get(parent, [])
-                    for p in (storage_dir / a).glob("*.pdf")]
+                print(f"❌ bib 中没有 citekey `{args.citekey}`，或该条缺 Zotero key 字段（先 pull）")
+                return 1
+            pdfs = by_parent.get(parent, [])
             if not pdfs:
-                print(f"❌ `{ck}` 在 Zotero 库中没有 PDF 附件")
-                return
-            targets.append((_pick_pdf(pdfs), ck))
+                print(f"❌ `{args.citekey}` 在 Zotero 库中没有 PDF 附件")
+                return 1
+            targets.append((_pick_pdf(pdfs), args.citekey))
         else:
-            for pkey, akeys in by_parent.items():
-                ck = key2ck.get(pkey)
-                if not ck:
-                    continue
-                pdfs = [p for a in akeys for p in (storage_dir / a).glob("*.pdf")]
-                if pdfs:
+            for parent, pdfs in by_parent.items():
+                ck = key2ck.get(parent)
+                if ck:
                     targets.append((_pick_pdf(pdfs), ck))
             if not targets:
                 print("❌ Zotero 库中没有与本项目 bib 对应的 PDF")
-                return
+                return 1
 
-    project_pdfs = Path(args.pdfs_dir) if args.pdfs_dir else _pdfs_dir(_project_root())
     project_pdfs.mkdir(parents=True, exist_ok=True)
-    # 内容校验反查表：citekey → 归一化标题（能对应到 bib 条目时才校验）
-    ck2title = {v: k for k, v in bib_map.items()}
-    imported, skipped = 0, 0
+    imported = skipped = mismatched = 0
     imported_keys: list[str] = []
     for src, citekey in targets:
         dest_name = args.name or (f"{citekey}.pdf" if citekey else src.name)
@@ -1732,45 +1711,58 @@ def cmd_import_pdf(args):
             print(f"⏭ 已存在，跳过: {dest_name}")
             skipped += 1
             continue
-        # 防错配前置检查（分层三态，默认开启）：确定性元数据 → 文本层兜底 →
-        # 无法判定（扫描件等）不阻断。**成功也打印核对结论**——归属对不等于
-        # 条目下挂的就是对的 PDF，这一步要看得见它核过。
+
+        # 防错配检查：归属对不等于条目下挂的就是对的 PDF。成功也打印结论。
+        norm_title = ck2title.get(citekey) if citekey else None
         verdict = None
-        norm_title = ck2title.get(citekey) or ck2title.get(Path(dest_name).stem)
-        if norm_title and not getattr(args, "no_verify", False):
+        if norm_title and not args.no_verify:
             verdict = _pdf_check_bib_match(src, norm_title)
             if verdict is False:
                 print(f"⚠ 跳过 {src.parent.name}/{src.name}：PDF 文本内容与 bib 标题不符"
                       f"（防错配拦截；如确属该文献可用 --no-verify 强制导入）")
-                skipped += 1
+                mismatched += 1
                 continue
+
         shutil.copy2(src, dest)
-        check = {True: "内容核对一致", None: "内容无法核对（无文本层，需人工确认）"}.get(
-            verdict, "未核对（--no-verify）")
+        if not norm_title:
+            check = "未提供 citekey，未核对"
+        elif args.no_verify:
+            check = "未核对（--no-verify）"
+        elif verdict is True:
+            check = "内容核对一致"
+        else:
+            check = "内容无法核对（无文本层，需人工确认）"
         print(f"✅ 已导入 PDF: {src.parent.name}/{src.name} → {dest_name}｜{check}")
         imported += 1
         if citekey:
             imported_keys.append(citekey)
-    print(f"\n导入完成: {imported} 篇新导入, {skipped} 篇已存在")
 
-    # 导入即提取：拿到全文，笔记其余各节按需补。提取失败只告警——
-    # PDF 已经复制成功，不该因为一次提取失败让整个导入回滚。
-    if imported_keys and not getattr(args, "no_note", False):
+    tail = f"{skipped} 篇已存在"
+    if mismatched:
+        tail += f"，{mismatched} 篇因内容不符跳过"
+    print(f"\n导入完成: {imported} 篇新导入，{tail}")
+
+    # 导入即提取：拿到全文，其余各节按需补。提取失败只告警——
+    # PDF 已复制成功，不该因为一次提取失败让整个导入回滚。
+    if imported_keys and not args.no_note:
         from note_build import build_note
 
         print("\n生成笔记全文：")
         for ck in imported_keys:
             try:
-                action, ok, msg = build_note(_project_root(), ck)
+                action, ok, msg = build_note(root, ck)
                 flag = "" if ok else "  ← 不一致，请核对"
                 print(f"   · {ck}: {action}；{msg}{flag}")
-            except Exception as e:  # 提取失败不影响导入结果
-                print(f"   ⚠ {ck} 提取失败：{e}（可稍后 lit note-build {ck} 重试）")
+            except (Exception, SystemExit) as e:  # 提取失败不影响导入结果
+                detail = f"退出码 {e.code}" if isinstance(e, SystemExit) else str(e)
+                print(f"   ⚠ {ck} 提取失败：{detail}（可稍后 lit note-build {ck} 重试）")
+
     if imported:
-        print("  下一步推荐（PDF 提取标准管线）：")
-        pdfs_rel = _rel(_pdfs_dir(_project_root()), _project_root())
-        print(f"  1. 文本层提取（首选，纯本地毫秒级）：python3 ../papergate/papergate.py lit pdf2text --pdf {pdfs_rel}/<citekey>.pdf --output tmp/pdf_text/<citekey>/")
-        print("  2. 异常页与公式/图表密集页：AI 直读 PDF 对应页（须带 pages 参数，如 pages: \"3,5\"）")
+        pdfs_rel = _rel(project_pdfs, root)
+        print("  下一步（需要正文细节时）：")
+        print(f"  python3 ../papergate/papergate.py lit pdf2text --pdf "
+              f"{pdfs_rel}/<citekey>.pdf --output tmp/pdf_text/<citekey>/")
+    return 0
 
 
 def _trash_item(item_key, version):
@@ -2082,16 +2074,15 @@ if __name__ == "__main__":
     p_delete.set_defaults(func=cmd_delete)
 
     p_import_pdf = sub.add_parser("import-pdf", help="从 Zotero 本地 storage 导入 PDF 到项目 pdfs 目录")
-    p_import_pdf.add_argument("--key", help="附件 Zotero Item Key（即 storage 子目录名）")
-    p_import_pdf.add_argument("--citekey", help="按 bib citekey 经 Zotero 本地库精确定位（推荐）")
-    p_import_pdf.add_argument("--query", help="标题关键词（自动在 Zotero 中定位 PDF 附件）")
+    who = p_import_pdf.add_mutually_exclusive_group()
+    who.add_argument("--key", help="附件 Zotero Item Key（即 storage 子目录名）")
+    who.add_argument("--citekey", help="按 bib citekey 经 Zotero 本地库精确定位（推荐）")
     # 注：纯本地形态无 --collection（批量扫描 storage 按 bib 反查，不依赖集合→附件映射；
     # Zotero 未运行时该映射不可得，故不设集合过滤）。
     p_import_pdf.add_argument("--name", help="目标文件名（不带 .pdf 时自动补；默认：有 citekey 用 citekey.pdf，否则保留原文件名）")
     p_import_pdf.add_argument("--pdfs-dir", help="目标 pdfs 目录（默认 references/pdfs）")
     p_import_pdf.add_argument("--no-verify", action="store_true", help="跳过内容校验（防错配检查，默认开启）")
     p_import_pdf.add_argument("--no-note", action="store_true", help="导入后不自动提取笔记全文（默认提取）")
-    p_import_pdf.add_argument("-y", "--yes", action="store_true", help="跳过确认")
     p_import_pdf.set_defaults(func=cmd_import_pdf)
 
     p_export = sub.add_parser("export")

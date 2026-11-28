@@ -27,7 +27,8 @@ sys.path.insert(0, str(_HERE.parent.parent / "tools"))
 
 from skill_api import configure_logging, find_project_root, get_logger, load_config, parse_bib_full  # noqa: E402
 from sync_zotero import resolve_pdf_for_citekey  # noqa: E402
-from pdf2text import extract_pages_meta  # noqa: E402
+from pdf2text import extract_pages_meta, page_quality_hints  # noqa: E402
+from lib_pdf_extract import build_markdown, text_health_warnings  # noqa: E402
 
 logger = get_logger(__name__)
 
@@ -35,19 +36,24 @@ logger = get_logger(__name__)
 MARK = "<!-- 机器生成：lit note-build；手改后本节不再自动刷新 -->"
 
 
-def _build_note_section(metas: list) -> str:
-    """逐页原样拼成 `## 全文`：不改标题、不删页眉、不猜页码。
+def _build_note_section(metas: list) -> tuple[str, list[str]]:
+    """逐页原样拼成 `## 全文`，返回 (节文本, 健康告警)。
 
-    页标记沿用 pdf2text 的 `<!-- Page N -->` 格式（`note full --page` 认这个）；
-    PDF 自带刊印页标签时一并写出。任何「推断」都不做——猜错比不猜更糟。
+    页标记复用 `lib_pdf_extract.build_markdown`（`note full --page` 认这个格式），
+    不另写一份——否则两处的省略规则迟早分叉。文本层健康检查同样沿用它，
+    稀疏页/乱码/星号腐蚀不会被静默写进全文。
     """
-    blocks = []
-    for i, meta in enumerate(metas, 1):
-        label = (meta.get("label") or "").strip()
-        mark = f"<!-- Page {i} | p.{label} -->" if label else f"<!-- Page {i} -->"
-        blocks.append(f"{mark}\n\n{meta['text'].strip()}")
+    pages = [m["text"] for m in metas]
+    body = build_markdown(pages, page_labels=[m.get("label", "") for m in metas])
+    warnings = text_health_warnings(pages)
+    must, optional = page_quality_hints(metas)
+    if must:
+        warnings.append("正文/表格可疑页："
+                        + "、".join(f"p{n}" for n in list(must)[:10]) + "；建议直读核对")
+    if optional:
+        warnings.append("公式/图片内文字：" + "、".join(f"p{n}" for n in list(optional)[:10]))
     head = "（逐字文本，按 PDF 页序；有页标签时括注刊印页。）"
-    return f"## 全文\n\n{head}\n\n" + "\n\n".join(blocks) + "\n"
+    return f"## 全文\n\n{head}\n\n{body}\n", warnings
 
 
 def _split_fulltext(text: str) -> tuple[str, str]:
@@ -108,21 +114,31 @@ def build_note(root: Path, citekey: str, force: bool = False) -> tuple[str, bool
     import-pdf 导入成功后直接调用它，`lit note-build` 也走这里——同一条路径。
     失败抛 RuntimeError，由调用方决定是报错退出还是只告警（导入场景不该因提取失败回滚）。
     """
-    bib = Path(load_config(root)["bib_file"])
+    cfg = load_config(root)
+    bib = Path(cfg["bib_file"])
     if not bib.is_absolute():
         bib = root / bib
+    if not bib.exists():
+        raise RuntimeError(f"未找到 bib：{bib}（先 lit zotero pull）")
     entries = parse_bib_full(bib.read_text(encoding="utf-8", errors="ignore"))
     if citekey not in entries:
         raise RuntimeError(f"bib 中没有 citekey `{citekey}`")
     fields = entries[citekey].get("fields", {})
 
-    pdf = resolve_pdf_for_citekey(citekey, root / "references" / "pdfs")
+    # 目录以项目配置为准：导入与笔记必须落在同一处，否则项目自定义目录时
+    # 会出现「导入了一份、note-build 又复制一份」的重复文件。
+    pdfs_dir = root / cfg.get("pdfs_dir", "references/pdfs")
+    notes_dir = root / cfg.get("notes_dir", "references/notes")
+
+    pdf = resolve_pdf_for_citekey(citekey, pdfs_dir, root=root)
     metas = extract_pages_meta(str(pdf))
     if sum(len(m["text"]) for m in metas) < 200:
         raise RuntimeError("文本层基本为空（疑似扫描件），改由 AI 直读 PDF")
 
-    section = _build_note_section(metas)
-    note_path = root / "references" / "notes" / f"{citekey}.md"
+    section, warnings = _build_note_section(metas)
+    for w in warnings:
+        logger.warning(w)
+    note_path = notes_dir / f"{citekey}.md"
     note_path.parent.mkdir(parents=True, exist_ok=True)
     action = _write_note(note_path, citekey, fields, section, force)
     ok, msg = _selfcheck(note_path, len(metas), sum(len(m["text"]) for m in metas))

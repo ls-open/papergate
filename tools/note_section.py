@@ -765,10 +765,13 @@ def _cmd_full(args: list) -> None:
     page = None
     around_pos = None
     if page_raw is not None:
-        page = _parse_positive_int(page_raw, "--page")
+        # 文档历来写作 `--page p.12`；剥掉 p. 前缀，物理页与刊印页都能匹配
+        raw = page_raw.strip()
+        if raw.lower().startswith("p."):
+            raw = raw[2:].strip()
+        page = _parse_positive_int(raw, "--page")
         if kind == "unmarked":
             _note_die("本篇全文无页码，用 --around 或先跑 note locate", code=1)
-        raw = page_raw.strip()
         seg = next((p for p in pages
                     if str(p["page"]) == raw or (p.get("label") or "") == raw), None)
         if seg is None:
