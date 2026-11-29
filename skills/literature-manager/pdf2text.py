@@ -71,8 +71,11 @@ def extract_pages_meta(pdf_path):
     try:
         if hasattr(doc, "to_markdown"):
             for i, chunk in enumerate(doc.to_markdown(page_chunks=True)):
+                text = chunk.get("text", "")
+                if not text.strip():  # 版面分析对部分扫描件返回空，退回纯文本层
+                    text = doc[i].get_text()
                 metas.append({
-                    "text": _clean_page_text(chunk.get("text", "")),
+                    "text": _clean_page_text(text),
                     "label": (doc[i].get_label() or "").strip(),
                     "classes": [b.get("class") for b in (chunk.get("page_boxes") or [])],
                 })
