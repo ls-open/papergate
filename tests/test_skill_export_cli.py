@@ -15,6 +15,7 @@
 引擎全程被 monkeypatch 掉：测的是适配层，不是引擎（引擎有自己的测试）。
 """
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -96,14 +97,20 @@ class TestParsing:
         assert opts.pdf and not (opts.check or opts.postflight or opts.audit)
 
     def test_new_engine_flags_round_trip(self):
-        """3.x 的能力要能一路传到底：预设、语言、底模切点、逐样式明细。"""
+        """4.0 的能力要能一路传到底：预设、语言、底模切点、预检、盲审、逐样式明细。"""
         opts = ec._parse(["a.md", "--base-template", "b.docx", "--preset", "zh-academic",
                           "--lang", "zh", "--keep-until", "版权使用授权书",
-                          "--keep-pages", "3", "--cover-sections", "2", "-v"])
+                          "--cover-sections", "2", "--validate-only", "--blind-review", "-v"])
         assert (opts.base_template, opts.preset, opts.lang) == ("b.docx", "zh-academic", "zh")
-        assert (opts.keep_until, opts.keep_pages, opts.cover_sections) == \
-               ("版权使用授权书", "3", "2")
+        assert (opts.keep_until, opts.cover_sections) == ("版权使用授权书", "2")
+        assert opts.validate_only and opts.blind_review
         assert opts.verbose
+
+    def test_keep_pages_is_rejected_with_guidance(self):
+        """引擎 4.0 删了按页切：认下来只会把引擎的用法错误拖到导出时才炸。"""
+        with pytest.raises(ec._UsageError) as exc:
+            ec._parse(["a.md", "--keep-pages", "3"])
+        assert "--cover-sections" in str(exc.value)
 
     def test_retired_spellings_are_rejected(self):
         """`-r`/`-t` 已退役：认下来只会让旧笔记看起来还能用，实际迟早对不上。"""
@@ -191,6 +198,37 @@ class TestEngineVersion:
         ec._require_engine()  # 不抛即通过
 
 
+class TestExportEngineCheck:
+    """`check --stage submission` 的自检：不只看命令在不在，也要看版本够不够。
+
+    只查 `which` 的话，装了 3.x 的项目会一路绿灯到导出时才炸；把版本判定
+    前移到自检，错误在提交前就出现。
+    """
+
+    def test_missing_engine_is_a_major_error(self, monkeypatch):
+        monkeypatch.setattr(shutil, "which", lambda _: None)
+        cr = ec.check_export_engine(None)
+        assert cr.ok == 0 and cr.total == 1
+        assert any("未找到导出引擎" in e for e in cr.errors)
+
+    def test_old_engine_is_a_major_error(self, monkeypatch):
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/md-to-word")
+        floor = ec.ENGINE_MIN_VERSION
+        older = f"{floor[0]}.{floor[1] - 1}.9" if floor[1] else f"{floor[0] - 1}.9.9"
+        _install(monkeypatch, _FakeEngine(version=older))
+        cr = ec.check_export_engine(None)
+        assert cr.ok == 0 and cr.total == 1
+        assert any("版本过低" in e for e in cr.errors)
+
+    def test_current_engine_passes_and_reports_version(self, monkeypatch):
+        monkeypatch.setattr(shutil, "which", lambda _: "/usr/bin/md-to-word")
+        version = ".".join(map(str, ec.ENGINE_MIN_VERSION))
+        _install(monkeypatch, _FakeEngine(version=version))
+        cr = ec.check_export_engine(None)
+        assert cr.ok == 1 and cr.total == 1
+        assert cr.details[0]["version"] == version
+
+
 # ── 调用引擎与结果翻译 ────────────────────────────────────────────────
 
 class TestEngineInvocation:
@@ -263,14 +301,10 @@ class TestResultMapping:
     def test_pdf_skipped_is_not_success(self, capsys):
         """退出 3：docx 是好的，PDF 没有。调用方必须能机器判别这一点。"""
         rc = self._report(3, {"ok": True, "output": "/x/a.docx",
-                              "messages": ["MD2WORD_SKIP kind=pdf-render reason=no-word"]})
+                              "pdf_skip_reason": "no-word"})
         assert rc == ec.EXIT_PDF_SKIPPED
         out = capsys.readouterr().out
         assert "PAPERGATE_SKIP kind=pdf-render reason=no-word" in out
-
-    def test_reason_is_parsed_from_the_token_not_the_prose(self):
-        msgs = ["⚠️ 提示：某句人话 reason=decoy", "MD2WORD_SKIP kind=pdf-render reason=no-word"]
-        assert ec._reason_from(msgs) == "no-word"
 
     def test_engine_usage_error_maps_to_error(self):
         """引擎的 2（命令行用错）并到论文侧的 1：调用方只需认识一套退出码。"""

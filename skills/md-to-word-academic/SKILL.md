@@ -21,8 +21,8 @@ md-to-word --guide                                               # 引擎的技�
 ```
 
 `--guide` 是**动手前必读**：稿件有契约、格式要求文件有封闭词表，两者都猜不出来。
-`--contract <稿件>` 会打印两册手册的路径——**学位论文要读第二册**（封面、前置件、分节页码、
-`--base-template` 只在 `manual-thesis.md` 里）。
+`--contract` 会打印手册路径（中文 `manual.md` / 英文 `manual_en.md`）——**学位论文要读中文手册**
+（封面、前置件、分节页码与 `--base-template` 都在里面）。
 
 ---
 
@@ -64,9 +64,10 @@ cd <项目> && python3 ../papergate/papergate.py export \
 | 旗子 | 什么时候用 |
 |:--|:--|
 | `--base-template <底模.docx>` | 有学校/期刊底模时 |
-| `--keep-until <文字>` | **推荐**：底模里出现这段文字的那一节为止，前面的封面/声明原样保留 |
-| `--keep-pages <n>` | 只知道“前几页”时用；引擎要试切几次换算成节数，慢，一次就够 |
+| `--keep-until <文字>` | **推荐**：底模里出现这段文字的那一段为止，前面的封面/声明原样保留 |
 | `--cover-sections <n>` | 前置件直接按节数说清时用 |
+
+引擎 4.0 起不再按页切（`--keep-pages` 已移除）；只知道“前几页”时，先数清前置件占几节，再用 `--cover-sections`。
 
 底模灌入的规矩、验不过时的报错、目录为什么不保留，都在引擎手册的学位论文一节
 （`md-to-word --contract` 打印路径）。**不要手改成品 docx**：下一次导出会覆盖。
@@ -122,8 +123,10 @@ md-to-word-template 参考.docx -o 草稿.txt      # 末尾会列「需人工确
 cd <项目> && python3 ../papergate/papergate.py export write/paper.md -f export/<目标>/<目标>_format.txt -o export/<目标>/正文.docx --pdf
 ```
 
+盲审稿加 `--blind-review`（清文档属性与批注内容）；只想预检、不落盘时用 `--validate-only`。
+
 学位论文带底模导出按「学位论文：底模灌入」一节。目标方**没有**给格式要求、只是要一份可读副本时，才用引擎内置预设
-（`--preset zh-academic` / `--preset en-nature`，与格式要求文件互斥）；投稿与送审的稿子一律
+（`--preset` 的取值见 `md-to-word --help`，4.0 含 `zh-academic` / `zh-tw-academic` / `zh-report` / `zh-gb9704` / `en-nature` / `en-apa-student`；与格式要求文件互斥）；投稿与送审的稿子一律
 用对方的格式要求，**不要拿预设顶替**——套了通用预设在版面上看不出任何异常。
 
 闸门全绿才算完。报错的行号照着改，改完再导——**不要加 `--no-check`**，它连阻断级闸门

@@ -20,6 +20,10 @@
   - 解耦 `lib_lifecycle.py` 中对 `review/` 的硬编码推断：核心不再推断「审查期」，也不设 `review` 检查阶段；审查由技能自行调度（本仓审查技能改用 `audit-checks` 命令）；`review/` 仅作为技能产物目录约定，`status` / `compare` 不再读取
   - 精简 `standards/` 文档体量并消除全部过期 `check_*` 引用告警，同步更新 `AGENTS.md`、`skills/README.md` 与 `ARCHITECTURE.md`
 
+### 导出技能
+
+- **适配 md-to-word 4.0**：版本约束由 `>=3.5.0,<4` 改为 `>=4.0.0,<5`，引擎下限提升到 4.0；移除 4.0 已删除的 `--keep-pages`（改为明确报错并指向 `--cover-sections` / `--keep-until`）；接入 `--validate-only` 与 `--blind-review`；成功时打印实际使用的格式来源；`warnings` 与普通信息分开标注；投稿期自检新增引擎版本判定，旧版本在 `check` 阶段即报错，不再拖到导出时才失败
+
 ### 修复与文档对齐
 
 - **入口与标准文档收口**：`AGENTS.md` 删除项目分类的社科表述，压缩技能产物与命令表；`system.md` 修正文件分类计数与技能清单指针；`philosophy.md` 补「审查不进阶段状态机」「学科范式不进核心标准」两条边界

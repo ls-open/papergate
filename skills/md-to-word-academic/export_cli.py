@@ -14,7 +14,7 @@
 （`md-to-word --guide` / `--contract`）。引擎更新时这里通常不用动。
 
 输出走引擎的 `--json`：stdout 是给程序读的契约（键固定），进度照常流到 stderr。
-只解析键与 `MD2WORD_SKIP` 这类机器令牌，不解析人读的措辞。
+只解析 JSON 键，不解析人读的措辞——4.0 的契约键不随版本变。
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Optional
 
 ENGINE = "md-to-word"
-ENGINE_MIN_VERSION = (3, 5, 0)
+ENGINE_MIN_VERSION = (4, 0, 0)
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -44,12 +44,13 @@ USAGE = USAGE_BRIEF + """
   --base-template      学校/期刊底模（.docx）：正文灌进它，保留它自己的封面、声明等版式
   -o, --output         输出路径（默认：配了 [submission] active 时为 export/<目标>/<稿件名>.docx，
                        否则 export/<稿件名>.docx；目录不存在会创建）
-  --preset             引擎内置预设（zh-academic / en-nature，与 -f 互斥）；
+  --preset             引擎内置预设（见 md-to-word --help；与 -f 互斥）；
                        只用于"要一份可读副本"，投稿与送审一律用格式要求文件
   --lang               引擎消息语言 auto|zh|en（默认 auto，按稿件语种）
-  --keep-until         底模里出现这段文字的那一节为止，前面的原样保留（推荐）
-  --keep-pages         底模保留前几页（引擎要试切几次换算成节数，慢）
+  --keep-until         底模里出现这段文字的那一段为止，前面的原样保留（推荐）
   --cover-sections     底模前几节是前置件，原样保留
+  --validate-only      只预检 + 临时目录试导出，不写目标 docx
+  --blind-review       清理文档属性并删除批注内容，用于盲审提交
   -v, --verbose        引擎逐样式明细（排查"格式没生效"时用）
   --pdf                导出后用本机 Word 再渲染一份 PDF（仅 macOS）
   --no-check           跳过导出前语法与排版契约预检（不推荐）
@@ -66,8 +67,9 @@ class _UsageError(Exception):
 
 class _Options:
     __slots__ = ("input", "output", "requirements", "base_template", "preset",
-                 "lang", "keep_pages", "keep_until", "cover_sections", "verbose",
-                 "pdf", "check", "postflight", "audit", "help")
+                 "lang", "keep_until", "cover_sections", "verbose",
+                 "pdf", "validate_only", "blind_review",
+                 "check", "postflight", "audit", "help")
 
     def __init__(self) -> None:
         self.input: Optional[str] = None
@@ -76,11 +78,12 @@ class _Options:
         self.base_template: Optional[str] = None
         self.preset: Optional[str] = None
         self.lang: Optional[str] = None
-        self.keep_pages: Optional[str] = None
         self.keep_until: Optional[str] = None
         self.cover_sections: Optional[str] = None
         self.verbose = False
         self.pdf = False
+        self.validate_only = False
+        self.blind_review = False
         self.check = True
         self.postflight = True
         self.audit = True
@@ -93,12 +96,13 @@ _VALUE_FLAGS = {
     "--base-template": "base_template",
     "--preset": "preset",
     "--lang": "lang",
-    "--keep-pages": "keep_pages",
     "--keep-until": "keep_until",
     "--cover-sections": "cover_sections",
 }
 _SWITCH_FLAGS = {
     "--pdf": ("pdf", True),
+    "--validate-only": ("validate_only", True),
+    "--blind-review": ("blind_review", True),
     "-v": ("verbose", True), "--verbose": ("verbose", True),
     "--no-check": ("check", False),
     "--no-postflight": ("postflight", False),
@@ -107,6 +111,7 @@ _SWITCH_FLAGS = {
 _REMOVED_FLAGS = {
     "--strip-comments": "引擎不支持注释语法，稿件里直接删掉注释即可",
     "--eq-number-style": "编号外观现按稿件语种与 crossref.chapters 自动决定，无需传参",
+    "--keep-pages": "引擎 4.0 不再按页切；改用 --cover-sections <节数> 或 --keep-until <文字>",
 }
 
 
@@ -261,8 +266,10 @@ def _engine_argv(opts: _Options, manuscript: Path, output: Path,
         argv += ["--preset", str(opts.preset)]
     if opts.lang:
         argv += ["--lang", str(opts.lang)]
-    if opts.keep_pages:
-        argv += ["--keep-pages", str(opts.keep_pages)]
+    if opts.validate_only:
+        argv.append("--validate-only")
+    if opts.blind_review:
+        argv.append("--blind-review")
     if opts.keep_until:
         argv += ["--keep-until", str(opts.keep_until)]
     if opts.cover_sections:
@@ -280,19 +287,7 @@ def _engine_argv(opts: _Options, manuscript: Path, output: Path,
     return argv
 
 
-def _reason_from(messages: list[str]) -> str:
-    """从 `MD2WORD_SKIP kind=pdf-render reason=X` 这类机器令牌里取原因。
-
-    只认令牌，不认措辞——措辞随版本和语种变，令牌是约定。
-    """
-    for msg in messages:
-        match = re.search(r"MD2WORD_SKIP\s+kind=pdf-render\s+reason=(\S+)", msg)
-        if match:
-            return match.group(1)
-    return "unknown"
-
-
-def _report(proc: subprocess.CompletedProcess) -> int:
+def _report(proc: subprocess.CompletedProcess, *, validate_only: bool = False) -> int:
     """把引擎的 JSON 结果翻成论文侧的输出与退出码。"""
     payload: dict = {}
     for line in (proc.stdout or "").splitlines():
@@ -306,6 +301,7 @@ def _report(proc: subprocess.CompletedProcess) -> int:
 
     code = int(payload.get("returncode", proc.returncode))
     messages = list(payload.get("messages") or [])
+    warnings = set(payload.get("warnings") or [])
     errors = list(payload.get("errors") or [])
 
     for err in errors:
@@ -313,19 +309,29 @@ def _report(proc: subprocess.CompletedProcess) -> int:
     for msg in messages:
         if "MD2WORD_SKIP" in msg:
             continue
-        print(f"⚠️ {msg}")
+        # 引擎把信息与警告都放在 messages，warnings 是其中的子集；
+        # 只给真正的警告加 ⚠️，否则每条进度都像出了事。
+        print(f"⚠️ {msg}" if msg in warnings else msg)
+
+    source = payload.get("format_source")
+    if source:
+        print(f"📄 格式来源: {source}")
 
     if payload.get("pdf"):
         print(f"🖨️  PDF: {payload['pdf']}")
 
     if code == EXIT_OK:
-        print(f"✅ 最终期刊级学术文档生成成功: {payload.get('output') or '(未报告路径)'}")
+        if validate_only:
+            print("✅ 预检通过（--validate-only，未写出 docx）")
+        else:
+            print(f"✅ 最终期刊级学术文档生成成功: {payload.get('output') or '(未报告路径)'}")
         return EXIT_OK
 
     if code == EXIT_PDF_SKIPPED:
         output = payload.get("output")
         print(f"✅ docx 已生成: {output or '(未报告路径)'}")
-        print(f"PAPERGATE_SKIP kind=pdf-render reason={_reason_from(messages)}")
+        reason = payload.get("pdf_skip_reason") or "unknown"
+        print(f"PAPERGATE_SKIP kind=pdf-render reason={reason}")
         print("   docx 已正常生成，未受影响；PDF 未产出（--pdf 请求未完成）。",
               file=sys.stderr)
         return EXIT_PDF_SKIPPED
@@ -365,7 +371,7 @@ def main(argv: list[str]) -> int:
         # 一次导出几十秒，憋到结束才出结果没人受得了。
         proc = subprocess.run(_engine_argv(opts, manuscript, output, requirements),
                               stdout=subprocess.PIPE, text=True)
-        return _report(proc)
+        return _report(proc, validate_only=opts.validate_only)
     except _UsageError as exc:
         print(f"错误: {exc}", file=sys.stderr)
         print(USAGE_BRIEF, file=sys.stderr)
@@ -386,17 +392,31 @@ def check_export_engine(ctx):
     from skill_api import CheckResult
 
     cr = CheckResult("环境依赖检查（导出引擎 md-to-word）")
+    lower = "%d.%d" % ENGINE_MIN_VERSION[:2]
     found = shutil.which(ENGINE)
     if not found:
-        lower = "%d.%d" % ENGINE_MIN_VERSION[:2]
         cr.add(False, {ENGINE: False},
                error=(f"未找到导出引擎 `{ENGINE}`（投稿包导出必需）。"
-                      f"安装：pip install 'md-to-word-docx>={lower},<4'"),
+                      f"安装：pip install 'md-to-word-docx>={lower},<5'"),
                severity="major",
                action={"type": "confirm", "target": "system",
-                       "instruction": f"在终端运行 pip install 'md-to-word-docx>={lower},<4' 安装导出引擎"})
-    else:
-        cr.add(True, {ENGINE: True, "path": found})
+                       "instruction": f"在终端运行 pip install 'md-to-word-docx>={lower},<5' 安装导出引擎"})
+        return cr
+
+    version = _engine_version()
+    if version is not None and version < ENGINE_MIN_VERSION:
+        need = ".".join(map(str, ENGINE_MIN_VERSION))
+        have = ".".join(map(str, version))
+        cr.add(False, {ENGINE: False, "path": found, "version": have},
+               error=(f"`{ENGINE}` 版本过低：{have}，本工作区要求 >= {need}。"
+                      f" 升级：pip install -U 'md-to-word-docx>={lower},<5'"),
+               severity="major",
+               action={"type": "confirm", "target": "system",
+                       "instruction": f"在终端运行 pip install -U 'md-to-word-docx>={lower},<5' 升级导出引擎"})
+        return cr
+
+    cr.add(True, {ENGINE: True, "path": found,
+                  "version": ".".join(map(str, version)) if version else "unknown"})
     return cr
 
 
