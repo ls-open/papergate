@@ -382,7 +382,7 @@ MIN_PLAUSIBLE_SOURCE_WORDS = 200
 #   半角 ASCII 标点、空白                           不计
 # 摘要上限、正文字数区间这类**与外部标准比对的绝对门禁**靠它；框架内部两段
 # 之间比长短则无所谓口径。
-_CJK_CHAR_RE = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
+CJK_CHAR_RE = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 # 中文标点：U+3001–U+303F（、。〈〉《》…）+ 全角形式 U+FF00–U+FFEF。
 # 显式排除 U+3000（全角空格）——那是空白，不是字。另收常用中文引号与破折号。
 _CJK_PUNCT_RE = re.compile(r"[、-〿＀-￯‘’“”–—…]")
@@ -398,7 +398,7 @@ def count_words(text: str) -> int:
     """
     if not text:
         return 0
-    cn = len(_CJK_CHAR_RE.findall(text))
+    cn = len(CJK_CHAR_RE.findall(text))
     punct = len(_CJK_PUNCT_RE.findall(text))
     en = len(_NONCJK_WORD_RE.findall(text))
     return cn + punct + en

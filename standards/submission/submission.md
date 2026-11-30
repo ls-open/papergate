@@ -18,7 +18,7 @@
 
 ## 一、单源架构与多期刊管理
 
-`write/paper.md` 是**唯一内容源**，直接导出为目标投稿包内的 `.docx`（禁止在投稿包内另存 `submission_manuscript.md` 副本）。源稿内允许保留 `%%` 样式行（导出排版指令）与 `<!-- -->` 注释（导出时剔除）。
+`write/paper.md` 是**唯一内容源**，直接导出为目标投稿包内的 `.docx`。源稿内允许保留 `%%` 样式行（导出排版指令）与 `<!-- -->` 注释（导出时剔除）。
 
 ```
 main                                      ← 单一分支：源稿与各期刊投稿包并存
@@ -45,7 +45,7 @@ main                                      ← 单一分支：源稿与各期刊�
 
 | 检查项 | 核对内容 |
 |:-------|:---------|
-| `submission_manuscript` | `export/` 无根目录散落文件、能解析出唯一当前包、`write/paper.md` 存在、无遗留 `submission_manuscript.md` 副本，交付 `.docx` 存在，并提醒核对声明件 |
+| `submission_manuscript` | `export/` 无根目录散落文件、能解析出唯一当前包、`write/paper.md` 存在，交付 `.docx` 存在，并提醒核对声明件 |
 | `export_freshness` | 当前包内 `.docx` 必须晚于 `write/paper.md`（或同名 `.md`）与唯一格式 `.txt`（投稿期过期则阻塞） |
 | `csl_path` | `write/paper.md` 挂载的 `csl:` 路径（绝对路径或相对 `write/`）真实存在 |
 | `figure_exists` / `figure_references` / `table_refs` | 图不丢失、图表引用与题注闭环（语义见 `standards/writing/data-flow.md`） |

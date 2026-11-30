@@ -67,9 +67,6 @@ def realign_entry(entry: dict, project_root: Path, rel_out: str) -> None:
         entry["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(out_mtime))
     except OSError:
         pass
-    # 废止的旧标记：曾用于「永久豁免」，确认只应对齐指纹，不该静音后续变更。
-    for legacy in ("frozen", "frozen_at", "recorded", "recorded_at"):
-        entry.pop(legacy, None)
 
 def load_manifest(results_dir: Path) -> dict | None:
     """读取 results/manifest.json；缺失、非法 JSON 或顶层非对象一律返回 None。

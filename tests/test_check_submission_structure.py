@@ -120,39 +120,16 @@ class TestCslPath(unittest.TestCase):
             self.assertTrue(cr.errors, "Windows 风格绝对路径 csl 文件不存在应报错")
             self.assertIn("不存在", cr.errors[0])
 
-    def test_submission_copy_csl_is_ignored(self):
-        """单源：只判 write/paper.md；旧副本里的 csl 不再单独判（内容会迁移到源稿）。"""
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            ctx = _ctx(root)
-            ctx.export_dir.mkdir(parents=True, exist_ok=True)
-            (ctx.export_dir / "submission_manuscript.md").write_text(
-                "---\ncsl: ~/csl/ieee.csl\n---\n\n# M\n", encoding="utf-8")
-            cr = check_submission.check_csl_path(ctx)
-            self.assertEqual(cr.errors, [],
-                             "旧副本 csl 不应再被检查（源稿无 csl 即跳过）")
-
 if __name__ == "__main__":
     unittest.main()
 
 class TestCslSingleSource(unittest.TestCase):
-    """单源：csl 只看 write/paper.md，旧投稿副本完全忽略。"""
+    """单源：csl 只看 write/paper.md。"""
 
     def _ctx_with(self, root: Path, stage: str) -> ProjectContext:
         ctx = _ctx(root)
         ctx.stage = stage
         return ctx
-
-    def test_submission_copy_csl_not_checked_in_revision(self):
-        with tempfile.TemporaryDirectory() as d:
-            ctx = self._ctx_with(Path(d), "revision")
-            pkg = ctx.export_dir / "apjml"
-            pkg.mkdir(parents=True, exist_ok=True)
-            (pkg / "submission_manuscript.md").write_text(
-                "---\ncsl: missing.csl\n---\n\n# Paper\n", encoding="utf-8")
-            cr = check_submission.check_csl_path(ctx)
-            self.assertEqual(cr.errors + cr.warnings, [],
-                             "源稿无 csl 时旧副本 csl 不应被检查")
 
     def test_paper_md_csl_in_writing_stage_is_quiet(self):
         """单源后 csl 只能挂在源稿上：写作期挂了且文件在，不再提示"到投稿期再挂"。"""

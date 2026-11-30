@@ -45,7 +45,6 @@ class TestArtifactContract(unittest.TestCase):
                 "export/cur-psychol/R1/response_letter.md",
                 "export/cur-psychol/R1/revision.json",
                 "export/cur-psychol/R1/journal_letter.docx",
-                "export/cur-psychol/submission_manuscript.md",
                 "export/cur-psychol/submission_requirements.md",
                 "export/cur-psychol/generation_log.md",
             ):
@@ -75,7 +74,7 @@ class TestArtifactContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root = _project(Path(d))
             _touch(root, "tmp/response_letter.md")
-            _touch(root, ".backup/submission_manuscript.md")
+            _touch(root, ".backup/response_letter.md")
             _touch(root, "skills/demo/paper.md")
             cr = self._cr(root)
             self.assertEqual(cr.errors, [], cr.errors)

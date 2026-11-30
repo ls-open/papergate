@@ -34,7 +34,7 @@ class TestExportDir(unittest.TestCase):
     def test_bad_export_dir_missing_fails(self):
         tmp = _copy_fixture()
         try:
-            # fixture 现已自带 export/（含投稿副本），此处显式移除以模拟缺失
+            # fixture 现已自带 export/（含投稿包），此处显式移除以模拟缺失
             _shutil.rmtree(tmp / "export", ignore_errors=True)
             ctx = _ctx_for(tmp)
             ctx.stage = "submission"
@@ -324,10 +324,8 @@ class TestExportFreshness(unittest.TestCase):
         os.utime(path, (ts, ts))
 
     def _project(self):
-        """复制 fixture，并清掉旧式投稿副本（单源项目的真实形态）。"""
+        """复制 fixture，并准备投稿包目录。"""
         tmp = _copy_fixture()
-        for stale in (tmp / "export").glob("**/submission_manuscript.md"):
-            stale.unlink()
         venue = tmp / "export" / "sage-open"
         venue.mkdir(parents=True, exist_ok=True)
         return tmp, venue
@@ -338,7 +336,7 @@ class TestExportFreshness(unittest.TestCase):
         return check_submission.check_export_freshness(ctx)
 
     def test_docx_newer_than_paper_passes(self):
-        """无副本（单源）：docx 晚于 paper.md 与格式要求 → 通过。"""
+        """单源：docx 晚于 paper.md 与格式要求 → 通过。"""
         tmp, venue = self._project()
         try:
             self._stamp(tmp / "write" / "paper.md", 10)

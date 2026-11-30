@@ -11,6 +11,7 @@ from lib_config import (
     run_git,
     write_dir_of,
 )
+from lib_text import CJK_CHAR_RE as _CJK_RE  # 字符集单一来源，避免两份正则漂移
 
 
 def export_dir_of(project_root: Path) -> Path:
@@ -140,7 +141,6 @@ JOURNAL_LETTER_EXTS = (".pdf", ".eml", ".msg", ".docx", ".doc", ".txt", ".md", "
 REVISION_DIR_RE = re.compile(r"^R(\d+)")
 _LETTER_PLACEHOLDER_RE = re.compile(r"<([^<>\n]{1,60})>")
 _LETTER_PLACEHOLDER_WORD_RE = re.compile(r"(?i)^\s*(tbd|todo|fixme|placeholder|xxx)\b")
-_CJK_RE = re.compile(r"[㐀-䶿一-鿿豈-﫿]")  # 与 lib_text._CJK_CHAR_RE 同集
 _LETTER_ENTRY_RE = re.compile(r"^###\s+\S|^#\s*G\d+\b", re.M)
 _FENCE_RE = re.compile(r"^```.*?^```", re.M | re.S)
 

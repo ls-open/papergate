@@ -155,7 +155,7 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
     一条 error，同一个根因两个红。
 
     CSL 是否挂载/存在归 `csl_path` 检查。声明件无法自动判定，保留一条上位概念提醒；
-    只看源稿（交付稿就是它），包内遗留的旧副本会单独报错要求删除。
+    只看源稿（交付稿就是它）。
 
     阶段感知：非投稿期静默跳过，避免写作/修订期项目被"未投稿却被问投稿包"误报 error。
     """
@@ -244,16 +244,6 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
                     "生成，本次无法核对交付件本身（status 会显示「尚未准备完整」）；"
                     "导出后重跑本检查即可判定"))
 
-    # 单源架构下包内不应存在投稿副本，避免同一份内容存在两个真相源
-    legacy_copy = pkg / "submission_manuscript.md"
-    if legacy_copy.is_file():
-        cr.add(False, {"legacy_copy": str(legacy_copy.relative_to(ctx.root_dir))},
-               error=f"{rel_pkg}/ 内不应存在 `submission_manuscript.md`：`write/paper.md` "
-                     f"是唯一交付源稿，保留副本会导致同一份内容存在两个真相源",
-               severity="major",
-               action={"type": "confirm", "target": str(legacy_copy.relative_to(ctx.root_dir)),
-                       "instruction": "删除该副本，用 `papergate.py export write/paper.md` 直接生成交付稿"})
-
     # 声明件提醒：只看源稿（交付稿就是它）。
     main_content = read_paper(ctx)
     has_decl = bool(_DECLARATION_KEYWORD_RE.search(main_content))
@@ -276,7 +266,7 @@ def check_csl_path(ctx, ) -> CheckResult:
       提示"到投稿期再挂/补齐"；挂了且文件存在，也提示建议到投稿期再挂，避免提前
       挂载后被遗忘、导出用错样式。均为 warning，不阻塞。
 
-    交付稿源为 `write/paper.md`，不扫描任何 `submission_manuscript.md`。
+    交付稿源为 `write/paper.md`。
     """
     cr = CheckResult("CSL 路径检查（paper.md 的 csl 字段）")
     if not ctx.paper_md.exists():
