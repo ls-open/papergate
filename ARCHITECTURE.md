@@ -27,7 +27,7 @@
 
 | 子层 | 位置 | 职责 |
 |:-----|:-----|:-----|
-| 基础设施 | `tools/lib_common.py` `lib_config.py` `lib_manifest.py` `lib_log.py` | 跨模块复用：frontmatter/bib 解析、配置读取、manifest 解析、日志 |
+| 基础设施 | `tools/lib_text.py` `lib_bib.py` `lib_notes.py` `lib_config.py` `lib_manifest.py` `lib_log.py` | 跨模块复用：文本/bib解析、笔记索引、配置读取、manifest 解析、日志 |
 | 检查内核 | `tools/check_shared.py` | `ProjectContext`（路径/配置）+ `CheckResult`（结果容器）+ 阶段判定（`stage_severity`/`is_early_draft`/`is_submission_stage`）|
 
 > **架构边界原则**：`lib_*` 提供无状态工具函数；`check_shared` 承载上下文与结果；`check_*.py` 每个检查函数首参必须为 `ctx`（ProjectContext），禁止模块级全局（`tests/test_signature_contract.py` 锁死）。
@@ -103,7 +103,7 @@ papergate/
 │   ├── check_shared.py    ← ProjectContext / CheckResult / 阶段判定
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
-│   ├── lib_common.py      ← 统一入口（聚合重导出）；实现分在 lib_text / lib_bib / lib_notes
+│   ├── lib_text.py, lib_bib.py, lib_notes.py ← 基础设施（按域分工，直接导入）
 │   ├── lib_text.py        ← frontmatter、References 切分、字数口径
 │   ├── lib_bib.py         ← bib 解析、正文引用提取
 │   ├── lib_notes.py       ← 笔记索引与证据等级
@@ -221,7 +221,7 @@ skills/ ──────────────→ 技能扩展（按需提�
 | 改阶段判定 | `lib_lifecycle.detect_status` + `check_shared` 的阶段函数 |
 | 改修订期状态工具 | `lib_lifecycle.revision_letter_state` / `revision_round_dirs`（供 `status` 与可选技能通过 `skill_api` 共用） |
 | 改 config 模板 | `template/scripts/config.py`（`--fix` 从它复制，勿改内嵌）|
-| 改 frontmatter 解析 | `lib_text.py`（`split_frontmatter`/`parse_frontmatter_dict`/`load_frontmatter`，经 `lib_common` 重导出）|
+| 改 frontmatter 解析 | `lib_text.py`（`split_frontmatter`/`parse_frontmatter_dict`/`load_frontmatter`）|
 | 改标准文档 | `standards/*.md`（检查消费它；文档≠现实会漂移，改后跑 check）|
 
 ### 新增或清退一个检查项前，先过五问
@@ -238,14 +238,14 @@ skills/ ──────────────→ 技能扩展（按需提�
 
 | 要做的事 | 唯一入口 |
 |:---------|:---------|
-| 解析 frontmatter | `lib_common.split_frontmatter` / `parse_frontmatter_dict` / `load_frontmatter`（实现在 `lib_text.py`）|
+| 解析 frontmatter | `lib_text.split_frontmatter` / `parse_frontmatter_dict` / `load_frontmatter` |
 | 解析 manifest（results/manifest.json） | `lib_manifest.load_manifest` / `load_table_map`（缺失/损坏安全回退）|
 | stale 判定 / 论文表反查 | `lib_manifest.stale_deps_for`（analysis 条目过期）/ `tables_for_output`（table_map 按 basename）|
 | "无法判定"的记录与展示 | `CheckResult.add_unverifiable`（只提示不阻塞；与"已核查无问题"分开）|
 | "未启用"的记录与展示 | `CheckResult.add_skipped`（能力块关着、本次没跑；不计通过、不进 errors；报告单列 `未启用`）|
-| 解析 bib | `lib_common.parse_bib_entries` / `parse_bib_full` / `parse_bib_keys` / `bib_citekey_lines`（实现在 `lib_bib.py`）|
-| 切 References | `lib_common.split_at_references`（实现在 `lib_text.py`）|
-| 统计字数 | `lib_common.count_words`（唯一口径：对齐 Word 字数统计）|
+| 解析 bib | `lib_bib.parse_bib_entries` / `parse_bib_full` / `parse_bib_keys` / `bib_citekey_lines` |
+| 切 References | `lib_text.split_at_references` |
+| 统计字数 | `lib_text.count_words`（唯一口径：对齐 Word 字数统计）|
 | 读配置 | `lib_config.load_config` |
 | 跑 git | `lib_config.run_git` |
 | 找项目根/工作区 | `lib_config.find_project_root` |
@@ -253,9 +253,7 @@ skills/ ──────────────→ 技能扩展（按需提�
 | 检查结果容器 | `check_shared.CheckResult`（写 `error_items`/`warning_items`，`errors`/`warnings` 为派生属性）|
 | 项目上下文 | `check_shared.build_context`（首参 config，禁止模块级全局）|
 
-> **`lib_common` 是统一入口**：调用方仍从 `lib_common` 取名字，但实现已按域拆开——
-> frontmatter/文本在 `lib_text.py`，bib 在 `lib_bib.py`，笔记与证据等级在 `lib_notes.py`；
-> `lib_common` 只做聚合重导出。改实现去对应文件，不要只改重导出。
+> **基础设施按域直调**：实现分在 `lib_text.py`（文本/frontmatter/字数）、`lib_bib.py`（bib 解析与字段规范）、`lib_notes.py`（笔记与证据链）；调用方直接从对应模块导入，无额外中间包装。
 >
 > **单一来源原则**：frontmatter 解析、config 模板、检查注册表、severity 术语、阶段判定、字数口径——每概念只在一处定义。新增代码遇到上表场景时必须复用既有入口，禁止在 `check_*.py` / `skills/` / `papergate.py` 里另写一套实现（写回多套 = 收口回退）。
 
