@@ -359,7 +359,7 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
                           "message": "bib 为空，AI 应引导用户通过 Zotero 导出 bib"})
     elif stage_key == "submission":
         hints.append({"level": "info", "action": "submission",
-                      "message": "处于投稿期，AI 应主动检查投稿包完整性（详见 submission.md §二/§五）"})
+                      "message": "处于投稿期，AI 应主动检查投稿包完整性（详见 submission.md §二）"})
     return hints
 
 

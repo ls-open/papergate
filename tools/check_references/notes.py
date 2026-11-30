@@ -218,16 +218,6 @@ def check_notes_flatness(ctx, ) -> CheckResult:
 # 它的等级由 evidence_level 如实降级。
 EVIDENCE_CARD_SOURCE_KINDS = {"pdf", "abstract", "web"}
 _CARD_PAGE_RE = re.compile(r"^p\.\d+(?:-\d+)?$")
-# 兼容 check_references/__init__ 的既有重导出；解析实现已统一到 lib_notes。
-_CARD_HEADING_RE = re.compile(r"^##\s+(.+?)\s*$")
-_CARD_EXCERPT_RE = re.compile(r"^-\s+\*\*(?P<loc>[^*]+?)\*\*\s*(?P<rest>.*)$")
-
-
-def _card_section_key(title: str) -> str:
-    """兼容旧导出：节标题归一。"""
-    return re.sub(r"^[\d.、\s]+", "", title).strip()
-
-
 def _parse_evidence_card(body: str) -> tuple[dict, list]:
     """切出 {节标题: 行列表} 与摘录条目列表（新模型共享解析，见 lib_notes）。"""
     return parse_note_sections(body), parse_excerpt_entries(body)

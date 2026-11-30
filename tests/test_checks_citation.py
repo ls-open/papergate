@@ -706,9 +706,6 @@ class TestChapterExtractionReverseFixes(unittest.TestCase):
         self.assertIn("a2020", chapters["§2"]["citekeys"])
         self.assertIn("b2021", chapters["§2"]["citekeys"])
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestNoteTitleVsBib(unittest.TestCase):
     """笔记 title 与 bib 对照——**标题错了就是张冠李戴**。
@@ -932,3 +929,6 @@ class TestEvidenceCard(unittest.TestCase):
         shutil.rmtree(tmp / "references" / "notes")
         cr = check_references.check_evidence_card(_ctx_for(tmp))
         self.assertTrue(cr.skipped_items, "无 notes 目录应报「未启用」而不是通过")
+
+if __name__ == "__main__":
+    unittest.main()

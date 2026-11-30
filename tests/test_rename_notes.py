@@ -172,9 +172,6 @@ class RenameNotesTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class PaperRefSyncTest(unittest.TestCase):
     """rename 改文件名之后，**paper.md 正文里的 `@旧键` 必须同步更新**。
@@ -257,3 +254,6 @@ class PaperRefSyncTest(unittest.TestCase):
                              "正文只引 @Smith2020。\n")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+if __name__ == "__main__":
+    unittest.main()

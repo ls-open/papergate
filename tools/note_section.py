@@ -133,7 +133,7 @@ def _resolve_note(spec: str, notes_dir: Path) -> Path | None:
     return None
 
 
-def _norm_title(title: str) -> str:
+def _norm_section_title(title: str) -> str:
     """去掉标题编号与尾随冒号，供节名别名匹配。"""
     t = title.strip()
     t = re.sub(r"^(?:\d+(?:\.\d+)*[.)、]?\s*|[一二三四五六七八九十]+[、.)]\s*)", "", t)
@@ -141,7 +141,7 @@ def _norm_title(title: str) -> str:
 
 
 _SECTION_TITLES = frozenset(
-    _norm_title(t)
+    _norm_section_title(t)
     for t in (_POINT_TITLES + _EXCERPT_TITLES + _FULL_TITLES + _BOUNDARY_TITLES)
 )
 
@@ -156,7 +156,7 @@ def _split_note_sections(body: str) -> list[dict]:
     heads: list[tuple[int, int, str]] = []
     for i, line in enumerate(lines):
         m = re.match(r"^(#{1,6})\s+(.+?)\s*$", line)
-        if m and _norm_title(m.group(2)) in _SECTION_TITLES:
+        if m and _norm_section_title(m.group(2)) in _SECTION_TITLES:
             heads.append((i, len(m.group(1)), m.group(2).strip()))
     out = []
     for idx, (i, level, title) in enumerate(heads):
@@ -176,7 +176,7 @@ def _split_note_sections(body: str) -> list[dict]:
 
 def _sections_matching(sections: list[dict], titles: tuple) -> list[dict]:
     wanted = {a.lower() for a in titles}
-    return [s for s in sections if _norm_title(s["title"]) in wanted]
+    return [s for s in sections if _norm_section_title(s["title"]) in wanted]
 
 
 def _parse_excerpts(section_content: str) -> list[dict]:
@@ -395,7 +395,7 @@ def _render_sections(sections: list[dict], heading: str) -> str:
     for sec in sections:
         # 标准节名与请求的 heading 相同时不重复加子标题：`## 要点` 的内容
         # 已经包含 `### 核心贡献` 等子节，再加一个 `### 要点` 只是噪音。
-        if _norm_title(sec["title"]) == _norm_title(heading):
+        if _norm_section_title(sec["title"]) == _norm_section_title(heading):
             lines.append(sec["content"].strip() or "（空）")
         else:
             lines.append(f"### {sec['title']}")

@@ -9,14 +9,6 @@ from .notes import (
     check_notes_bib_closure,
     check_notes_flatness,
     check_evidence_card,
-    _check_note_title_vs_bib,
-    _TITLE_DRIFT_SOFT_RATIO,
-    _CARD_HEADING_RE,
-    _CARD_EXCERPT_RE,
-    _CARD_PAGE_RE,
-    _card_section_key,
-    _parse_evidence_card,
-    _excerpt_problems,
 )
 
 __all__ = [
@@ -27,12 +19,4 @@ __all__ = [
     "check_notes_bib_closure",
     "check_notes_flatness",
     "check_evidence_card",
-    "_check_note_title_vs_bib",
-    "_TITLE_DRIFT_SOFT_RATIO",
-    "_CARD_HEADING_RE",
-    "_CARD_EXCERPT_RE",
-    "_CARD_PAGE_RE",
-    "_card_section_key",
-    "_parse_evidence_card",
-    "_excerpt_problems",
 ]

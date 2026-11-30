@@ -549,9 +549,6 @@ class TestCrossCopyRemoved(unittest.TestCase):
         self.assertFalse(hasattr(check_submission, "check_cross_copy_consistency"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 
 
@@ -615,3 +612,6 @@ class TestExportFreshnessGitAware(unittest.TestCase):
             self.assertTrue(cr.error_items, "未提交的上游改动必须按 mtime 判过期")
         finally:
             _shutil.rmtree(tmp, ignore_errors=True)
+
+if __name__ == "__main__":
+    unittest.main()

@@ -311,26 +311,3 @@ def split_sections(body: str) -> dict:
         del sections["__preamble"]
 
     return sections
-def _find_file_references(ctx, filename: str) -> list:
-    """扫描 write/ 与 scripts/ 下对指定文件名的引用位置（用于重命名联动提示）。
-
-    返回 [{file: 相对路径, line: 行号}]。命中「文件名出现在该行」即记录；
-    搜索范围限定 write/（paper.md、research-plan.md 等）与 scripts/（生成脚本、
-    脚本 README），排除 results/ 自身（文件本体所在）与 .git/。
-    """
-    hits = []
-    for base in (ctx.write_dir, ctx.scripts_dir):
-        if not base.exists():
-            continue
-        for f in sorted(base.rglob("*")):
-            if not f.is_file() or f.suffix not in (".md", ".py", ".R"):
-                continue
-            try:
-                content = f.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            for lineno, line in enumerate(content.splitlines(), 1):
-                if filename in line:
-                    rel = f.relative_to(ctx.root_dir)
-                    hits.append({"file": str(rel), "line": lineno})
-    return hits

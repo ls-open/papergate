@@ -17,12 +17,12 @@
 | 声称来源 | 章节 | 声称（硬规/阻塞/门禁） | check_key | 语义锁 |
 |:---------|:-----|:----------------------|:----------|:-------|
 | standards/writing/data-flow.md | 原始数据存档 | 原始数据必须已进版本控制且无未提交改动；投稿期未存档即阻塞 | raw_data_archive | submission_error |
-| standards/writing/data-flow.md | §三 表的产出约定 | 每张表的数据源必须经 table_map.json 显式声明；映射文件缺失报 warning 提示补充 | table_data_closure | — |
-| standards/writing/citation-standards.md | §八 文献库防篡改与单向同步 | references.bib 必须纳入 Git 跟踪（未跟踪即报错） | bib_git_tracked | — |
-| standards/submission/submission.md | §五 投稿包生成步骤 | 投稿包就绪：export/ 根层不得有散落文件、必须能选出唯一当前包、write/paper.md 必须存在 | submission_manuscript | submission_error |
+| standards/writing/data-flow.md | 3.2 表与数据源映射 | 每张表的数据源必须经 table_map.json 显式声明；映射文件缺失报 warning 提示补充 | table_data_closure | — |
+| standards/writing/citation-standards.md | 三、核心确定性底线 | references.bib 必须纳入 Git 跟踪（未跟踪即报错） | bib_git_tracked | — |
+| standards/submission/submission.md | 二、投稿包导出与核心自检 | 投稿包就绪：export/ 根层不得有散落文件、必须能选出唯一当前包、write/paper.md 必须存在 | submission_manuscript | submission_error |
 | papergate/ARCHITECTURE.md | §1.1 核心与技能 | 技能 manifest 的 commands / checks / status / writes 声明必须与代码实现一致，扫描期静态核对，漂移即报出 | skill_contract | — |
 | papergate/ARCHITECTURE.md | §3.4 单源稿架构 | 源稿禁止 `:::` 等 L2 导出语法与 wikilink；排版一律用 `%%` 样式行 | paper_forbidden_syntax | — |
-| standards/submission/submission.md | §二 投稿包文件组织与易错点 | 投稿包导出文件过期（源稿更新后未重导）：投稿期阻塞、写作期提示 | export_freshness | submission_error |
-| standards/submission/submission.md | §五 投稿包生成步骤 | 投稿稿件挂载 CSL 的路径必须真实存在 | csl_path | — |
-| standards/writing/citation-standards.md | §一 文献准入分级 | 笔记与 bib 双向闭合（有笔记无 bib 条目等缺口提示） | notes_bib_closure | — |
-| standards/writing/data-flow.md | §三 表的产出约定 | 正文表格引用必须闭环（引用↔定义，投稿期 error） | table_refs | submission_error |
+| standards/submission/submission.md | 二、投稿包导出与核心自检 | 投稿包导出文件过期（源稿更新后未重导）：投稿期阻塞、写作期提示 | export_freshness | submission_error |
+| standards/submission/submission.md | 二、投稿包导出与核心自检 | 投稿稿件挂载 CSL 的路径必须真实存在 | csl_path | — |
+| standards/writing/citation-standards.md | 三、核心确定性底线 | 笔记与 bib 双向闭合（有笔记无 bib 条目等缺口提示） | notes_bib_closure | — |
+| standards/writing/data-flow.md | 3.2 表与数据源映射 | 正文表格引用必须闭环（引用↔定义，投稿期 error） | table_refs | submission_error |
