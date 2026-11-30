@@ -28,7 +28,7 @@ PaperGate 的设计原则见 [framework/philosophy.md](../framework/philosophy.m
 
 `tmp/` 是临时文件收容所（`.gitignore` 排除），按需创建，模板不预建。git 备份 / bundle **禁止进 `tmp/`**，放 `backups/` 或外置。**改 framework 代码前先读 `ARCHITECTURE.md`**（模块边界/调用关系/关键机制）。
 
-工作阶段（写作/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二 文档导航`，阶段判断用 `papergate.py status`。
+工作阶段（写作/投稿/修订，另有准备期）该读哪些文档见 `AGENTS.md §二`，阶段判断用 `papergate.py status`。
 
 ### 1.1 文件的四类归属
 
@@ -88,7 +88,7 @@ Severity 术语定义为两套独立用途的坐标轴（分属不同场景，�
 
 > **关键要求**：所有技能脚本使用相对路径（`$SCRIPT_DIR/csl/` 这类），不依赖调用方的当前目录；凭据属于**用户级配置**，放 `~/.config/papergate/<技能名>.env`，不要放进技能目录——技能目录是 git 追踪的，会被分发出去。
 
-**技能清单由 `papergate.py skills` 实时生成**（调用方式见 `AGENTS.md §五`），本文件不重复。
+**技能清单由 `papergate.py skills` 实时生成**（调用方式见 `AGENTS.md §三`），本文件不重复。
 
 ---
 
