@@ -120,9 +120,6 @@ class TestCslPath(unittest.TestCase):
             self.assertTrue(cr.errors, "Windows 风格绝对路径 csl 文件不存在应报错")
             self.assertIn("不存在", cr.errors[0])
 
-if __name__ == "__main__":
-    unittest.main()
-
 class TestCslSingleSource(unittest.TestCase):
     """单源：csl 只看 write/paper.md。"""
 
@@ -150,3 +147,6 @@ class TestCslSingleSource(unittest.TestCase):
             cr = check_submission.check_csl_path(ctx)
             self.assertEqual(cr.errors, [], "写作期不要求 CSL 文件存在")
             self.assertTrue(cr.warnings, "写作期缺文件应提示到投稿期补齐")
+
+if __name__ == "__main__":
+    unittest.main()
