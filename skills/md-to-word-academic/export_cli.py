@@ -108,10 +108,6 @@ _SWITCH_FLAGS = {
     "--no-postflight": ("postflight", False),
     "--no-audit": ("audit", False),
 }
-_REMOVED_FLAGS = {
-    "--strip-comments": "引擎不支持注释语法，稿件里直接删掉注释即可",
-    "--eq-number-style": "编号外观现按稿件语种与 crossref.chapters 自动决定，无需传参",
-}
 
 
 def _parse(argv: list[str]) -> _Options:
@@ -124,8 +120,6 @@ def _parse(argv: list[str]) -> _Options:
         if arg in ("-h", "--help"):
             opts.help = True
             return opts
-        if arg in _REMOVED_FLAGS:
-            raise _UsageError(f"{arg} 已移除：{_REMOVED_FLAGS[arg]}。")
         if arg in _VALUE_FLAGS:
             if i + 1 >= len(argv):
                 raise _UsageError(f"{arg} 缺少取值。")

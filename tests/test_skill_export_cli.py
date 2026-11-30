@@ -1,6 +1,6 @@
 """export_cli.py 适配层的行为测试：论文侧约定 ↔ md-to-word 引擎。
 
-适配层自己不编译任何东西，它只负责四件事，这四件事每件都会静默出错，所以各测一遍：
+适配层自己不编译任何东西，它只负责三件事，这三件事每件都会静默出错，所以各测一遍：
 
 1. **格式要求文件怎么找**——引擎只认死名字 `format.txt`，论文侧靠「同目录唯一的
    `.txt`」。找不到时**必须报错**，不能退回引擎内置预设：一份套了通用预设的投稿稿
@@ -9,8 +9,6 @@
    否则调用方会把「PDF 没渲染」读成「全部成功」。
 3. **版本下限**——低于下限拒绝导出。这不是形式：2.3.1 会把表格里的 `***` 显著性
    星号判成未闭合加粗，而那是本工作区每张结果表都有的写法。
-4. **旧参数不留后门**——`--strip-comments` / `--eq-number-style` 要明确报错，
-   静默忽略会让人以为参数生效了。
 
 引擎全程被 monkeypatch 掉：测的是适配层，不是引擎（引擎有自己的测试）。
 """
@@ -73,13 +71,6 @@ class TestParsing:
         """手误 `--templte` 不能静默失效：照旧规则，认不出就停。"""
         with pytest.raises(ec._UsageError):
             ec._parse(["--templte", "x.docx"])
-
-    def test_removed_flags_name_the_replacement(self, tmp_path):
-        """旧参数要说出「为什么没了、现在怎么办」，只说「不认识」等于让人去猜。"""
-        for flag in ("--strip-comments", "--eq-number-style"):
-            with pytest.raises(ec._UsageError) as exc:
-                ec._parse([flag, "cjk"])
-            assert flag in str(exc.value)
 
     def test_missing_value_is_rejected(self):
         with pytest.raises(ec._UsageError):
