@@ -27,7 +27,7 @@
 
 | 子层 | 位置 | 职责 |
 |:-----|:-----|:-----|
-| 基础设施 | `tools/lib_text.py` `lib_bib.py` `lib_notes.py` `lib_config.py` `lib_manifest.py` `lib_log.py` | 跨模块复用：文本/bib解析、笔记索引、配置读取、manifest 解析、日志 |
+| 基础设施 | `tools/lib_text.py` `lib_bib.py` `lib_notes.py` `lib_config.py` `lib_manifest.py` `lib_log.py` | 跨模块复用：文本 / bib 解析、笔记索引、配置读取、manifest 解析、日志 |
 | 检查内核 | `tools/check_shared.py` | `ProjectContext`（路径/配置）+ `CheckResult`（结果容器）+ 阶段判定（`stage_severity`/`is_early_draft`/`is_submission_stage`）|
 
 > **架构边界原则**：`lib_*` 提供无状态工具函数；`check_shared` 承载上下文与结果；`check_*.py` 每个检查函数首参必须为 `ctx`（ProjectContext），禁止模块级全局（`tests/test_signature_contract.py` 锁死）。
@@ -103,7 +103,6 @@ papergate/
 │   ├── check_shared.py    ← ProjectContext / CheckResult / 阶段判定
 │   ├── skill_loader.py    ← skills/*/SKILL.md 扫描、manifest 校验、命令发现
 │   ├── skill_api.py       ← 技能可用的稳定接口（配置/日志/bib/frontmatter）
-│   ├── lib_text.py, lib_bib.py, lib_notes.py ← 基础设施（按域分工，直接导入）
 │   ├── lib_text.py        ← frontmatter、References 切分、字数口径
 │   ├── lib_bib.py         ← bib 解析、正文引用提取
 │   ├── lib_notes.py       ← 笔记索引与证据等级
@@ -247,6 +246,7 @@ skills/ ──────────────→ 技能扩展（按需提�
 | 切 References | `lib_text.split_at_references` |
 | 统计字数 | `lib_text.count_words`（唯一口径：对齐 Word 字数统计）|
 | 读配置 | `lib_config.load_config` |
+| 解析稿件路径（csl / bibliography） | `lib_config.resolve_manuscript_path` / `project_root_relative_hint` |
 | 跑 git | `lib_config.run_git` |
 | 找项目根/工作区 | `lib_config.find_project_root` |
 | 判阶段 | `lib_lifecycle.detect_stage` / `detect_status` + `check_shared.is_submission_stage` / `is_submission_period` / `is_early_draft` |

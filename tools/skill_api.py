@@ -72,15 +72,13 @@ from lib_notes import (  # noqa: F401
     fingerprint_evidence_inputs,
 )
 from lib_config import (  # noqa: F401
-    load_env_file,
-    project_root_relative_hint,
-    resolve_manuscript_path,
-)
-from lib_config import (  # noqa: F401
     DOC_KIND_PROFILES,
     active_submission_target,
     find_project_root,
     load_config,
+    load_env_file,
+    project_root_relative_hint,
+    resolve_manuscript_path,
     run_git,
     run_git_result,
     word_count_range,

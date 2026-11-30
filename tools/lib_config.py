@@ -1,4 +1,4 @@
-"""PaperGate 配置读取 — 定位项目路径、配置校验、git 命令与文体档位。
+"""PaperGate 配置读取 — 定位项目路径、配置校验、git 命令、文体档位、稿件路径解析与 .env 加载。
 
 项目生命周期状态机（阶段/投稿包/返修轮次判定）在 `lib_lifecycle.py`；
 两模块单向依赖：`lib_lifecycle` 可以 import 本模块，反过来不行。
