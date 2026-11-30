@@ -1,6 +1,18 @@
 # 更新记录
 
-## 未发布 — 2026-11-25
+## 1.2.0 — 2026-11-30
+
+### 文档与架构精简
+
+- **AGENTS 模板 192 → 75 行**：保留五条红线；命令表只留 5 条常用命令，其余指向 `--help`；投稿/修订标签规则移入 `standards/submission/submission.md §一`，框架发布标签移入 `CONTRIBUTING.md`
+- **`system.md` 重组**：收敛为「是什么、放哪里」（文件归属、检查状态、技能与配置），删除学术严重性轴；写明与 `philosophy.md`、`ARCHITECTURE.md` 的分工
+- **拆除 `lib_common` 聚合层**：调用方直接导入 `lib_text` / `lib_bib` / `lib_notes` / `lib_config`；稿件路径解析与 `.env` 加载归入 `lib_config`，输入指纹归入 `lib_notes`，删除 238 行中转层
+- **清理历史演进叙述**：检查与生命周期工具统一描述现状，历史交给 git 与 CHANGELOG
+
+### 检查与清理
+
+- **元检查精简**：移除 `system_md_consistency`、`standards_code_refs` 两个告警级哨兵（框架自检 12 → 10 项）；保留有真实踩坑记录的 CLAIMS / AGENTS 同源 / 签名契约等锁
+- **迁移期残留收尾**：删除 `submission_manuscript.md` 旧副本守卫与 manifest 的 `frozen/recorded` 字段清理；`lib_lifecycle` 的 CJK 正则改为从 `lib_text` 导入（单一来源）
 
 ### 架构与模块化
 
