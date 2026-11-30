@@ -106,12 +106,6 @@ class TestParsing:
         assert opts.validate_only and opts.blind_review
         assert opts.verbose
 
-    def test_keep_pages_is_rejected_with_guidance(self):
-        """引擎 4.0 删了按页切：认下来只会把引擎的用法错误拖到导出时才炸。"""
-        with pytest.raises(ec._UsageError) as exc:
-            ec._parse(["a.md", "--keep-pages", "3"])
-        assert "--cover-sections" in str(exc.value)
-
     def test_retired_spellings_are_rejected(self):
         """`-r`/`-t` 已退役：认下来只会让旧笔记看起来还能用，实际迟早对不上。"""
         for argv in (["a.md", "-r", "f.txt"], ["a.md", "-t", "t.docx"]):

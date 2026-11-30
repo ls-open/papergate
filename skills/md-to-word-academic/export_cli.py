@@ -111,7 +111,6 @@ _SWITCH_FLAGS = {
 _REMOVED_FLAGS = {
     "--strip-comments": "引擎不支持注释语法，稿件里直接删掉注释即可",
     "--eq-number-style": "编号外观现按稿件语种与 crossref.chapters 自动决定，无需传参",
-    "--keep-pages": "引擎 4.0 不再按页切；改用 --cover-sections <节数> 或 --keep-until <文字>",
 }
 
 

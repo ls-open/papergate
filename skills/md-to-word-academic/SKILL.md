@@ -67,8 +67,6 @@ cd <项目> && python3 ../papergate/papergate.py export \
 | `--keep-until <文字>` | **推荐**：底模里出现这段文字的那一段为止，前面的封面/声明原样保留 |
 | `--cover-sections <n>` | 前置件直接按节数说清时用 |
 
-引擎 4.0 起不再按页切（`--keep-pages` 已移除）；只知道“前几页”时，先数清前置件占几节，再用 `--cover-sections`。
-
 底模灌入的规矩、验不过时的报错、目录为什么不保留，都在引擎手册的学位论文一节
 （`md-to-word --contract` 打印路径）。**不要手改成品 docx**：下一次导出会覆盖。
 
