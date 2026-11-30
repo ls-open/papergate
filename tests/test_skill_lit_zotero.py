@@ -67,3 +67,70 @@ def test_search_without_query_returns_none(monkeypatch):
     monkeypatch.setattr(sz, "_get", lambda *a, **k: calls.append(a))
     assert sz._search_item_key() is None
     assert calls == []
+
+
+class _BibResponse(FakeResponse):
+    def __init__(self, content=b"", headers=None, status_code=200, text=""):
+        super().__init__(status_code=status_code, payload=None)
+        self.content = content
+        self.headers = headers or {}
+        self.text = text
+
+
+def test_clean_bib_fields_keeps_address_and_ai_summary_text(tmp_path):
+    bib = tmp_path / "references.bib"
+    bib.write_text(
+        "@book{k1,\n"
+        "\ttitle = {Book},\n"
+        "\taddress = {Cambridge},\n"
+        "\tpublisher = {MIT Press},\n"
+        "\tcopyright = {2020 MIT},\n"
+        "\tabstract = {A study about AI Summary plugins.},\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    sz._clean_bib_fields(bib)
+    text = bib.read_text(encoding="utf-8")
+    assert "address = {Cambridge}" in text, "出版地必须保留"
+    assert "AI Summary plugins" in text, "正文摘要不得因含 AI Summary 被清掉"
+    assert "copyright" not in text, "copyright 仍按既有规则清理"
+
+
+def test_fetch_bibtex_paginates_by_total_results(monkeypatch):
+    pages = [
+        _BibResponse(content=b"@article{a, title={A}}\n", headers={"Total-Results": "150"}),
+        _BibResponse(content=b"@article{b, title={B}}\n", headers={"Total-Results": "150"}),
+        _BibResponse(content=b""),
+    ]
+
+    def fake_get(path, params=None):
+        return pages.pop(0)
+
+    monkeypatch.setattr(sz, "_get", fake_get)
+    assert sz._fetch_bibtex("/collections/K/items") == (
+        "@article{a, title={A}}\n@article{b, title={B}}\n")
+
+
+def test_fetch_bibtex_raises_instead_of_returning_partial(monkeypatch):
+    monkeypatch.setattr(
+        sz, "_get",
+        lambda path, params=None: _BibResponse(status_code=500, text="boom"))
+    with pytest.raises(RuntimeError, match="500"):
+        sz._fetch_bibtex("/collections/K/items")
+
+
+def test_get_retries_on_429_then_succeeds(monkeypatch):
+    monkeypatch.setattr(sz, "API_KEY", "test-key")
+    monkeypatch.setattr(sz, "USER_ID", "1")
+    calls = []
+
+    def fake_get(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            return _BibResponse(status_code=429, headers={"Retry-After": "0"})
+        return _BibResponse(status_code=200)
+
+    monkeypatch.setattr(sz.requests, "get", fake_get)
+    monkeypatch.setattr(sz.time, "sleep", lambda *_: None)
+    assert sz._get("/items").status_code == 200
+    assert len(calls) == 2

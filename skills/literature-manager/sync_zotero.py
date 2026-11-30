@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import unicodedata
 
 from pypinyin import lazy_pinyin
@@ -51,11 +52,6 @@ from skill_api import configure_logging, get_logger  # noqa: E402
 
 logger = get_logger(__name__)
 
-from bib_op import (  # noqa: E402
-    format_bib_entry,
-    generate_citekey,
-)
-
 ZOTERO_BASE = "https://api.zotero.org"
 API_KEY = os.environ.get("ZOTERO_API_KEY", "")
 USER_ID = os.environ.get("ZOTERO_USER_ID", "")
@@ -69,7 +65,8 @@ def _clean_bib_fields(bib_path: Path):
     """
     text = bib_path.read_text(encoding="utf-8")
     original = text
-    # 1. 移除 copyright 与 address 字段（支持跨多行大括号/引号内容，避免残余孤立括号破坏语法）
+    # 1. 移除 copyright 字段（支持跨多行大括号/引号内容，避免残余孤立括号破坏语法）。
+    #    address 对应出版地（publisher-place），GB/T 7714 等样式要求，必须保留。
     def _remove_field(src: str, field_name: str) -> str:
         pat = re.compile(
             rf'^\s*{field_name}\s*=\s*(?:\{{(?:[^{{}}]|\{{[^{{}}]*\}})*\}}|"(?:[^"\\]|\\.)*"|[^\n,]+)[,\s]*\n',
@@ -78,13 +75,7 @@ def _clean_bib_fields(bib_path: Path):
         return pat.sub('', src)
 
     text = _remove_field(text, "copyright")
-    text = _remove_field(text, "address")
-    # 2. 清理 AI Summary/Smry 占位符：匹配 field = {...AI Smry/Summary...} 字段。
-    #    值区用 (?:[^{}]|\{[^{}]*\})* 支持嵌套花括号——{\textless}AI Smry{\textgreater}
-    #    是 Zotero AI Summary 插件的实际导出形态，旧正则 [^}]*? 在第一个 } 处截断、
-    #    匹配不到，导致 pull 永远清不掉污染。
-    text = re.sub(r'^\s*(abstract|note|comment)\s*=\s*\{(?:[^{}]|\{[^{}]*\})*?(?:AI Smry|AI Summary)(?:[^{}]|\{[^{}]*\})*\}[,\s]*\n', '', text, flags=re.MULTILINE | re.IGNORECASE)
-    # 4. 清理 JATS/HTML 标签残余（保留字段值，只剥标签）
+    # 2. 清理 JATS/HTML 标签残余（保留字段值，只剥标签）
     jats_re = re.compile(r'<jats:\w+>|</jats:\w+>|<p>|</p>|<i>|</i>|<sub>|</sub>|<sup>|</sup>')
     lines = text.split("\n")
     modified = False
@@ -109,18 +100,36 @@ def _headers() -> dict:
     }
 
 
+_RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
 def _get(path: str, params: dict = None) -> requests.Response:
+    """GET 请求：429/5xx 与瞬时网络失败最多重试两次（只读请求才可安全重试）。"""
     if not API_KEY or not USER_ID:
         logger.error("❌ 未配置 Zotero 凭据（ZOTERO_API_KEY / ZOTERO_USER_ID）。")
         logger.error("   放到 ~/.config/papergate/literature-manager.env"
                      "（模板见 skills/literature-manager/.env.example）。")
         sys.exit(1)
     url = f"{ZOTERO_BASE}/users/{USER_ID}{path}"
-    try:
-        return requests.get(url, headers=_headers(), params=params, timeout=DEFAULT_TIMEOUT)
-    except requests.exceptions.RequestException:
-        logger.error("❌ 网络连接失败: 无法访问 Zotero API 服务，请检查网络或代理设置")
-        sys.exit(1)
+    for attempt in range(3):
+        try:
+            resp = requests.get(url, headers=_headers(), params=params,
+                                timeout=DEFAULT_TIMEOUT)
+        except requests.exceptions.RequestException:
+            if attempt < 2:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            logger.error("❌ 网络连接失败: 无法访问 Zotero API 服务，请检查网络或代理设置")
+            sys.exit(1)
+        if resp.status_code in _RETRY_STATUS and attempt < 2:
+            try:
+                delay = float(resp.headers.get("Retry-After") or (2 * (attempt + 1)))
+            except (TypeError, ValueError):
+                delay = 2 * (attempt + 1)
+            time.sleep(min(delay, 10))
+            continue
+        return resp
+    raise AssertionError("unreachable")
 
 
 def _decode_bibtex(content: bytes) -> str:
@@ -159,6 +168,42 @@ def _paginate(path: str, params: dict = None, limit: int = 100) -> list[dict]:
     return results
 
 
+def _fetch_bibtex(path: str) -> str:
+    """分页抓取 Zotero 原生 bibtex 导出（pull / export 共用）。
+
+    末页以 Total-Results 界定；空页或重复页即停（防御 start 回绕）。
+    非 200 抛 RuntimeError——调用方必须在写本地文件之前处理，不能拿半截结果覆盖。
+    """
+    parts: list[str] = []
+    seen_chunks: set[str] = set()
+    start = 0
+    params = {"limit": 100, "itemType": "-attachment", "format": "bibtex"}
+    total = None
+    pages = 0
+    MAX_PAGES = 200
+    while pages < MAX_PAGES:
+        resp = _get(path, {**params, "start": start})
+        if resp.status_code != 200:
+            raise RuntimeError(f"Zotero API 返回 {resp.status_code}（{resp.text[:300]}）")
+        text = _decode_bibtex(resp.content)
+        if not text.strip():
+            break
+        if text in seen_chunks:
+            break
+        seen_chunks.add(text)
+        parts.append(text)
+        if total is None:
+            try:
+                total = int((resp.headers.get("Total-Results") or "0").split(",")[0])
+            except (ValueError, TypeError):
+                total = 0
+        pages += 1
+        start += 100
+        if total and start >= total:
+            break
+    return "".join(parts)
+
+
 def _bib_from_zotero(zotero_text: str) -> str:
     """本 bib = Zotero 集合导出的完整结果，**不做本地合并**。
 
@@ -189,13 +234,18 @@ def cmd_health(args):
     return 1
 
 
+def _total_results(path: str) -> str:
+    """列表端点的 Total-Results 头（一次请求拿计数，不翻页）。"""
+    resp = _get(path, {"limit": 0})
+    return resp.headers.get("Total-Results", "?") if resp.status_code == 200 else "?"
+
+
 def cmd_info(args):
     """文献库概览 — 显示顶层主文献数及总条目数"""
-    params = {"limit": 0}
-    total_all = _get("/items", params).headers.get("Total-Results", "?")
-    total_top = _get("/items/top", params).headers.get("Total-Results", "?")
-    collections = len(_paginate("/collections"))
-    tags = len(_paginate("/tags"))
+    total_all = _total_results("/items")
+    total_top = _total_results("/items/top")
+    collections = _total_results("/collections")
+    tags = _total_results("/tags")
     print(f"Zotero 文献库概览（用户 ID: {USER_ID}）")
     print(f" 顶层主文献数: {total_top} 篇 (对应 Zotero 桌面端主列表)")
     print(f" 包含附件总数: {total_all} 项 (含 PDF 附件、笔记及快照)")
@@ -606,7 +656,7 @@ def cmd_prune(args):
         except FileNotFoundError as e:
             print(f"❌ {e}", file=sys.stderr)
             return 1
-        names = _collection_name_map()
+        names = _collection_name_map() if unused else {}
         for row in unused:
             row["other_collection_names"] = [
                 {"key": c, "name": names.get(c, "")} for c in row["other_collections"]
@@ -930,39 +980,11 @@ def _run_pull_inner(args, bib_path, depth: int = 0) -> dict:
     #    完全覆盖本地 bib。
     bib_path.parent.mkdir(parents=True, exist_ok=True)
 
-    bib_parts = []
-    seen_chunks = set()
-    start = 0
-    params = {"limit": 100, "itemType": "-attachment", "format": "bibtex"}
-    path = f"/collections/{collection_key}/items"
-    total = None
-    pages = 0
-    MAX_PAGES = 200
-    while pages < MAX_PAGES:
-        p = {**params, "start": start}
-        resp = _get(path, p)
-        if resp.status_code != 200:
-            logger.error(f"错误：Zotero API 返回 {resp.status_code}，bibtex 导出中断。")
-            logger.error(f"详情：{resp.text[:300]}")
-            sys.exit(1)
-        text = _decode_bibtex(resp.content)
-        if not text.strip():
-            break  # 空页 → 末页（同时防御 start 回绕死循环）
-        if text in seen_chunks:
-            break  # 检测到 start 回绕，停止重复拉取
-        seen_chunks.add(text)
-        bib_parts.append(text)
-        if total is None:
-            try:
-                total = int((resp.headers.get("Total-Results") or "0").split(",")[0])
-            except (ValueError, TypeError):
-                total = 0
-        pages += 1
-        start += 100
-        if total and start >= total:
-            break
-
-    zotero_text = "".join(bib_parts)
+    try:
+        zotero_text = _fetch_bibtex(f"/collections/{collection_key}/items")
+    except RuntimeError as exc:
+        logger.error(f"错误：{exc}，bibtex 导出中断。")
+        sys.exit(1)
     final_text = _bib_from_zotero(zotero_text)
 
     bib_path.write_text(final_text, encoding="utf-8")
@@ -1726,7 +1748,8 @@ def cmd_import_pdf(args) -> int:
     imported = skipped = mismatched = 0
     imported_keys: list[str] = []
     for src, citekey in targets:
-        dest_name = args.name or (f"{citekey}.pdf" if citekey else src.name)
+        dest_name = Path(args.name).name if args.name else (
+            f"{citekey}.pdf" if citekey else src.name)
         # --name 是按字面量使用的完整文件名；忘记写 .pdf 会得到一个无扩展名的文件，
         # 随后 pdf2text 找不到、has_pdf 判定为 False（明明导入了却报"没有 PDF"）。
         if Path(dest_name).suffix.lower() != ".pdf":
@@ -1966,37 +1989,19 @@ def _print_json(args: argparse.Namespace, data: dict):
 
 
 def _cmd_export(args):
-    """导出 Zotero 集合（集合解析同 pull：--collection > 项目配置 > 全库）"""
+    """把集合（或全库）导出为原生 bibtex；只读，不做本地清理与 citekey 修正。"""
     collection_key = _resolve_collection_key(args)
-    # 与 pull 同口径过滤附件/笔记（itemType=-attachment），避免导出假 article 条目
-    items = (_paginate(f"/collections/{collection_key}/items", {"itemType": "-attachment"})
-             if collection_key else _paginate("/items", {"itemType": "-attachment"}))
-    if args.format == "bibtex":
-        # bib_op 已在顶部导入
-        entries = []
-        for item in items:
-            d = item.get("data", {})
-            doi = d.get("DOI", "")
-            creators = d.get("creators") or []
-            authors = []
-            for c in creators:
-                fn = c.get("firstName", "")
-                ln = c.get("lastName", "")
-                authors.append(f"{fn} {ln}".strip() if fn else ln)
-            meta = {
-                "title": d.get("title", ""),
-                "authors": authors,
-                "journal": d.get("publicationTitle", ""),
-                "year": str(d.get("date", "")[:4]) if d.get("date") else "",
-                "doi": doi,
-                "bib_type": "article",
-            }
-            citekey = generate_citekey(authors[0] if authors else "", meta["year"], meta["title"])
-            entries.append(format_bib_entry(meta, citekey))
-        Path(args.output).write_text("".join(entries), encoding="utf-8")
-        print(f"已导出 {len(entries)} 条到 {args.output}")
-    else:
-        print("RIS 格式暂不支持")
+    path = f"/collections/{collection_key}/items" if collection_key else "/items"
+    try:
+        text = _fetch_bibtex(path)
+    except RuntimeError as exc:
+        print(f"❌ 导出失败：{exc}", file=sys.stderr)
+        return 1
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"已导出 {len(parse_bib_keys(text))} 条到 {out}")
+    return 0
 
 
 if __name__ == "__main__":
