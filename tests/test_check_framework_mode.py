@@ -135,10 +135,10 @@ def test_framework_run_set_consistency():
     run_keys = set(check.FRAMEWORK_CHECK_KEYS)
     assert run_keys <= registry_keys
     assert run_keys.isdisjoint(FRAMEWORK_SKIP_KEYS)
-    # 7 项完全守卫的框架专属检查必须全部在 RUN 集合
+    # 完全守卫的框架专属检查必须全部在 RUN 集合
     guarded = {
         "skill_completeness", "skill_md_references", "standards_completeness",
-        "system_md_consistency", "template_completeness",
+        "template_completeness",
         "root_agent_md",
     }
     assert guarded <= run_keys

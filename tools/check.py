@@ -51,9 +51,7 @@ from check_framework import (
     check_skill_completeness,
     check_skill_contract,
     check_skill_md_references,
-    check_standards_code_refs,
     check_standards_completeness,
-    check_system_md_consistency,
     check_template_completeness,
 )
 from check_references import (
@@ -137,8 +135,6 @@ CHECK_REGISTRY = {
     "skill_contract": (check_skill_contract, "framework"),
     "skill_md_references": (check_skill_md_references, "framework"),
     "standards_completeness": (check_standards_completeness, "framework"),
-    "standards_code_refs": (check_standards_code_refs, "framework"),
-    "system_md_consistency": (check_system_md_consistency, "framework"),
     # 写作 / 数据 / 图表底线
     "raw_data_archive": (check_raw_data_archive, ("writing", "submission")),
     "results_manifest": (check_results_manifest, ("writing", "submission")),
@@ -170,12 +166,12 @@ CHECK_REGISTRY = {
 }
 
 # 框架自检模式（--framework / 自动识别）运行的检查集合：
-# 9 项框架专属（is_framework_repo 守卫：技能声明/技能文档/标准/模板/系统一致性/导航文档）
+# 7 项框架专属（is_framework_repo 守卫：技能声明/技能文档/标准/模板/导航文档）
 # + 3 项中性（密钥跟踪/密钥占位/提交格式）。
 FRAMEWORK_CHECK_KEYS = (
     "skill_completeness", "skill_contract", "skill_md_references",
     "standards_completeness",
-    "standards_code_refs", "system_md_consistency", "agents_command_refs",
+    "agents_command_refs",
     "template_completeness",
     "root_agent_md", "env_not_tracked", "env_placeholders",
     "git_commit_messages",
@@ -494,10 +490,6 @@ def main():
         _write_results(ctx, results, args)
         sys.exit(1 if results["errors"] else 0)
 
-    # 扫描 papergate/standards/ 与 framework/ 中的规范文件
-    ops_files = (sorted([f for f in ctx.standards_dir.rglob("*.md")]) +
-                 sorted([f for f in (ctx.papergate_dir / "framework").glob("*.md")])) if ctx.standards_dir.exists() else []
-
     # 预计算供共享用的数据
     bib_keys = None
     bib_entries = None
@@ -534,7 +526,6 @@ def main():
         "bib_quality": _when(bib_entries is not None, bib_entries=bib_entries),
         "evidence_level": _when(bib_abstracts is not None and notes_index is not None,
                                 bib_abstracts=bib_abstracts, notes_index=notes_index),
-        "system_md_consistency": {"ops_files": ops_files},
     }
 
     # 运行检查

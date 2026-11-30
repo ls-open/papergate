@@ -216,7 +216,7 @@ skills/ ──────────────→ 技能扩展（按需提�
 | 新增带写操作的工具 | 先做破坏性操作分级：可能破坏既有数据/结果的一律加前置防护（干跑确认、存档检查）。动手前先问「它最坏能毁掉什么、毁掉前有谁拦它」，无拦即补拦 |
 | 新增核心检查项 | 定义 → 注册 → 测试 → 登记声称（好/坏样本对见 `tests/fixtures/README.md`）|
 | 新增可选能力 | 建 `skills/<name>/`（`SKILL.md` + `manifest.yaml`，契约见 `skills/README.md`），在 `manifest.yaml` 里声明 `checks` / `status` / `commands` / `config`，**不要改核心注册表**；技能检查项会进 `check --list`，与核心检查项同等对待 |
-| 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步。`standards_code_refs` 检查兜底抓 `check_*` 类残留（扫 standards/ + framework/ + skills/ + template/ + ARCHITECTURE.md），其余靠自查纪律|
+| 改名任何函数/文件/文档 | 改名提交自查：① grep 全局旧名（含 standards/、skills/、ARCHITECTURE.md、AGENTS.md、tests/）② 文档引用同步 ③ 注册表同步 |
 | 改阶段判定 | `lib_lifecycle.detect_status` + `check_shared` 的阶段函数 |
 | 改修订期状态工具 | `lib_lifecycle.revision_letter_state` / `revision_round_dirs`（供 `status` 与可选技能通过 `skill_api` 共用） |
 | 改 config 模板 | `template/scripts/config.py`（`--fix` 从它复制，勿改内嵌）|

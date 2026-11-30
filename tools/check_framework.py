@@ -8,11 +8,6 @@ from lib_text import read_file
 from lib_config import CONTRACT_DIRS
 
 
-def extract_refs(content: str, pattern: str) -> set:
-    """从文本中提取匹配 pattern 的引用路径（去重）"""
-    return set(re.findall(pattern, content))
-
-
 def check_skill_completeness(ctx, ) -> CheckResult:
     """papergate/skills/ 下每个目录都有 SKILL.md"""
     cr = CheckResult("papergate/skills/ 目录完整性（每个子目录都有 SKILL.md）")
@@ -337,118 +332,6 @@ def check_agents_command_refs(ctx, ) -> CheckResult:
                    severity="minor")
         if not unknown_commands and not unknown_stages:
             cr.add(True, {"file": str(path), "commands": len(commands), "stages": len(stages)})
-    return cr
-
-
-def check_system_md_consistency(ctx, ops_files: list | None = None) -> CheckResult:
-    """standards/ 与 framework/ 文档登记一致性（AGENTS.md 哨兵）
-
-    收敛边界（存在性审计）：保留唯一确定且有价值的哨兵：
-    standards/ 或 framework/ 下新增文件若未在 AGENTS.md 登记，导航清单会悄悄过期。
-    只报 warning，登记与否由 AI 现场判断。
-    """
-    cr = CheckResult("standards/ 与 framework/ 文档登记一致性（AGENTS.md 哨兵）")
-    if not is_framework_repo(ctx):
-        cr.add(True, detail={"note": "非框架仓库（论文项目），跳过框架专属检查"})
-        return cr
-    if ops_files is None:
-        ops_files = sorted(ctx.standards_dir.rglob("*.md")) + sorted((ctx.papergate_dir / "framework").glob("*.md"))
-    actual_files = {f.name for f in ops_files}
-
-    # AGENTS.md 登记清单（单一来源）：standards/、framework/ 路径 + <审计名>-audit.md 通配
-    # 取先存在的那份：工作区根（多项目共用）；框架仓库自身则回退到自带模板
-    agent_md_refs = set()
-    workspace_root = ctx.standards_dir.parent.parent
-    agent_md_path = next(
-        (p for p in (workspace_root / "AGENTS.md", ctx.papergate_dir / "template" / "AGENTS.md") if p.exists()),
-        None,
-    )
-    agent_md_content = read_file(agent_md_path) if agent_md_path else ""
-    if agent_md_content:
-        agent_md_refs |= extract_refs(agent_md_content, r"standards/(?:[a-z_-]+/)?([a-z_-]+\.md)")
-        agent_md_refs |= extract_refs(agent_md_content, r"papergate/standards/(?:[a-z_-]+/)?([a-z_-]+\.md)")
-        agent_md_refs |= extract_refs(agent_md_content, r"framework/([a-z_-]+\.md)")
-        agent_md_refs |= extract_refs(agent_md_content, r"papergate/framework/([a-z_-]+\.md)")
-    else:
-        cr.add(True, warning="工作区根与 papergate/template/ 均无 AGENTS.md，无法核对 standards/ 登记（新增标准文件请登记到 AGENTS.md §二）",
-               severity="minor")
-
-    unregistered = sorted(actual_files - agent_md_refs)
-    for fname in unregistered:
-        cr.add(True, {"file": fname, "registered": False},
-               warning=f"papergate/standards/ 或 framework/ 下文件未在 AGENTS.md 登记: `{fname}`（导航清单漂移哨兵；确认为正式标准文件请在 AGENTS.md §二登记）",
-               severity="minor")
-    if not unregistered and agent_md_content:
-        cr.add(True, detail={"note": "standards/ 及 framework/ 全部文件均已登记 AGENTS.md"})
-
-    cr.add_detail({
-        "agent_md_source": str(agent_md_path) if agent_md_path else None,
-        "agent_md_listed": sorted(agent_md_refs),
-        "actual_files": sorted(actual_files),
-        "unregistered": unregistered,
-    })
-    return cr
-
-
-# standards/ 文档中 `check_<name>` 记号的白名单（非函数名，但属框架固定词汇）
-_CODE_REF_WHITELIST = {
-    "check_key",      # action 结构字段名（check_shared.CheckResult）
-    "check_my_rule",  # ARCHITECTURE 新增检查项指南的示例函数名
-}
-
-
-def check_standards_code_refs(ctx, ) -> CheckResult:
-    """文档引用的 check_* 记号必须真实存在（改名残留哨兵）。
-
-    扫 standards/、framework/、skills/、template/ 与 ARCHITECTURE.md：技能文档与项目模板
-    同样会被当成可照做的说明读，里面写一个不存在的检查名，读的人会去等一个不会发生的拦截。
-    """
-    cr = CheckResult("文档 check_* 引用有效性（standards/ + framework/ + skills/ + template/，改名残留哨兵）")
-    if not is_framework_repo(ctx):
-        cr.add(True, detail={"note": "非框架仓库（论文项目），跳过框架专属检查"})
-        return cr
-
-    defined: set[str] = set()
-    tools_dir = ctx.papergate_dir / "tools"
-    # 检查实现可能在单文件（check_basic.py/check_framework.py）或域包（check_writing/ / check_references/）里
-    py_files = set(tools_dir.glob("*.py"))
-    for pkg in tools_dir.glob("check_*"):
-        if pkg.is_dir():
-            py_files |= set(pkg.rglob("*.py"))
-    for py in sorted(py_files):
-        try:
-            src = py.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        defined |= set(re.findall(r"^def (check_[a-z_]+)\(", src, re.M))
-    # 技能自带脚本也是真实存在的名字（如 md-to-word-academic/export_cli.py），
-    # 不进这个集合会把它们误报成改名残留。
-    modules = ({p.stem for p in tools_dir.glob("check_*.py")}
-               | {p.name for p in tools_dir.glob("check_*") if p.is_dir()}
-               | {p.stem for p in (ctx.papergate_dir / "skills").rglob("check_*.py")})
-
-    docs = (sorted(ctx.standards_dir.rglob("*.md"))
-            + sorted((ctx.papergate_dir / "framework").glob("*.md"))
-            + sorted((ctx.papergate_dir / "skills").rglob("*.md"))
-            + sorted((ctx.papergate_dir / "template").glob("*.md"))
-            + [ctx.papergate_dir / "ARCHITECTURE.md"])
-    seen: set[tuple[str, str]] = set()
-    for doc in docs:
-        if not doc.exists():
-            continue
-        content = read_file(doc)
-        for m in re.finditer(r"\b(check_[a-z_]{2,})\b", content):
-            token = m.group(1)
-            if token in defined or token in modules or token in _CODE_REF_WHITELIST:
-                continue
-            if (token, doc.name) in seen:
-                continue
-            seen.add((token, doc.name))
-            cr.add(True, {"file": doc.name, "token": token},
-                   warning=f"{doc.name} 引用了不存在的 `{token}`（改名残留？请修正文档引用）",
-                   severity="minor")
-    if not seen:
-        cr.add(True, detail={"note": "standards/、framework/、skills/ 与 ARCHITECTURE.md 的 check_* 引用全部有效"})
     return cr
 
 
