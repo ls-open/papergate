@@ -65,8 +65,7 @@ def has_submission_evidence(project_root: Path) -> bool:
     """项目是否存在投稿痕迹：export/ 已有投稿包产物（非 .gitkeep/.DS_Store）。
 
     单一来源：check_shared.is_submission_period 与 detect_status 共用，
-    避免两套“投稿期判定”信号集漂移。单仓库合并后不再有 submit/ 分支，
-    投稿包直接在 main 上提交，痕迹判定纯文件驱动。
+    避免两套“投稿期判定”信号集漂移。投稿包在 main 上提交，痕迹判定纯文件驱动。
     """
     export_dir = export_dir_of(project_root)
     return export_dir.exists() and any(
@@ -92,12 +91,11 @@ STAGE_KEY_MAP = {
     "写作期": "writing",
     "投稿期": "submission",
     # 修订期是一个**位置**，不是一个检查域：它照跑 writing 的检查，
-    # 再加自己的几项（见 check_shared.STAGE_INHERITS）。过去这里写 "writing"，
-    # 把位置抹成了检查域，下游再也分不清"在修订期"与"在写作期"。
+    # 再加自己的几项（见 check_shared.STAGE_INHERITS）。
     "修订期": "revision",
 }
 
-#: 生命周期阶段清单由上面这张表派生，不再手写第二份元组。
+#: 生命周期阶段清单由上面这张表派生，避免冗余定义。
 LIFECYCLE_STAGES = tuple(STAGE_KEY_MAP.values())
 
 

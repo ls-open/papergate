@@ -61,8 +61,7 @@ def _unique_format_txt(pkg_dir: Path):
 def check_export_freshness(ctx, ) -> CheckResult:
     """当前投稿包产物新鲜度：包内每个 `.docx` 必须晚于内容源与格式要求。
 
-    单源改造后没有「源稿 → 投稿副本」这条边：`write/paper.md` 就是唯一内容源，
-    直接导出成包内 `.docx`。因此判据收敛为一条确定性的生成关系——
+    `write/paper.md` 是唯一内容源，直接导出成包内 `.docx`。判据收敛为一条确定性的生成关系——
 
         `write/paper.md`（内容源） + 包内唯一 `.txt`（格式要求） → 包内每个 `.docx`
 
@@ -141,17 +140,15 @@ _DECLARATION_KEYWORD_RE = re.compile(
 def check_submission_manuscript(ctx, ) -> CheckResult:
     """当前投稿包就绪检查（包目录 + `write/paper.md` + 柔性声明提醒）。
 
-    单源改造后 `write/paper.md` 是唯一内容源，交付稿不再另存一份
-    `submission_manuscript.md`。因此本检查只确认「当前包可以导出/提交」：
+    `write/paper.md` 是唯一内容源，无需另存副本。因此本检查只确认「当前包可以导出/提交」：
 
     1. `export/` 存在，且根层只有子目录（散落文件说明产物没进目标包）；
     2. `export/` 下有投稿包目录；
     3. 能选出**唯一当前包**（`[submission] active` 指定，或未配置且只有一个包）；
        多包并存却未指定 active → error，并给出配置写法；
     4. `write/paper.md` 存在（导出与提交的唯一内容源）；
-    5. 包内已有 `.docx` 交付稿。没有则记「无法判定」（单源流程在投稿前才导出），
-       与 `status` 的「包完整」共用 `package_has_deliverable`，不再出现
-       「status 说未完成、check 全绿」的两套口径。
+    5. 包内已有 `.docx` 交付稿。没有则记「无法判定」（未导出状态），
+       与 `status` 的「包完整」共用 `package_has_deliverable`，保持口径一致。
 
     **合并说明**：原 `export_structure`（目录存在 + 根层无散落文件）已并入本检查。
     两项都判「当前投稿包能不能提交」，同阶段、同对象；拆开时目录缺失会被两边各报
@@ -247,13 +244,12 @@ def check_submission_manuscript(ctx, ) -> CheckResult:
                     "生成，本次无法核对交付件本身（status 会显示「尚未准备完整」）；"
                     "导出后重跑本检查即可判定"))
 
-    # 单源之后包内不应再有投稿副本。它不是「多一个文件」，而是同一份内容的第二个
-    # 真相源——改了源稿没同步副本，两边就分叉（dissertation 曾整代相差）。
+    # 单源架构下包内不应存在投稿副本，避免同一份内容存在两个真相源
     legacy_copy = pkg / "submission_manuscript.md"
     if legacy_copy.is_file():
         cr.add(False, {"legacy_copy": str(legacy_copy.relative_to(ctx.root_dir))},
-               error=f"{rel_pkg}/ 内不应再有 `submission_manuscript.md`：单源后 `write/paper.md` "
-                     f"就是交付稿，保留副本会让同一份内容有两个真相源",
+               error=f"{rel_pkg}/ 内不应存在 `submission_manuscript.md`：`write/paper.md` "
+                     f"是唯一交付源稿，保留副本会导致同一份内容存在两个真相源",
                severity="major",
                action={"type": "confirm", "target": str(legacy_copy.relative_to(ctx.root_dir)),
                        "instruction": "删除该副本，用 `papergate.py export write/paper.md` 直接生成交付稿"})
@@ -280,8 +276,7 @@ def check_csl_path(ctx, ) -> CheckResult:
       提示"到投稿期再挂/补齐"；挂了且文件存在，也提示建议到投稿期再挂，避免提前
       挂载后被遗忘、导出用错样式。均为 warning，不阻塞。
 
-    单源改造后交付稿就是 `write/paper.md`，不再扫描任何
-    `submission_manuscript.md` 副本——否则同一份内容会在源稿与旧副本上各判一次。
+    交付稿源为 `write/paper.md`，不扫描任何 `submission_manuscript.md`。
     """
     cr = CheckResult("CSL 路径检查（paper.md 的 csl 字段）")
     if not ctx.paper_md.exists():
@@ -315,8 +310,7 @@ def check_csl_path(ctx, ) -> CheckResult:
                            "instruction": f"修正 {rel} 的 csl 字段，使其指向真实存在的 CSL 文件"})
         return cr
 
-    # 写作期 / 修订期：单源后 csl 只能挂在源稿上，挂了且文件在就是正常状态，
-    # 不再提示"到投稿期再挂"（那句来自副本时代，现在会误导）。
+    # 写作期 / 修订期：csl 挂在源稿上，挂了且文件在即为正常状态
     if how:
         cr.add(True, {"file": rel, "csl": csl_path, "exists": True})
     else:
