@@ -110,6 +110,11 @@ def _headers() -> dict:
 
 
 def _get(path: str, params: dict = None) -> requests.Response:
+    if not API_KEY or not USER_ID:
+        logger.error("❌ 未配置 Zotero 凭据（ZOTERO_API_KEY / ZOTERO_USER_ID）。")
+        logger.error("   放到 ~/.config/papergate/literature-manager.env"
+                     "（模板见 skills/literature-manager/.env.example）。")
+        sys.exit(1)
     url = f"{ZOTERO_BASE}/users/{USER_ID}{path}"
     try:
         return requests.get(url, headers=_headers(), params=params, timeout=DEFAULT_TIMEOUT)
@@ -179,8 +184,9 @@ def cmd_health(args):
     resp = _get("/items", {"limit": 1})
     if resp.status_code == 200:
         print(f"✓ Zotero API 正常（用户 {USER_ID}）")
-    else:
-        print(f"✗ Zotero API 错误: {resp.status_code}")
+        return 0
+    print(f"✗ Zotero API 错误: {resp.status_code}")
+    return 1
 
 
 def cmd_info(args):
@@ -891,6 +897,7 @@ def cmd_pull(args):
     bib_path = Path(args.output) if args.output else _bib_path(_project_root())
     payload = _run_pull_inner(args, bib_path, depth=0)
     _print_json(args, payload)
+    return 1 if payload.get("error") else 0
 
 
 def _run_pull_inner(args, bib_path, depth: int = 0) -> dict:
@@ -1069,7 +1076,7 @@ def _pinyin_citekey(meta: dict) -> str | None:
 
 
 def _set_item_citation_key(item_key: str, citekey: str) -> bool:
-    """PATCH Zotero 线上条目的 citationKey（Zotero 7 导出 bibtex 时优先使用
+    """PUT Zotero 线上条目的 citationKey（Zotero 7 导出 bibtex 时优先使用
     该字段；只改线上，bib 保持为导出产物）。返回是否成功。"""
     resp = _get(f"/items/{item_key}")
     if resp.status_code != 200:
@@ -1087,12 +1094,40 @@ def _set_item_citation_key(item_key: str, citekey: str) -> bool:
             timeout=DEFAULT_TIMEOUT,
         )
     except requests.exceptions.RequestException as e:
-        logger.warning(f"PATCH citationKey 网络失败: {e}")
+        logger.warning(f"PUT citationKey 网络失败: {e}")
         return False
     if resp.status_code in (200, 204):
         return True
-    logger.warning(f"PATCH citationKey 失败: HTTP {resp.status_code} {resp.text[:120]}")
+    logger.warning(f"PUT citationKey 失败: HTTP {resp.status_code} {resp.text[:120]}")
     return False
+
+
+def _search_item_key(*, doi: str = "", title: str = "") -> str | None:
+    """按 DOI 或标题在线上库唯一定位条目，**必须校验返回条目的字段**。
+
+    Zotero 的 `q` 是模糊全文检索，首条可能是另一篇文献（附件已排除）。只有
+    DOI 归一化相等、或标题归一化严格相等才算命中；0 条或多条均返回 None。
+    这是线上写操作的前置防护：宁可放弃自动修正，也不能改错条目的 citationKey。
+    """
+    clean_title = title.replace("{", "").replace("}", "")
+    query = doi or clean_title
+    if not query:
+        return None
+    resp = _get("/items", {"q": query[:60], "itemType": "-attachment", "limit": 10})
+    if resp.status_code != 200:
+        return None
+    want_doi = normalize_doi(doi)
+    want_title = _norm_title(title) if title else ""
+    hits = []
+    for item in resp.json() or []:
+        data = item.get("data", {})
+        if want_doi:
+            if normalize_doi(data.get("DOI")) == want_doi:
+                hits.append(str(data.get("key") or ""))
+        elif want_title and _norm_title(data.get("title")) == want_title:
+            hits.append(str(data.get("key") or ""))
+    hits = [h for h in hits if h]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _auto_fix_collapsed(bib_text: str, args=None) -> list:
@@ -1116,20 +1151,8 @@ def _auto_fix_collapsed(bib_text: str, args=None) -> list:
         fields = meta.get("fields", {})
         doi = str(fields.get("doi") or "").strip()
         title = str(fields.get("title") or "").strip()
-        item_key = None
-        # 搜索排除附件（实测：q 命中结果首条常为 PDF 附件，PATCH 其 citationKey
-        # 会 400 "'citationKey' is not a valid field for type 'attachment'"）
-        # 并剥离 bib 嵌套花括号（如 {带花括号的中文标题...}，带花括号搜不到）
-        if doi:
-            resp = _get("/items", {"q": doi, "itemType": "-attachment", "limit": 1})
-            if resp.status_code == 200 and resp.json():
-                item_key = resp.json()[0]["data"]["key"]
-        if not item_key and title:
-            clean_title = title.replace("{", "").replace("}", "")
-            resp = _get("/items", {"q": clean_title[:30], "itemType": "-attachment",
-                                   "limit": 1})
-            if resp.status_code == 200 and resp.json():
-                item_key = resp.json()[0]["data"]["key"]
+        item_key = (_search_item_key(doi=doi)
+                    or _search_item_key(title=title))
         if not item_key:
             _emit(args, f"  ⚠️  {citekey}: 线上未匹配到条目（DOI/标题查找失败），请手动在"
                         " Zotero 中设 Manage Citation Key")
@@ -1151,13 +1174,13 @@ def cmd_update(args):
 
     if not item_key:
         print("错误: 修改线上 Zotero 条目需要指定 --key 或 --doi")
-        return
+        return 1
 
     # 先获取现有数据及 Version
     resp = _get(f"/items/{item_key}")
     if resp.status_code != 200:
         print(f"❌ 线上未找到 Key 为 {item_key} 的条目 ({resp.status_code})")
-        return
+        return 1
 
     item_obj = resp.json()
     data = item_obj.get("data", {})
@@ -1246,7 +1269,7 @@ def cmd_update(args):
 
     if not modified:
         print("未指定需要修改的字段（支持 --type --title --author --journal --publisher --year --edition --isbn --abstract --volume --pages --url --number --language --tags）")
-        return
+        return 1
 
     headers = {**_headers(), "If-Unmodified-Since-Version": str(version)}
     try:
@@ -1258,12 +1281,13 @@ def cmd_update(args):
         )
     except requests.exceptions.RequestException as e:
         print(f"❌ 修改线上条目网络失败: {e}")
-        return
+        return 1
 
     if put_resp.status_code in (200, 204):
         print(f"✅ 线上 Zotero 条目 [{item_key}] 已成功修改升级！")
-    else:
-        print(f"❌ 修改线上条目失败 ({put_resp.status_code}): {put_resp.text[:200]}")
+        return 0
+    print(f"❌ 修改线上条目失败 ({put_resp.status_code}): {put_resp.text[:200]}")
+    return 1
 
 
 def _load_bib_entry_index(bib_path: Path) -> dict[str, dict]:
@@ -1346,30 +1370,30 @@ def cmd_delete(args):
     if bib_needed and not bib_path.exists():
         print(f"❌ 未找到项目 bib（{bib_path}）——--citekey 定位依赖它做交叉校验；"
               f"先 lit zotero pull，或改用 search 定位后 --key 删除")
-        return
+        return 1
     if not item_key and getattr(args, "citekey", None):
         bib_index = _load_bib_entry_index(bib_path)
         item_key, how = _locate_item_locally(args, bib_index, citekey=args.citekey)
         if not item_key:
             print(f"❌ 按 citekey 未定位到条目：{args.citekey}（{how}）；可先 lit zotero pull 同步，或用 search 定位后 --key 删除")
-            return
+            return 1
         logger.info(f"定位方式：{how}")
     elif not item_key and args.doi:
         bib_index = _load_bib_entry_index(_bib_path(_project_root()))
         item_key, how = _locate_item_locally(args, bib_index, doi=args.doi)
         if not item_key:
             print(f"❌ 按 DOI 未定位到条目：{args.doi}（{how}）；可先 lit zotero pull 同步，或用 search 定位后 --key 删除")
-            return
+            return 1
         logger.info(f"定位方式：{how}")
 
     if not item_key:
         print("错误: 删除 Zotero 条目需要指定 --key / --citekey / --doi 之一")
-        return
+        return 1
 
     resp = _get(f"/items/{item_key}")
     if resp.status_code != 200:
         print(f"❌ 线上未找到 Key 为 {item_key} 的条目 ({resp.status_code})")
-        return
+        return 1
 
     item_obj = resp.json()
     data = item_obj.get("data", {})
@@ -1380,7 +1404,7 @@ def cmd_delete(args):
         confirm = input("确认删除？[y/N] ").strip().lower()
         if confirm not in ("y", "yes"):
             print("已取消")
-            return
+            return 0
 
     purge = getattr(args, "purge", False)
     if purge:
@@ -1390,7 +1414,7 @@ def cmd_delete(args):
             code = _trash_item(item_key, version)
             if code not in (200, 204):
                 print(f"❌ 移入回收站失败 ({code})，未执行永久删除")
-                return
+                return 1
             refreshed = _get(f"/items/{item_key}", {"includeTrashed": 1})
             version = refreshed.json().get("version", version) if refreshed.status_code == 200 else version
         code = _purge_item(item_key, version)
@@ -1434,8 +1458,9 @@ def cmd_delete(args):
             for rel, _ in orphans:
                 print(f"    {rel}")
             print("    确认不再需要后加 --clean-local 连带删除，或手动删除。")
-    else:
-        print(f"❌ 删除失败 ({code})")
+        return 0
+    print(f"❌ 删除失败 ({code})")
+    return 1
 
 
 def _find_storage_dir() -> Path | None:
@@ -1803,20 +1828,12 @@ def _purge_item(item_key, version):
 
 
 def cmd_duplicates(args):
-    """列出可能的重复条目（按 DOI + 标题判重）。**只报告，不删除。**
+    """列出可能的重复条目（按 DOI 判重；无 DOI 的条目不参与，避免误判）。**只报告，不删除。**
 
     删除留给 Zotero 客户端：它的「重复条目」面板有合并语义（保留字段、转移子条目），
     我们这边删只能整条删——为"库里出现重复"这种低频事件写一套破坏性流程不划算，
     而且重复清理最容易误伤（曾把正文在引的条目一并删掉）。
 
-    破坏性操作防护前置：--remove 缺省**只预览**，必须显式
-    --yes 才真删——这是整库级写操作（见 reference.md §3），且无项目配置时默认
-    范围会退化成**全库**，判据只有 DOI 字符串相等，误判即误删（进回收站可恢复，
-    但用户未必发现）。--interactive 只是在 --yes 之上再要一次交互确认。
-
-    --remove        预览待删的重复（保留每个 DOI 的首条）
-    --yes           真正执行删除（缺省不删）
-    --interactive   执行前再弹一次交互确认
     --collection K  限定在集合 K 内去重（默认项目配置集合；无配置才全库）
     """
     collection_key = _resolve_collection_key(args)
@@ -1882,15 +1899,15 @@ def cmd_item(args):
     """查询条目详情：类型/标题/回收站状态/父条目/子条目/所属集合。
 
     用于核对"某条目下挂了什么"（附件/笔记）、是否为回收站残留。
-    反向"条目→所属集合"查询用 GET /items/<key>/collections（实测可用，
-    返回所属集合列表；注意 include=collections 参数不被支持，会 400）。
+    所属集合直接取条目 `data.collections`（权威）；不要用
+    GET /items/<key>/collections，该接口返回的并非所属集合。
     """
     key = args.key
     # 批量接口 + includeTrashed 才能拿到 deleted（回收站）字段（单条目 GET 不含）
     resp = _get("/items", {"itemKey": key, "includeTrashed": 1, "limit": 1})
     if resp.status_code != 200 or not resp.json():
         print(f"❌ 未找到 Key 为 {key} 的条目 ({resp.status_code})")
-        return
+        return 1
     d = resp.json()[0].get("data", {})
     print(f"[{key}] {d.get('itemType')}")
     print(f"  标题: {d.get('title', '')}")
@@ -1905,6 +1922,8 @@ def cmd_item(args):
     if d.get("url"):
         print(f"  URL: {d.get('url', '')}")
     print(f"  回收站: {'是' if d.get('deleted', 0) else '否'}")
+    cols = d.get("collections") or []
+    print(f"  所属集合: {', '.join(cols) if cols else '无'}")
     parent = d.get("parentItem", "")
     print(f"  父条目: {parent if parent else '无（顶层条目）'}")
     ch = _get(f"/items/{key}/children")
@@ -1918,6 +1937,7 @@ def cmd_item(args):
             print(f"    - [{cd.get('key')}] {cd.get('itemType')}{note}{trash_c}")
     else:
         print("  子条目: 无")
+    return 0
 
 
 def _emit(args, msg: str):
@@ -2087,7 +2107,7 @@ if __name__ == "__main__":
 
     p_export = sub.add_parser("export")
     p_export.add_argument("--collection", help="集合 Key")
-    p_export.add_argument("--format", choices=["bibtex", "ris"], default="bibtex")
+    p_export.add_argument("--format", choices=["bibtex"], default="bibtex")
     p_export.add_argument("--output", "-o", required=True)
     p_export.set_defaults(func=_cmd_export)
 
