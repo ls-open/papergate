@@ -21,7 +21,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, NoReturn
 
-from lib_common import read_file, split_frontmatter
+from lib_text import read_file, split_frontmatter
 from lib_config import find_project_root
 from lib_text import parse_frontmatter_dict
 

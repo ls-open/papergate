@@ -1,4 +1,4 @@
-"""bib 解析器（lib_common.parse_bib_*）回归测试。
+"""bib 解析器（lib_bib.parse_bib_*）回归测试。
 
 历史缺陷（已修）：
   - 旧 BIB_FIELD_PATTERN 用非贪婪正则，嵌套花括号（{LA}TeX、{Machine} Learning）
@@ -13,7 +13,8 @@
 import pytest
 from pathlib import Path
 
-import lib_common  # noqa: E402
+import lib_text  # noqa: E402
+import lib_bib  # noqa: E402
 
 pytestmark = pytest.mark.stage_references
 
@@ -25,7 +26,7 @@ def test_nested_braces_fully_parsed():
   journal = {Journal of {Machine} Learning},
   year = 2024
 }"""
-    entry = lib_common.parse_bib_full(bib)["nested_test_2024"]
+    entry = lib_bib.parse_bib_full(bib)["nested_test_2024"]
     assert entry["fields"]["title"] == "The {LA}TeX {Journal} of Testing"
     assert entry["fields"]["author"] == "Smith, {John {D.}}"
     assert entry["fields"]["journal"] == "Journal of {Machine} Learning"
@@ -37,7 +38,7 @@ def test_escaped_braces_do_not_close():
   title = {A book with escaped \} brace {inside}},
   year = {2001}
 }"""
-    entry = lib_common.parse_bib_full(bib)["esc_test"]
+    entry = lib_bib.parse_bib_full(bib)["esc_test"]
     assert entry["fields"]["title"] == "A book with escaped \\} brace {inside}"
 
 def test_comment_body_at_not_parsed_as_entry():
@@ -45,10 +46,10 @@ def test_comment_body_at_not_parsed_as_entry():
     bib = """@comment{some free text with @article{not_a_real_key} inside}
 
 @article{real_key_2024, title = {Real}, year = {2024}}"""
-    keys = lib_common.parse_bib_entries(bib)
+    keys = lib_bib.parse_bib_entries(bib)
     assert keys == {"real_key_2024"}
-    assert lib_common.parse_bib_keys(bib) == ["real_key_2024"]
-    assert list(lib_common.parse_bib_full(bib)) == ["real_key_2024"]
+    assert lib_bib.parse_bib_keys(bib) == ["real_key_2024"]
+    assert list(lib_bib.parse_bib_full(bib)) == ["real_key_2024"]
 
 def test_percent_commented_entry_is_not_a_real_entry():
     """行首 `%` 注释掉的条目不是条目（也不参与缺字段检查）。
@@ -58,25 +59,25 @@ def test_percent_commented_entry_is_not_a_real_entry():
     """
     bib = """% @article{ghost, title = {Not real}}
 @article{real_key, title = {Real}, author = {A}, year = {2024}, journal = {J}}"""
-    assert lib_common.parse_bib_entries(bib) == {"real_key"}
-    assert lib_common.parse_bib_keys(bib) == ["real_key"]
-    assert "ghost" not in lib_common.parse_bib_full(bib)
-    assert "ghost" not in lib_common.bib_citekey_lines(bib)
+    assert lib_bib.parse_bib_entries(bib) == {"real_key"}
+    assert lib_bib.parse_bib_keys(bib) == ["real_key"]
+    assert "ghost" not in lib_bib.parse_bib_full(bib)
+    assert "ghost" not in lib_bib.bib_citekey_lines(bib)
 
 
 def test_duplicate_citekeys_preserved():
     """parse_bib_keys 保留重复定义（供重复 citekey 检测）；parse_bib_full 后覆盖。"""
     bib = """@article{dup, title = {One}, year = {2020}}
 @article{dup, title = {Two}, year = {2021}}"""
-    assert lib_common.parse_bib_keys(bib) == ["dup", "dup"]
-    assert len(lib_common.parse_bib_full(bib)) == 1
+    assert lib_bib.parse_bib_keys(bib) == ["dup", "dup"]
+    assert len(lib_bib.parse_bib_full(bib)) == 1
 
 def test_unclosed_entries_tolerated_without_swallowing_following():
     """未闭合条目（缺 }）宽容截断到下一个条目起点，不吞掉后续条目。"""
     bib = """@article{broken_1, title = {One}, year = {2020}
 @article{ok_2, title = {Two}, year = {2021}}
 @article{ok_3, title = {Three}, year = {2022}}"""
-    keys = lib_common.parse_bib_entries(bib)
+    keys = lib_bib.parse_bib_entries(bib)
     assert keys == {"broken_1", "ok_2", "ok_3"}
 
 def test_string_comment_preamble_excluded():
@@ -85,13 +86,13 @@ def test_string_comment_preamble_excluded():
 @preamble{"\\newcommand"}
 @comment{note}
 @article{real, title = {R}, year = {2020}}"""
-    assert lib_common.parse_bib_entries(bib) == {"real"}
-    assert lib_common.parse_bib_keys(bib) == ["real"]
-    assert list(lib_common.parse_bib_full(bib)) == ["real"]
+    assert lib_bib.parse_bib_entries(bib) == {"real"}
+    assert lib_bib.parse_bib_keys(bib) == ["real"]
+    assert list(lib_bib.parse_bib_full(bib)) == ["real"]
 
 def test_bare_key_no_comma():
     """无逗号的裸 citekey 条目（@article{bare_key}）正常解析，字段为空。"""
-    entry = lib_common.parse_bib_full("@article{bare_key}")
+    entry = lib_bib.parse_bib_full("@article{bare_key}")
     assert entry == {"bare_key": {"type": "article", "fields": {}}}
 
 def test_uppercase_field_names_normalized_to_lower():
@@ -102,7 +103,7 @@ def test_uppercase_field_names_normalized_to_lower():
   DOI = {10.5/x},
   YEAR = {2024}
 }"""
-    entry = lib_common.parse_bib_full(bib)["up_2024"]
+    entry = lib_bib.parse_bib_full(bib)["up_2024"]
     assert entry["fields"]["title"] == "Uppercase Fields"
     assert entry["fields"]["author"] == "Case Test"
     assert entry["fields"]["doi"] == "10.5/x"
@@ -115,7 +116,7 @@ def test_quoted_values_keep_commas_and_respect_escaped_quotes():
   note = "He said \"hi\" and left",
   year = 2024
 }'''
-    entry = lib_common.parse_bib_full(bib)["q_2024"]
+    entry = lib_bib.parse_bib_full(bib)["q_2024"]
     assert entry["fields"]["title"] == "A quoted, comma title"
     assert entry["fields"]["note"] == r'He said \"hi\" and left'
     assert entry["fields"]["year"] == "2024"
@@ -128,7 +129,7 @@ def test_read_file_non_utf8_fallback():
         f.write(b"@article{test_2024, title = {Caf\xe9 {Study}}}\n")
         path = f.name
     try:
-        content = lib_common.read_file(Path(path))
+        content = lib_text.read_file(Path(path))
         assert "Caf" in content  # 降级后仍可读，\ufffd 替换不可解码字节
     finally:
         Path(path).unlink(missing_ok=True)

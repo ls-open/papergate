@@ -12,7 +12,8 @@ from cmd_common import (
     _STATUS_PROTECTED_KEYS,
     _skill_report,
 )
-from lib_common import parse_bib_entries, count_paper_body_words, read_file
+from lib_text import count_paper_body_words, read_file
+from lib_bib import parse_bib_entries
 from lib_config import (
     find_project_root,
     load_config,
@@ -365,7 +366,7 @@ def _build_status_hints(stage: str, dirty: bool, errors: int | None, paper_words
 def count_paper_words(paper_path: Path) -> int:
     """统计论文正文字数（统一口径：剥离 frontmatter/References/表格行后 count_words）。
 
-    与可选技能的字数统计 / is_early_draft 共用 lib_common.count_paper_body_words。
+    与可选技能的字数统计 / is_early_draft 共用 lib_text.count_paper_body_words。
     """
     if not paper_path.exists():
         return 0

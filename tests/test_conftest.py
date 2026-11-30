@@ -58,9 +58,9 @@ class TestConftestInfrastructure(unittest.TestCase):
         """验证各核心模块无需显式 sys.path.insert 即可被测试直接 import"""
         # 只要这里能正常 import 不抛出 ModuleNotFoundError，即证明路径注入健康
         import check
-        import lib_common
+        import lib_text
         import export_cli
 
         self.assertIsNotNone(check.CHECK_REGISTRY)
-        self.assertTrue(callable(lib_common.read_file))
+        self.assertTrue(callable(lib_text.read_file))
         self.assertTrue(callable(export_cli.main))

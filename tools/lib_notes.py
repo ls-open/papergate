@@ -1,23 +1,4 @@
-"""PaperGate 公共函数库：笔记结构、摘要与证据清单。
-
-提供 check.py 及技能共享的工具函数，
-避免代码重复（DRY）。
-
-函数清单：
-  read_file — 安全读取文件
-  split_frontmatter — 切分 YAML frontmatter 边界
-  parse_frontmatter_dict — YAML 解析 frontmatter 文本（含块标量）
-  load_frontmatter — 从全文解析 frontmatter 为 dict（统一入口）
-  parse_bib_entries — 提取 citekey 集合
-  parse_bib_full — 完整解析 bib 条目
-  parse_paper_citations — 提取 paper 全部 @citekey
-  parse_bib_with_abstracts — 提取 {citekey: has_abstract}
-  build_notes_index — 扫描笔记元数据（含摘录分析）
-  extract_chapter_citations — 按章节提取引用分布
-  determine_evidence_level — 判定证据等级（新格式按摘录/全文，旧格式按 note_type）
-  parse_note_sections / parse_excerpt_entries / analyze_note_content — 新笔记格式解析
-  find_project_root / resolve_manuscript_path — 稿件 YAML 路径值（csl / bibliography）解析
-"""
+"""笔记索引、摘录分析与证据等级。"""
 
 import re
 from pathlib import Path
@@ -244,4 +225,33 @@ def build_evidence_inventory(bib_entries: list, notes_index: dict) -> dict:
         "by_level": by_level,
         "none_items": none_items,
         "items": items,
+    }
+
+
+def _sha256_text(text: str) -> str:
+    """文本内容指纹（空文本固定指纹，避免依赖文件是否存在）。"""
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def fingerprint_evidence_inputs(bib_file: Path, paper_md: Path, notes_dir: Path) -> dict:
+    """引文审计输入指纹：bib / paper / 笔记内容各自 sha256。
+
+    供技能写入 evidence_inventory.json 的 inputs_fingerprint 字段，
+    由技能自行比对判断快照是否过期（笔记/bib/paper 任一变更
+    都会使指纹不同）——把"审计用的快照"与"当前输入"的时效性变成确定性信号，
+    不再依赖 AI 记得重跑技能前置步骤。
+    """
+    notes_index = build_notes_index(notes_dir, notes_dir.parent.parent)
+    note_texts = []
+    # 按路径排序拼接，避免目录枚举顺序导致指纹不稳定；\0 分隔避免文件边界歧义
+    for info in sorted(notes_index.values(), key=lambda v: v.get("path", "")):
+        p = Path(info.get("path", "")) if isinstance(info.get("path"), str) else None
+        if p and (notes_dir.parent.parent / p).exists():
+            note_texts.append((notes_dir.parent.parent / p).read_text(encoding="utf-8", errors="replace"))
+    return {
+        "bib": _sha256_text(read_file(bib_file)),
+        "paper": _sha256_text(read_file(paper_md)),
+        "notes": _sha256_text("\0".join(note_texts)),
+        "note_count": len(note_texts),
     }

@@ -82,7 +82,7 @@ def _clean_bib_fields(bib_path: Path):
     # 2. 清理 AI Summary/Smry 占位符：匹配 field = {...AI Smry/Summary...} 字段。
     #    值区用 (?:[^{}]|\{[^{}]*\})* 支持嵌套花括号——{\textless}AI Smry{\textgreater}
     #    是 Zotero AI Summary 插件的实际导出形态，旧正则 [^}]*? 在第一个 } 处截断、
-    #    匹配不到（与 lib_common 旧解析器同一根因），导致 pull 永远清不掉污染。
+    #    匹配不到，导致 pull 永远清不掉污染。
     text = re.sub(r'^\s*(abstract|note|comment)\s*=\s*\{(?:[^{}]|\{[^{}]*\})*?(?:AI Smry|AI Summary)(?:[^{}]|\{[^{}]*\})*\}[,\s]*\n', '', text, flags=re.MULTILINE | re.IGNORECASE)
     # 4. 清理 JATS/HTML 标签残余（保留字段值，只剥标签）
     jats_re = re.compile(r'<jats:\w+>|</jats:\w+>|<p>|</p>|<i>|</i>|<sub>|</sub>|<sup>|</sup>')

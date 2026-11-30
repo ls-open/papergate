@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from check_shared import CheckResult, is_framework_repo
-from lib_common import read_file
+from lib_text import read_file
 from lib_config import CONTRACT_DIRS
 
 

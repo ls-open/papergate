@@ -7,13 +7,8 @@ from check_shared import (
     is_early_draft,
     read_paper,
 )
-from lib_common import (
-    CITEKEY_PATTERN,
-    parse_bib_entries,
-    parse_bib_keys,
-    parse_paper_citations,
-    read_file,
-)
+from lib_text import read_file
+from lib_bib import CITEKEY_PATTERN, parse_bib_entries, parse_bib_keys, parse_paper_citations
 
 
 def check_citation_bidirectional(ctx, ) -> CheckResult:

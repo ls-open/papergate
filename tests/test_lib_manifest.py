@@ -8,7 +8,6 @@ import unittest
 
 import pytest
 
-import lib_common  # noqa: E402
 import lib_manifest  # noqa: E402
 
 from _support import copy_fixture as _copy_fixture  # noqa: E402
@@ -102,13 +101,13 @@ class TestStaleDeps(unittest.TestCase):
     def test_mtime_touched_hash_same_not_stale(self):
         # 核心回归：内容不变仅 mtime 被触碰（git checkout 场景）→ 带 hash 不应误报
         deps = {self.rel: {"mtime": self.st.st_mtime - 999, "size": self.st.st_size,
-                           "hash": lib_common.file_digest(self.dep_path)}}
+                           "hash": lib_manifest.file_digest(self.dep_path)}}
         self.assertEqual(lib_manifest.stale_deps_for(self.tmp, self._entry(deps)), [])
 
     def test_content_changed_with_hash_stale(self):
         # 同长度内容真变 → size 相等仍由 hash 权威判过期
         deps = {self.rel: {"mtime": 0.0, "size": self.st.st_size,
-                           "hash": lib_common.file_digest(self.dep_path)}}
+                           "hash": lib_manifest.file_digest(self.dep_path)}}
         self.dep_path.write_text("world\n", encoding="utf-8")  # 同长度不同内容
         self.assertEqual(lib_manifest.stale_deps_for(self.tmp, self._entry(deps)), [self.rel])
 

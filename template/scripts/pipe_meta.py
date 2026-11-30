@@ -53,7 +53,7 @@ from pathlib import Path
 
 
 def _file_digest(path: Path, chunk: int = 1 << 20) -> str:
-    """文件内容 sha256（分块读）。与 tools/lib_common.py 的 file_digest 对齐。
+    """文件内容 sha256（分块读）。与 tools/lib_manifest.py 的 file_digest 对齐。
 
     用于变更指纹的权威判定：git checkout/restore 等只触碰 mtime 不改内容，
     纯 mtime 指纹会误报"变更"；内容 hash 只随实际内容变化。

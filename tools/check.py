@@ -96,11 +96,9 @@ from check_writing import (
     check_template_placeholder,
     check_write_dir_clean,
 )
-from lib_common import (
-    build_notes_index,
-    parse_bib_full,
-    read_file,
-)
+from lib_text import read_file
+from lib_bib import parse_bib_full
+from lib_notes import build_notes_index
 from lib_config import (
     detect_framework_root,
     find_project_root,

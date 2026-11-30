@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from check_shared import CheckResult, is_framework_repo, run_git_result
-from lib_common import read_file
+from lib_text import read_file
 from lib_config import CONFIG_SCHEMA, DOC_KIND_PROFILES, OPTIONAL_CONFIG
 
 def check_papergate_config(ctx, ) -> CheckResult:

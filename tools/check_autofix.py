@@ -3,7 +3,7 @@
 import re
 import sys
 
-from lib_common import read_file, split_frontmatter
+from lib_text import read_file, split_frontmatter
 
 
 def run_autofix(ctx, results: dict) -> dict:

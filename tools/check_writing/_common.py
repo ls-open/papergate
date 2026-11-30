@@ -1,11 +1,6 @@
-# PaperGate — writing 检查共享 helper（跨领域共用，避免各子模块重复实现）
-# 字数统计（count_words）、References 切分（split_at_references）与代码块掩码
-# （mask_code_fences）已上移 lib_common，本模块只保留 writing 域独有的章节切分
-# 与题注/引用解析逻辑。
+# PaperGate — writing 检查共享 helper：writing 域独有的章节切分与题注/引用解析。
 import re
 from dataclasses import dataclass
-
-from lib_common import mask_code_fences  # noqa: F401  （转出给 paper_text 等）
 
 
 

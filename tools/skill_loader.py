@@ -23,7 +23,7 @@ from pathlib import Path
 
 import yaml
 
-from lib_common import split_frontmatter
+from lib_text import split_frontmatter
 
 SKILL_FILE = "SKILL.md"
 MANIFEST_FILE = "manifest.yaml"

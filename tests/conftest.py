@@ -1,7 +1,7 @@
 """PaperGate 测试共享配置（conftest）。
 
 统一注入 framework 工具链路径，让所有 test_*.py 无须各自 sys.path.insert
-即可 `import check / lib_common / check_shared / skill_loader` 等。
+即可 `import check / lib_text / check_shared / skill_loader` 等。
 
 历史：早期 conftest 指向不存在的 `tests/tools/`（dead code），各测试文件
 各自做 sys.path.insert 兜底。2026-08 重构后 conftest 接管，单一入口。
@@ -26,7 +26,7 @@ from pathlib import Path
 os.environ.setdefault("PAPERGATE_SKILLS_DIR",
                       tempfile.mkdtemp(prefix="papergate_no_framework_skills_"))
 
-# 论文侧：papergate/tools/（check / lib_common / lib_config / check_shared / skill_loader）
+# 论文侧：papergate/tools/（check / lib_text / lib_config / check_shared / skill_loader）
 _PAPERGATE = Path(__file__).resolve().parent.parent
 _TOOLS = _PAPERGATE / "tools"
 if str(_TOOLS) not in sys.path:

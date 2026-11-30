@@ -5,6 +5,7 @@
 """
 
 import configparser
+import os
 import re
 import subprocess
 import sys
@@ -205,3 +206,77 @@ def load_config(project_root: Path) -> dict:
         ],
     }
 
+
+def resolve_manuscript_path(value: str, md_path: Path,
+                           skill_csl_dir: Path | None = None) -> tuple[Path, str]:
+    """解析稿件 YAML 里的路径值（csl / bibliography），返回 (解析到的路径, 命中的写法)。
+
+      - `'absolute'`      — 绝对路径；
+      - `'doc-relative'`  — 相对**稿件所在目录**的路径（Quarto 的解析基准）；
+      - `'skill-builtin'` — **仅当传入 `skill_csl_dir` 且值写成纯文件名**（如 `apa.csl`）时，
+        本地不存在就到技能内置 `csl/` 目录里按文件名找：技能自带的 30 多个 CSL 从此
+        可以零拷贝引用（导出时把内置文件的绝对路径经 `-M csl=` 交给 Quarto）；
+      - `''`              — 都没命中（返回最可能的目标路径，供报错展示）。
+
+    **为什么不支持「相对项目根」**：Quarto 渲染时以稿件目录为基准，`csl/x.csl` 这类
+    项目根相对写法它不认，会直接 `File '...' not found in resource path` 中断渲染。
+    检查若为迁就写法而放行，就是放行一条管线走不通的路径——比报错更坏。
+    写错时的可操作提示见 `project_root_relative_hint`。
+    """
+    p = Path(value).expanduser()
+    if p.is_absolute():
+        return (p, "absolute") if p.exists() else (p, "")
+    cand = md_path.parent / p
+    if cand.exists():
+        return (cand, "doc-relative")
+    if skill_csl_dir is not None and skill_csl_dir.is_dir() and p.parent == Path("."):
+        builtin_cand = skill_csl_dir / p.name
+        if builtin_cand.exists():
+            return (builtin_cand.resolve(), "skill-builtin")
+    return (cand, "")
+
+
+def project_root_relative_hint(value: str, md_path: Path) -> str | None:
+    """路径解析不到时，判断是不是「写成了相对项目根」——是则给出改写建议，否则 None。
+
+    只提示不改写：项目根相对是常见笔误（`csl/xxx.csl` 看着就像项目根的 csl 目录），
+    但真正定路径的是渲染器，这里能做的是把正确写法直接算给它。
+    """
+    p = Path(value).expanduser()
+    if p.is_absolute():
+        return None
+    root = find_project_root(md_path.parent)
+    if root is None:
+        return None
+    target = root / p
+    if not target.exists():
+        return None
+    rel = os.path.relpath(target, md_path.parent)
+    return (f"`{value}` 是相对**项目根**的写法，渲染器只按**稿件所在目录**解析。"
+            f" 改为 `{rel}` 或写绝对路径。")
+
+
+def load_env_file(env_path=None):
+    """从 .env 文件加载环境变量（不覆盖已有环境变量）。
+
+    Args:
+        env_path: .env 文件路径。为 None 时自动定位到调用方脚本同级目录。
+    """
+    if env_path is None:
+        import inspect
+        caller_file = inspect.stack()[1].filename
+        env_path = os.path.join(os.path.dirname(caller_file), ".env")
+    if not os.path.exists(env_path):
+        return
+    with open(env_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key = key.strip()
+            value = value.strip().strip("'\"").strip()
+            if key and key not in os.environ:
+                os.environ[key] = value

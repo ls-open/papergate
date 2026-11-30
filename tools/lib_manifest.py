@@ -6,7 +6,7 @@
 各调用侧自写 json.loads 会让同一次损坏降级成不同结论（None / warning / 静默空）——
 那是真实的漂移源。过期判定与 manifest 表反查同样共用本模块实现。
 
-只读、纯函数、无 ctx 依赖（首参为 results_dir / project_root 路径），只依赖 lib_common：
+只读、纯函数、无 ctx 依赖（首参为 results_dir / project_root 路径），无项目内依赖：
   - load_manifest / load_table_map   安全解析（缺失/损坏 → None / {}）
   - tables_for_output                论文表号反查（table_map 值按 basename 匹配）
   - stale_deps_for                   单条 analysis 条目过期判定（status / record 共用）
@@ -16,9 +16,27 @@ import json
 import time
 from pathlib import Path
 
-from lib_common import file_digest
 
 _MTIME_TOLERANCE = 1e-6
+
+
+def file_digest(path, chunk: int = 1 << 20) -> str:
+    """文件内容 sha256（分块读，作为变更指纹的权威判定）。
+
+    相对 mtime+size：git checkout/restore/切换分支会触碰文件 mtime 而不改内容，
+    纯 mtime 指纹会误报"变更"；内容 hash 只随实际内容变化。调用方应先用
+    stat（size+mtime）快速短路，仅疑似变更时再读全文 hash，避免对大文件
+    （如冻结的 data/ 采集 CSV）反复读盘。与 pipe_meta.py 内嵌 _file_digest 对齐。
+    """
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            block = f.read(chunk)
+            if not block:
+                break
+            h.update(block)
+    return h.hexdigest()
 
 
 def stat_sig(path: Path) -> dict:

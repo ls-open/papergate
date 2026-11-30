@@ -7,15 +7,13 @@ from check_shared import (
     CheckResult,
     read_paper,
 )
-from lib_common import (
+from lib_text import load_frontmatter, read_file, split_frontmatter
+from lib_bib import (
     CITEKEY_PATTERN,
     normalize_title,
-    load_frontmatter,
     parse_bib_entries,
     parse_bib_full,
     parse_paper_citations,
-    read_file,
-    split_frontmatter,
 )
 from lib_notes import (EXCERPT_SECTION, parse_excerpt_entries,
                       parse_note_sections)

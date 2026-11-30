@@ -142,7 +142,7 @@ JOURNAL_LETTER_EXTS = (".pdf", ".eml", ".msg", ".docx", ".doc", ".txt", ".md", "
 REVISION_DIR_RE = re.compile(r"^R(\d+)")
 _LETTER_PLACEHOLDER_RE = re.compile(r"<([^<>\n]{1,60})>")
 _LETTER_PLACEHOLDER_WORD_RE = re.compile(r"(?i)^\s*(tbd|todo|fixme|placeholder|xxx)\b")
-_CJK_RE = re.compile(r"[㐀-䶿一-鿿豈-﫿]")  # 与 lib_common._CJK_CHAR_RE 同集
+_CJK_RE = re.compile(r"[㐀-䶿一-鿿豈-﫿]")  # 与 lib_text._CJK_CHAR_RE 同集
 _LETTER_ENTRY_RE = re.compile(r"^###\s+\S|^#\s*G\d+\b", re.M)
 _FENCE_RE = re.compile(r"^```.*?^```", re.M | re.S)
 

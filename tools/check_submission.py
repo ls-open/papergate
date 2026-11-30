@@ -10,10 +10,7 @@ from check_shared import (
     read_paper,
     run_git,
 )
-from lib_common import (
-    project_root_relative_hint,
-    resolve_manuscript_path,
-)
+from lib_config import project_root_relative_hint, resolve_manuscript_path
 from lib_lifecycle import package_has_deliverable
 
 
@@ -278,7 +275,7 @@ def check_csl_path(ctx, ) -> CheckResult:
 
     - 投稿期（含 --all 且存在投稿痕迹）：校验 `paper.md` 的 `csl:` 指向的 CSL
       文件真实存在，不存在即报错（major）。解析口径 = **渲染器的口径**：绝对路径，
-      或相对**稿件所在目录**（即 `write/`）。共用 `lib_common.resolve_manuscript_path`。
+      或相对**稿件所在目录**（即 `write/`）。共用 `lib_config.resolve_manuscript_path`。
     - 写作期 / 修订期：**不要求** CSL 文件存在（还没到导出时）。若挂了 `csl:`，
       提示"到投稿期再挂/补齐"；挂了且文件存在，也提示建议到投稿期再挂，避免提前
       挂载后被遗忘、导出用错样式。均为 warning，不阻塞。
@@ -299,7 +296,7 @@ def check_csl_path(ctx, ) -> CheckResult:
 
     rel = str(ctx.paper_md.relative_to(ctx.root_dir))
     csl_path = m.group(1).strip().strip("'\"").strip()
-    # 解析口径与引擎一致：相对 paper.md 所在目录（write/）。共用 lib_common 的同一函数，
+    # 解析口径与引擎一致：相对 paper.md 所在目录（write/）。共用 lib_config 的同一函数，
     # 避免"投稿检查放行、导出预检拒绝"这种两个检查互相打架的局面。
     resolved, how = resolve_manuscript_path(csl_path, ctx.paper_md)
     hint = project_root_relative_hint(csl_path, ctx.paper_md)

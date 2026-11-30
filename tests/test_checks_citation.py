@@ -14,7 +14,7 @@ from pathlib import Path
 _PAPERGATE = Path(__file__).resolve().parent.parent
 import check # noqa: E402
 import check_references  # noqa: E402
-import lib_common  # noqa: E402
+import lib_bib  # noqa: E402
 
 from _support import DEMO_FIXTURE as FIXTURE, clear_notes as _clear_notes, copy_fixture as _copy_fixture, ctx_for as _ctx_for, git_init as _git_init, write_paper as _write_paper  # noqa: E402
 
@@ -691,7 +691,7 @@ def _write_density_paper(path: Path, counts: dict):
 
 class TestChapterExtractionReverseFixes(unittest.TestCase):
     def test_extract_excludes_subsections(self):
-        import lib_common
+        import lib_bib
         content = (
             "# 2. Literature Review\n"
             "## 2.1 Sub A\n"
@@ -700,7 +700,7 @@ class TestChapterExtractionReverseFixes(unittest.TestCase):
             "Cite [@b2021].\n"
             "# 3. Methods\n"
         )
-        chapters = lib_common.extract_chapter_citations(content)
+        chapters = lib_bib.extract_chapter_citations(content)
         self.assertIn("§2", chapters)
         self.assertNotIn("§2.1", chapters, "子节不应被拆成独立章")
         self.assertIn("a2020", chapters["§2"]["citekeys"])
@@ -801,7 +801,7 @@ class TestChapterPatternChineseNumerals(unittest.TestCase):
             "## 第二章 文献综述\n\n相关文献 @wu_sci-fi_2025。\n\n"
             "## 第三章 实证分析\n\n数据结果 @gong_2023。\n"
         )
-        chapters = lib_common.extract_chapter_citations(text)
+        chapters = lib_bib.extract_chapter_citations(text)
         self.assertIn("§1", chapters)
         self.assertIn("meyer_noise_2019", chapters["§1"]["citekeys"])
         self.assertIn("§2", chapters)
@@ -814,7 +814,7 @@ class TestChapterPatternChineseNumerals(unittest.TestCase):
             "# 一、引言\n\n正文 @meyer_noise_2019。\n\n"
             "# 二、理论背景\n\n正文 @wu_sci-fi_2025。\n"
         )
-        chapters = lib_common.extract_chapter_citations(text)
+        chapters = lib_bib.extract_chapter_citations(text)
         self.assertIn("§1", chapters)
         self.assertIn("§2", chapters)
 

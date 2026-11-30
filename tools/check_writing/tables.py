@@ -2,8 +2,7 @@
 import re
 
 from check_shared import CheckResult, is_submission_period, read_paper
-from lib_common import (mask_comments, paper_reference_titles,
-                        split_at_references, split_frontmatter)
+from lib_text import mask_comments, paper_reference_titles, split_at_references, split_frontmatter
 from lib_manifest import load_table_map
 from lib_manifest import load_manifest
 

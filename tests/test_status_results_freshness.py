@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-import lib_common  # noqa: E402
+import lib_manifest  # noqa: E402
 
 from _support import copy_fixture as _copy_fixture  # noqa: E402
 
@@ -26,7 +26,7 @@ _PAPERGATE_PY = _PAPERGATE / "papergate.py"
 
 def _sig_current(path: Path) -> dict:
     st = path.stat()
-    return {"mtime": st.st_mtime, "size": st.st_size, "hash": lib_common.file_digest(path)}
+    return {"mtime": st.st_mtime, "size": st.st_size, "hash": lib_manifest.file_digest(path)}
 
 
 def _stale_sig() -> dict:

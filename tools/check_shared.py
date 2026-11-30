@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from lib_common import count_paper_body_words, read_file
+from lib_text import count_paper_body_words, read_file
 from lib_config import (
     is_framework_root,
     load_config,

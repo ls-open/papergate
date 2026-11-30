@@ -200,7 +200,7 @@ class TestMaskComments(unittest.TestCase):
     """掩码必须保行号——所有报错都按行号定位。"""
 
     def test_line_count_preserved(self):
-        from lib_common import mask_comments
+        from lib_text import mask_comments
         src = "a\n<!-- 多行\n注释 -->\nb\n"
         masked = mask_comments(src)
         self.assertEqual(masked.count("\n"), src.count("\n"))
@@ -208,31 +208,31 @@ class TestMaskComments(unittest.TestCase):
         self.assertIn("b", masked)
 
     def test_unclosed_masks_to_end(self):
-        from lib_common import mask_comments
+        from lib_text import mask_comments
         masked = mask_comments("a\n<!-- 未闭合\nb\nc\n")
         self.assertNotIn("b", masked)
         self.assertNotIn("c", masked)
 
     def test_citekey_in_comment_is_masked(self):
-        from lib_common import mask_comments
+        from lib_text import mask_comments
         self.assertNotIn("@smith_2020", mask_comments("正文 <!-- @smith_2020 --> 续\n"))
 
     def test_marker_inside_fence_does_not_swallow_rest(self):
         """围栏里的未闭合 `<!--` 是示例文本，不能让它把后面的正文全掩掉。"""
-        from lib_common import mask_comments
+        from lib_text import mask_comments
         src = "```\n<!-- 示例\n```\n后面的正文要保留\n"
         masked = mask_comments(src)
         self.assertIn("后面的正文要保留", masked)
 
     def test_fence_marker_inside_comment_does_not_switch_state(self):
         """注释里写三个反引号，不能把注释后面的正文当成代码块。"""
-        from lib_common import mask_comments
+        from lib_text import mask_comments
         src = "<!--\n```\n-->\n正文保留\n"
         self.assertIn("正文保留", mask_comments(src))
 
     def test_blank_lines_inside_comment_are_neutralised(self):
         """注释里的空行若不中和，连续空行检测会命中一段看不见的空隙。"""
-        from lib_common import mask_comments
+        from lib_text import mask_comments
         masked = mask_comments("<!--\n\n\n-->\n")
         self.assertNotIn("\n\n\n", masked)
         self.assertEqual(masked.count("\n"), 4)

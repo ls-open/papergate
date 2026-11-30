@@ -9,7 +9,7 @@ rename_notes.py — citekey 变更后批量同步 notes/pdfs 文件名
 
 输入：
   - write/references.bib（新 citekey 来源）
-  - references/notes/*.md（frontmatter 含 doi/title，经 lib_common 统一 YAML 解析）
+  - references/notes/*.md（frontmatter 含 doi/title，经 lib_text 统一 YAML 解析）
   - references/pdfs/*.pdf（通过文件名 citekey 关联笔记）
 
 用法（安全优先：默认 dry-run，必须显式 --apply 才执行）：
@@ -32,7 +32,8 @@ import re
 import sys
 from pathlib import Path
 
-from lib_common import load_frontmatter, normalize_title, parse_bib_full, read_file
+from lib_text import load_frontmatter, read_file
+from lib_bib import normalize_title, parse_bib_full
 from lib_config import find_project_root, load_config
 from lib_log import configure_logging, get_logger
 
@@ -43,7 +44,7 @@ _CITEKEY_SAFE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 def parse_bib(bib_path: Path) -> list:
-    """解析 bib，返回 [(citekey, doi, title), ...]（基于 lib_common.parse_bib_full）"""
+    """解析 bib，返回 [(citekey, doi, title), ...]（基于 lib_bib.parse_bib_full）"""
     content = read_file(bib_path)
     parsed = parse_bib_full(content)
     entries = []

@@ -4,8 +4,7 @@ import re
 from pathlib import Path
 
 from check_shared import CheckResult, read_paper
-from lib_common import (
-    PAPER_CITE_PATTERN,
+from lib_text import (
     load_frontmatter,
     mask_comments,
     mask_style_lines,
@@ -15,8 +14,11 @@ from lib_common import (
     split_frontmatter,
     style_line_values,
 )
+from lib_bib import PAPER_CITE_PATTERN
 
-from ._common import mask_code_fences, paper_lang
+from lib_text import mask_code_fences
+
+from ._common import paper_lang
 
 
 def check_paper_md_frontmatter(ctx, ) -> CheckResult:

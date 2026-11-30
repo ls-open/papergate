@@ -4,8 +4,7 @@ import re
 from pathlib import Path
 
 from check_shared import CheckResult, is_submission_period, read_paper
-from lib_common import (mask_comments, paper_reference_titles,
-                        split_at_references, split_frontmatter)
+from lib_text import mask_comments, paper_reference_titles, split_at_references, split_frontmatter
 
 from ._common import caption_defs_refs, caption_mix_issue, paper_lang
 # 图与表的编号语义（顺序即编号、章内连续、同小节引用）完全相同，判定逻辑共用一份，

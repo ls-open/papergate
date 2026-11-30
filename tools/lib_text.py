@@ -1,22 +1,4 @@
-"""PaperGate 公共函数库：文本层（frontmatter/掩码/短代码/字数/乱码）。
-
-提供 check.py 及技能共享的工具函数，
-避免代码重复（DRY）。
-
-函数清单：
-  read_file — 安全读取文件
-  split_frontmatter — 切分 YAML frontmatter 边界
-  parse_frontmatter_dict — YAML 解析 frontmatter 文本（含块标量）
-  load_frontmatter — 从全文解析 frontmatter 为 dict（统一入口）
-  parse_bib_entries — 提取 citekey 集合
-  parse_bib_full — 完整解析 bib 条目
-  parse_paper_citations — 提取 paper 全部 @citekey
-  parse_bib_with_abstracts — 提取 {citekey: has_abstract}
-  build_notes_index — 扫描笔记元数据
-  extract_chapter_citations — 按章节提取引用分布
-  determine_evidence_level — 判定证据等级
-  find_project_root / resolve_manuscript_path — 稿件 YAML 路径值（csl / bibliography）解析
-"""
+"""文本层原语：frontmatter、掩码、短代码、字数、乱码。"""
 
 import re
 from pathlib import Path
