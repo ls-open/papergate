@@ -281,7 +281,7 @@ class TestResultMapping:
 
     def test_success(self, capsys):
         assert self._report(0, {"ok": True, "output": "/x/a.docx"}) == ec.EXIT_OK
-        assert "成功" in capsys.readouterr().out
+        assert "docx 已生成: /x/a.docx" in capsys.readouterr().out
 
     def test_pdf_skipped_is_not_success(self, capsys):
         """退出 3：docx 是好的，PDF 没有。调用方必须能机器判别这一点。"""

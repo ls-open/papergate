@@ -317,7 +317,7 @@ def _report(proc: subprocess.CompletedProcess, *, validate_only: bool = False) -
         if validate_only:
             print("✅ 预检通过（--validate-only，未写出 docx）")
         else:
-            print(f"✅ 最终期刊级学术文档生成成功: {payload.get('output') or '(未报告路径)'}")
+            print(f"✅ docx 已生成: {payload.get('output') or '(未报告路径)'}")
         return EXIT_OK
 
     if code == EXIT_PDF_SKIPPED:
